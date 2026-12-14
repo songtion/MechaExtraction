@@ -101,7 +101,8 @@ public partial class Raid : Node3D
     {
         var col = kind == 3 ? new Color(.4f, .9f, 1) : kind == 2 ? new Color(.85f, .45f, 1) : kind == 1 ? new Color(1f, .6f, .25f) : Items.RarCol[Math.Clamp(tier, 1, 3)];
         var size = kind == 0 ? new Vector3(1.2f, .8f, .8f) : kind == 3 ? new Vector3(.8f, .6f, .5f) : kind == 1 ? new Vector3(1.3f, .5f, 1.3f) : new Vector3(.7f, .7f, .7f);
-        var c = new Cont { Id = id, Pos = p, Kind = kind, Tier = tier, Items = items.ToArray(), Reveal = new float[items.Count], Node = M.Box(this, p, size, col, true) };
+        var node = City.Map == 0 && kind == 0 ? RainSupply.Place(this, p, size, col) : M.Box(this, p, size, col, true);
+        var c = new Cont { Id = id, Pos = p, Kind = kind, Tier = tier, Items = items.ToArray(), Reveal = new float[items.Count], Node = node };
         if (kind != 0) c.Node.RotationDegrees = new Vector3(0, 30, kind == 1 ? 8 : 35);
         Conts[id] = c; return c;
     }

@@ -24,6 +24,7 @@ public partial class Enemy : Node3D
     static readonly float[] PartDropChance = { .05f, .2f, .1f, .25f, .4f, 1f, .08f, .35f };
     Raid raid => Main.I.Raid;
     static readonly Color Body = new(.75f, .3f, .25f), Weak = new(1f, .75f, .1f), Leg = new(.5f, .25f, .25f);
+    bool Industrial => City.Map == 0 && Type is >= 0 and <= 6;
 
     public void Setup(int id, int type, Vector3 pos)
     {
@@ -46,19 +47,19 @@ public partial class Enemy : Node3D
             case 3: MaxHp = 350; MaxImp = 250; Radius = 1.2f; CenterY = 1.2f;
                 P("포탑", 0, new Vector3(0, .9f, 0), new Vector3(1.6f, 1.8f, 1.6f), 0, 1, Body);
                 P("실드 발생기", 4, new Vector3(0, 1.3f, 1.1f), new Vector3(.8f, .8f, .6f), 120, 1, Weak);
-                M.Box(this, new Vector3(0, 1.5f, -1.3f), new Vector3(.25f, .25f, 1.6f), Leg); break;
+                if (!Industrial) M.Box(this, new Vector3(0, 1.5f, -1.3f), new Vector3(.25f, .25f, 1.6f), Leg); break;
             case 4: MaxHp = 1600; MaxImp = 700; Radius = 2.6f; CenterY = 3f;
                 P("장갑 몸체", 0, new Vector3(0, 3.2f, 0), new Vector3(3.2f, 3f, 3.4f), 0, 1, Body);
                 P("무릎", 2, new Vector3(-1.5f, 1f, 0), new Vector3(.9f, 2f, 1f), 260, 1.2f, Weak);
                 P("무릎", 2, new Vector3(1.5f, 1f, 0), new Vector3(.9f, 2f, 1f), 260, 1.2f, Weak);
                 P("후방 실린더", 3, new Vector3(0, 3.4f, 2f), new Vector3(1.2f, 1.8f, .8f), 300, 3f, Weak);
-                M.Box(this, new Vector3(1.9f, 3.2f, -1.6f), new Vector3(.5f, .5f, 2.4f), Leg); break;
+                if (!Industrial) M.Box(this, new Vector3(1.9f, 3.2f, -1.6f), new Vector3(.5f, .5f, 2.4f), Leg); break;
             case 5: MaxHp = 14000; MaxImp = 2600; Radius = 9; CenterY = 12f;
                 P("모함 선체", 0, new Vector3(0, 14, 0), new Vector3(14, 7, 14), 0, 1, Body);
                 P("코어", 3, new Vector3(0, 9.3f, 0), new Vector3(3.5f, 3f, 3.5f), 999999, 1, Weak);
                 foreach (var (sx, sz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
                     P("지지 다리", 2, new Vector3(sx * 7.5f, 6, sz * 7.5f), new Vector3(2.6f, 12, 2.6f), 1100, .6f, Leg);
-                M.Box(this, new Vector3(0, 18.5f, 0), new Vector3(8, 2, 8), Leg); break;
+                if (!Industrial) M.Box(this, new Vector3(0, 18.5f, 0), new Vector3(8, 2, 8), Leg); break;
         }
         if (type == 7) SetupRival();
         if (type == 6)
@@ -66,7 +67,7 @@ public partial class Enemy : Node3D
             MaxHp = 170; MaxImp = 110; Radius = .8f; CenterY = 1.0f;
             P("몸체", 0, new Vector3(0, .95f, 0), new Vector3(.7f, 1.3f, .55f), 0, 1, Body);
             P("머리 센서", 3, new Vector3(0, 1.8f, 0), new Vector3(.4f, .4f, .4f), 45, 2.2f, Weak);
-            M.Box(this, new Vector3(.3f, 1.25f, -.55f), new Vector3(.12f, .14f, .9f), Leg);
+            if (!Industrial) M.Box(this, new Vector3(.3f, 1.25f, -.55f), new Vector3(.12f, .14f, .9f), Leg);
         }
         Hp = MaxHp;
     }
@@ -75,7 +76,8 @@ public partial class Enemy : Node3D
     {
         var a = new Area3D { Position = pos, CollisionLayer = T.LEnemy, CollisionMask = 0, Monitoring = false };
         a.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
-        M.Box(a, Vector3.Zero, size, col);
+        if (Industrial) RainMachine.Attach(a, Type, kind, pos, size);
+        else M.Box(a, Vector3.Zero, size, col);
         a.SetMeta("eid", Id); a.SetMeta("part", Parts.Count);
         AddChild(a); Parts.Add(new Part { Name = name, Kind = kind, Area = a, Hp = hp, Mult = mult });
     }

@@ -1,0 +1,208 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+// Visual shell for the solid axis-aligned blocks passed to City.Facade.
+// The sweep of a balcony, the 2.3 m window centre and the 3.7 m storey
+// spacing are shared with City. No physics or gameplay RNG is involved.
+public sealed class RainFacade
+{
+    const float CellSize = 80, Storey = 3.7f, Skin = .027f;
+    readonly Dictionary<Vector2I, Cell> cells = new();
+
+    sealed class Cell
+    {
+        public readonly Batch Walls = new(), Trim = new();
+    }
+
+    sealed class Batch
+    {
+        readonly List<Vector3> positions = new(), normals = new();
+        readonly List<float> tangents = new();
+        readonly List<Vector2> uv = new(), layout = new();
+        readonly List<Color> colours = new();
+        readonly List<int> indices = new();
+
+        // Clockwise from outside. UV is in metres, UV2 packs the bay
+        // width and the overall height. Zero width denotes solid trim.
+        public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+            Vector3 normal, Color colour, Vector2 span = default, Vector2 cell = default)
+        {
+            int i = positions.Count;
+            positions.Add(a); positions.Add(b); positions.Add(c); positions.Add(d);
+            uv.Add(Vector2.Zero); uv.Add(new Vector2(0, span.Y));
+            uv.Add(span); uv.Add(new Vector2(span.X, 0));
+            // Planar UV on end walls is (+Z,-Y), on side walls (+X,-Y)
+            // and on horizontal slabs (+X,+Z). Keep the mirrored sign.
+            bool horizontal = Mathf.Abs(normal.Y) > .8f;
+            var axis = Mathf.Abs(normal.X) > .8f ? Vector3.Back : Vector3.Right;
+            var t = (axis - normal * normal.Dot(axis)).Normalized();
+            float hand = normal.Cross(t).Dot(horizontal ? Vector3.Back : Vector3.Down) < 0 ? -1f : 1f;
+            for (int k = 0; k < 4; ++k)
+            {
+                normals.Add(normal); colours.Add(colour); layout.Add(cell);
+                tangents.Add(t.X); tangents.Add(t.Y); tangents.Add(t.Z); tangents.Add(hand);
+            }
+            indices.Add(i); indices.Add(i + 1); indices.Add(i + 2);
+            indices.Add(i); indices.Add(i + 2); indices.Add(i + 3);
+        }
+
+        public void Flush(Node3D root, Vector3 origin, ShaderMaterial material, int range, string label)
+        {
+            if (positions.Count == 0) return;
+            using var data = new Godot.Collections.Array();
+            data.Resize((int)Mesh.ArrayType.Max);
+            data[(int)Mesh.ArrayType.Vertex] = positions.ToArray();
+            data[(int)Mesh.ArrayType.Normal] = normals.ToArray();
+            data[(int)Mesh.ArrayType.Tangent] = tangents.ToArray();
+            data[(int)Mesh.ArrayType.Color] = colours.ToArray();
+            data[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
+            data[(int)Mesh.ArrayType.TexUV2] = layout.ToArray();
+            data[(int)Mesh.ArrayType.Index] = indices.ToArray();
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, data);
+            root.AddChild(new MeshInstance3D
+            {
+                Name = label, Mesh = mesh, MaterialOverride = material, Position = origin,
+                GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 14
+            });
+        }
+    }
+
+    static Vector3 Center(Vector2I key) => new((key.X + .5f) * CellSize, 0, (key.Y + .5f) * CellSize);
+
+    internal void Building(Vector3 c, Vector3 size, RainFracture scar)
+    {
+        var key = new Vector2I(Mathf.FloorToInt(c.X / CellSize), Mathf.FloorToInt(c.Z / CellSize));
+        if (!cells.TryGetValue(key, out Cell cell)) cells.Add(key, cell = new Cell());
+        int seed = unchecked((int)(c.X * 16) * 73856093 ^ (int)(c.Z * 16) * 19349663 ^ (int)(c.Y * 16) * 83492791);
+        var r = new Random(seed);
+        float style = r.NextSingle(), value = r.NextSingle();
+        var basePoint = c - Center(key) - Vector3.Up * (size.Y * .5f);
+        scar?.Dress((a,b,d,e,n,tint) =>
+        {
+            var origin = Center(key);
+            cell.Walls.Quad(a-origin,b-origin,d-origin,e-origin,n,tint);
+        }, (a,b,d,e,n,tint) =>
+        {
+            var origin = Center(key);
+            cell.Trim.Quad(a-origin,b-origin,d-origin,e-origin,n,tint);
+        });
+        for (int face = 0; face < 4; ++face)
+        {
+            Vector3 n = face < 2 ? Vector3.Right : Vector3.Back;
+            if (face % 2 == 0) n = -n;
+            float w = face < 2 ? size.Z : size.X;
+            float depth = face < 2 ? size.X : size.Z;
+            var right = Vector3.Up.Cross(n);
+            var corner = basePoint + n * (.5f * depth) - right * (.5f * w);
+            if (scar != null && n.Dot(scar.Direction) > .5f)
+            {
+                float bite = face < 2 ? scar.Depth : scar.Width;
+                bool start = right.Dot(scar.Direction) < 0;
+                Draw(corner + right * (start ? bite : 0),right,n,w-bite,size.Y);
+                Draw(corner + right * (start ? 0 : w-bite),right,n,bite,scar.Base);
+            }
+            else Draw(corner,right,n,w,size.Y);
+        }
+
+        void Draw(Vector3 corner, Vector3 right, Vector3 n, float w, float h)
+        {
+            Vector3 P(float x, float y, float z) => corner + right * x + Vector3.Up * y + n * z;
+            int bays = Math.Max(2, Mathf.RoundToInt(w / (3.64f + 1.92f * style)));
+            float bay = w / bays;
+            cell.Walls.Quad(P(0, 0, Skin), P(0, h, Skin), P(w, h, Skin), P(w, 0, Skin),
+                n, new Color(r.NextSingle(), style, value), new Vector2(w, h), new Vector2(bay, h));
+
+            var trim = cell.Trim;
+            // Open-backed reveals, with a shaded return on either edge.
+            var cement = new Color(.35f, .32f, .275f) * (.79f + value * .29f);
+            var rust = new Color(.14f, .061f, .028f);
+            var wire = new Color(.026f, .025f, .026f);
+            for (int j = 0; j <= bays; ++j)
+            {
+                float x0 = Math.Max(.006f, j * bay - .215f), x1 = Math.Min(w - .006f, j * bay + .215f);
+                const float z = .165f;
+                trim.Quad(P(x0,0,z), P(x0,h,z), P(x1,h,z), P(x1,0,z), n, cement);
+                trim.Quad(P(x0,0,Skin), P(x0,h,Skin), P(x0,h,z), P(x0,0,z), -right, cement * .65f);
+                trim.Quad(P(x1,0,z), P(x1,h,z), P(x1,h,Skin), P(x1,0,Skin), right, cement * .65f);
+            }
+
+            // Flat rods stay attached to the wall plane and read as thin
+            // silhouettes. The same strip works on any of the four faces.
+            void Rod(float x1, float y1, float x2, float y2, float z, float diameter, Color tint)
+            {
+                var a = P(x1, y1, z);
+                var b = P(x2, y2, z);
+                var side = n.Cross(b - a).Normalized() * (diameter * .5f);
+                trim.Quad(a - side, a + side, b + side, b - side, n, tint);
+            }
+            void Beam(float start, float end, float y, float cutLeft, float cutRight)
+            {
+                const float z = .215f;
+                float top = y + .26f;
+                var a = P(start,y,z); var b = P(start + cutLeft,top,z);
+                var d = P(end,y,z); var e = P(end + cutRight,top,z);
+                trim.Quad(a,b,e,d,n,cement * .93f);
+                trim.Quad(b,P(start + cutLeft,top,Skin),P(end + cutRight,top,Skin),e,Vector3.Up,cement * 1.17f);
+                trim.Quad(P(start,y,Skin),a,d,P(end,y,Skin),Vector3.Down,cement * .44f);
+            }
+            // Align with the clipped top-floor openings in facade.gdshader.
+            // A 6.5 m shop gets a second row of low windows above its awning.
+            for (int f = 0; f * Storey + 2.76f <= h; ++f)
+            {
+                float y = f * Storey + 1.08f;
+                if (r.NextSingle() > .34f)
+                {
+                    Beam(.04f,w - .04f,y,0,0);
+                    continue;
+                }
+                float gap = (r.Next(bays) + .5f) * bay;
+                float a = gap - .57f - r.NextSingle() * .61f, b = gap + .65f + r.NextSingle() * .46f;
+                Beam(.04f,a,y,0,.31f); Beam(b,w - .04f,y,-.19f,0);
+                Rod(a,y + .08f,b,y + .08f,.183f,.039f,rust);
+                Rod(a,y + .19f,gap + .13f,y + .14f,.196f,.041f,rust);
+                Rod(gap + .13f,y + .14f,gap + .47f,y - .2f,.196f,.037f,rust);
+                for (int k = -1; k <= 1; ++k)
+                    Rod(gap + k * .36f,y + .03f,gap + k * .36f + .055f,y + .23f,.188f,.026f,rust);
+            }
+            // A projecting coping closes off the open tops of the piers.
+            Beam(.01f,w - .01f,h - .26f,0,0);
+
+            // Loose utility lines with one snapped lead and ceramic sockets.
+            if (h < 5 || r.NextSingle() > .7f) return;
+            float x = .51f + (w - 2 * bay) * r.NextSingle();
+            float run = bay * 1.73f;
+            float yStart = 4.52f + Math.Max(0, h - 6) * r.NextSingle();
+            float sag = 1.1f + r.NextSingle() * 1.67f;
+            float drop = r.NextSingle() * 1.12f;
+            float Y(float t) => yStart - 4 * sag * t * (1 - t) - drop * t;
+            for (int k = 0; k < 8; ++k)
+            {
+                float t = k * .125f, u = t + .125f;
+                Rod(x + run*t,Y(t),x + run*u,Y(u),.257f,.048f,wire);
+            }
+            Rod(x,yStart+.13f,x,yStart-.15f,.27f,.16f,rust);
+            Rod(x+run,Y(1)+.13f,x+run,Y(1)-.15f,.27f,.16f,rust);
+            Rod(x,yStart,x+.31f,yStart-1.12f,.247f,.04f,wire);
+            Rod(x+.31f,yStart-1.12f,x+.19f,yStart-2.04f,.247f,.036f,wire);
+        }
+    }
+
+    public void Emit(Node3D root)
+    {
+        if (cells.Count == 0) return;
+        var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/facade.gdshader") };
+        material.SetShaderParameter("masonry", GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));
+        AfterRain.BindStone(material);
+        foreach (var (key, cell) in cells)
+        {
+            var origin = Center(key);
+            cell.Walls.Flush(root, origin, material, 344, $"RainWalls_{key.X}_{key.Y}");
+            cell.Trim.Flush(root, origin, material, 124, $"RainSills_{key.X}_{key.Y}");
+        }
+        cells.Clear();
+    }
+}
