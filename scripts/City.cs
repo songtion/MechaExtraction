@@ -58,20 +58,21 @@ public class City
             {
                 if (DCh(.1)) continue; float y = y0 + 2.3f + f * fh; if (y + 1 > top) break;
                 Deco(On(0, y, .04f), Sz(w - 2.6f, 1.6f, .1f), DCh(.12) ? glass * .45f : glass);            // 층마다 창 띠, 가끔 깨져서 검게 뚫린 층
-                for (int u = 0; u < 2; u++) if (DCh(.55))
+                if (f > 0 && DCh(.3)) { Add(On(0, y - 1.15f, .65f), Sz(w - 1, .3f, 1.3f), col * .85f, 0); if (dbgLedge == null && Zone(c) == 0 && y > 8) dbgLedge = On(0, y - .9f + 3, .75f); if (DCh(.6)) Add(On(0, y - .65f, 1.25f), Sz(w - 1, .7f, .1f), col * .7f, 0); }   // 아파트 복도 난간: 층 전체를 따라 걷고 착지한다
+                for (int u = 0; u < 2; u++) if (f > 0 && DCh(.55))
                 {   // 층마다 매달린 것들: 실외기, 작은 발코니, 녹슨 간판, 창틀 화분
                     float a = DR(-w / 2 + 1.5f, w / 2 - 1.5f);
                     switch (drng.Next(4))
                     {
-                        case 0: Deco(On(a, y - 1.2f, .45f), Sz(1.1f, .7f, .7f), new Color(.6f, .6f, .58f) * DR(.8f, 1)); break;
-                        case 1: Deco(On(a, y - 1.05f, .7f), Sz(DR(2.2f, 3.6f), .18f, 1.2f), col * .8f); Deco(On(a, y - .6f, 1.25f), Sz(DR(2.2f, 3.6f), .8f, .08f), new Color(.2f, .2f, .22f)); break;
+                        case 0: Add(On(a, y - 1.2f, .5f), Sz(1.2f, .75f, .9f), new Color(.6f, .6f, .58f) * DR(.8f, 1), 0); break;   // 실외기(밟고 설 수 있다)
+                        case 1: { float bw = DR(2.6f, 4.2f); Add(On(a, y - 1.05f, .9f), Sz(bw, .25f, 1.8f), col * .8f, 0); Add(On(a, y - .6f, 1.75f), Sz(bw, .7f, .1f), new Color(.2f, .2f, .22f), 0); break; }   // 발코니: 착지할 수 있는 바닥 + 낮은 난간
                         case 2: { var sc = CarCol[drng.Next(CarCol.Length)] * DR(.6f, .9f); sc.A = 1; Deco(On(a, y + .2f, .3f), Sz(DR(1.4f, 3), DR(.8f, 1.4f), .12f), sc); break; }
                         default: { var lf = Leaf * DR(.8f, 1.1f); lf.A = 1; Deco(On(a, y - .75f, .3f), Sz(DR(.8f, 1.6f), .4f, .4f), lf); break; }
                     }
                 }
             }
             if (DCh(.6)) Deco(On(DR(-w / 2 + 1, w / 2 - 1), c.Y, .3f), Sz(.25f, s.Y, .25f), new Color(.3f, .3f, .32f));   // 빗물 홈통
-            if (y0 < .5f && DCh(.5)) Deco(On(DR(-w / 3, w / 3), 1.6f, .4f), Sz(DR(3, 6), .12f, 1.4f), Rust * DR(.7f, 1));   // 1층 차양
+            if (y0 < .5f && DCh(.5)) Add(On(DR(-w / 3, w / 3), 3.2f, .8f), Sz(DR(3, 6), .2f, 1.6f), Rust * DR(.7f, 1), 0);   // 1층 차양(올라설 수 있다)
             int cols = Mathf.Max(2, (int)(w / 4.6f));
             for (int k = 0; k <= cols; k++) Deco(On(-w / 2 + k * (w / cols), c.Y, .1f), Sz(.55f, s.Y, .22f), col * .93f);   // 세로 기둥 → 창이 칸칸이 나뉘어 보인다
             Deco(On(0, y0 + .5f, .12f), Sz(w + .3f, 1f, .26f), col * .72f);                                                   // 아래 때 탄 띠
@@ -141,7 +142,7 @@ public class City
         // 지면: 수로 지구만 비워 둔다(그 아래가 지하)
         float sx0 = Sewer.Position.X, sx1 = Sewer.End.X, sz0 = Sewer.Position.Y, sz1 = Sewer.End.Y, H = Half + 20;
         var ground = new List<Rect2> { new(-H, -H, H * 2, sz0 + H), new(-H, sz1, H * 2, H - sz1), new(-H, sz0, sx0 + H, sz1 - sz0), new(sx1, sz0, H - sx1, sz1 - sz0) };
-        pits.Clear(); Dbg.Clear(); quietSegs.Clear(); roofRamps.Clear(); openSpots.Clear();
+        pits.Clear(); Dbg.Clear(); dbgLedge = null; quietSegs.Clear(); roofRamps.Clear(); openSpots.Clear();
         foreach (var (c, s) in new[] { (new Vector3(0, 70, -Half - 3), new Vector3(Half * 2, 180, 6)), (new Vector3(0, 70, Half + 3), new Vector3(Half * 2, 180, 6)),
                                        (new Vector3(-Half - 3, 70, 0), new Vector3(6, 180, Half * 2)), (new Vector3(Half + 3, 70, 0), new Vector3(6, 180, Half * 2)) })
             Add(c, s, new Color(.15f, .15f, .17f), 0);
@@ -567,7 +568,7 @@ public class City
     // ===== 땅 높낮이: 꺼진 도로(구덩이+경사로), 걸어 오르는 잔해 언덕, 낮은 지붕으로 걸친 무너진 바닥판 =====
     readonly List<Rect2> pits = new(); readonly List<(Vector3 org, bool alongX)> quietSegs = new();
     readonly List<(Vector3 top, Vector3 bot, float w)> roofRamps = new(); readonly List<Vector3> openSpots = new();
-    public int PitCount, HillCount, RoofRampCount; public List<(Vector3 p, Vector3 dir)> Dbg = new();   // 시험 봇용: 구덩이·지붕판·언덕 앞 자리
+    public int PitCount, HillCount, RoofRampCount; Vector3? dbgLedge; public List<(Vector3 p, Vector3 dir)> Dbg = new();   // 시험 봇용: 구덩이·지붕판·언덕 앞 자리
     static IEnumerable<Rect2> Cut(Rect2 a, Rect2 b)
     {
         if (!a.Intersects(b)) { yield return a; yield break; }
@@ -612,12 +613,19 @@ public class City
         foreach (var (top, bot, w) in roofRamps)
         {
             if (InPit(top, 3) || InPit(bot, 3) || InPit((top + bot) / 2, 3)) continue;
+            {   // 경사판 위로 머리가 걸리지 않게 그 자리의 발코니·실외기·복도 난간을 치운다
+                var side0 = (top - bot).Cross(Vector3.Up).Normalized() * (w / 2 + .4f);
+                var lo = top.Min(bot).Min(top + side0).Min(top - side0).Min(bot + side0).Min(bot - side0); var hi = top.Max(bot).Max(top + side0).Max(top - side0).Max(bot + side0).Max(bot - side0) + Vector3.Up * 2.4f;
+                var ra = new Aabb(lo, hi - lo);
+                boxes.RemoveAll(b => b.Grp == 0 && b.X.Basis == Basis.Identity && b.S.Y <= .8f && b.X.Origin.Y > 1 && new Aabb(b.X.Origin - b.S / 2, b.S).Intersects(ra));
+            }
             Ramp(top, bot, w, Conc * R(.75f, .95f)); RoofRampCount++; if (RoofRampCount <= 4) { var hd = top - bot; hd.Y = 0; Dbg.Add((bot - hd.Normalized() * 1.5f + Vector3.Up, hd.Normalized())); }
             var dir = (top - bot).Normalized(); var side = dir.Cross(Vector3.Up).Normalized();
             var flat = top - bot; flat.Y = 0; flat = flat.Normalized();   // 위 끝 난간: 곧장 떨어지지 않고 옆 지붕으로 내려선다
             Add(top + flat * .25f + Vector3.Up * .5f, new Vector3(w, 1.2f, .4f), new Color(.3f, .22f, .18f), 0, Basis.LookingAt(flat, Vector3.Up));
             for (int k = 0; k < 3; k++) Deco(bot + (top - bot) * DR(.2f, .9f) + side * (w / 2) * (DCh(.5) ? 1 : -1) + Vector3.Up * .35f, new Vector3(.08f, .08f, DR(.8f, 1.8f)), new Color(.3f, .22f, .18f), Basis.LookingAt(dir.Rotated(Vector3.Up, DR(-.8f, .8f)), Vector3.Up));   // 삐져나온 철근
         }
+        Dbg.Add((dbgLedge ?? Vector3.Zero, Vector3.Right));   // 마지막: 복도 난간 위 3m
         GD.Print($"[city] pits={PitCount} hills={HillCount} roofRamps={RoofRampCount}/{roofRamps.Count}");
     }
     bool InPit(Vector3 p, float grow) { var q = new Vector2(p.X, p.Z); foreach (var r in pits) if (r.Grow(grow).HasPoint(q)) return true; return false; }

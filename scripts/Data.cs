@@ -278,7 +278,7 @@ public class Save
     public List<int> Unlocked { get; set; } = new() { 18 };
     public int Extracts { get; set; }
 
-    static string Path => ProjectSettings.GlobalizePath("user://save3.json");
+    static string Path => ProjectSettings.GlobalizePath(OS.GetCmdlineUserArgs().Any(x => x.StartsWith("--bot")) ? "user://save_bot.json" : "user://save3.json");   // 시험 봇은 따로 저장(실제 세이브를 건드리지 않게)
     public static Save Load()
     {
         Save s = null;
