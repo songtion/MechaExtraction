@@ -8,19 +8,19 @@ using System.Text.Json;
 public static class T
 {
     // 평소에는 걷는 엄폐 사격전. 부스터는 EN을 쓰는 순간에만 빠르다
-    public static float Walk = 4.2f;        // 걷기
-    public static float AirBoost = 7.5f;    // 공중 수평 이동
-    public static float QbSpeed = 10f;      // Ctrl 짧게: 회피 순간 속도(약 1.5m)
+    public static float Walk = 5.46f;       // 걷기(12-14 +30%)
+    public static float AirBoost = 9f;      // 공중 수평 이동(+20%)
+    public static float QbSpeed = 12f;      // Ctrl 짧게: 회피 순간 속도(약 1.5m)
     public static float QbTime = 0.22f;
     public static float QbCd = 0.55f;
     public static float QbCost = 170f;
     public static float DodgeInv = 0.2f;    // 회피 직후 무적
     public static float AbHold = 0.25f;     // Ctrl을 이만큼 넘게 누르고 있으면 부스트로 이어진다
-    public static float AbSpeed = 12.6f;    // Ctrl 길게: 360도 부스트
+    public static float AbSpeed = 15.12f;   // Ctrl 길게: 360도 부스트(+20%)
     public static float AbDrain = 416f;
     public const float AbStart = 130f, AbMaxPitch = 25f, AbTurn = 90f;   // 시동 EN, 상향 한계(도), 선회(도/초)
     public static float RollerMul = 1.35f;  // 롤러 레그: 지상 이동 배율
-    public static float Ascend = 10f;       // 점프 부스터 상승 속도
+    public static float Ascend = 12f;       // 점프 부스터 상승 속도(+20%)
     public static float AscendDrain = 185f;
     public static float Jump = 7.5f;
     public static float Gravity = 24f;
