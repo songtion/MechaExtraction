@@ -530,24 +530,30 @@ public partial class Hud : Control
             if (warnT > 0) Txt(warn, cx - 300, cy + 90, 22, new Color(1, .35f, .3f, Mathf.Min(1, warnT * 2)), HorizontalAlignment.Center, 600);
             if (City.Zone(me.GlobalPosition) == 2 && me.GlobalPosition.Y < City.HazeY - 1) Txt("부식 안개! 지붕 위로 올라가라", cx - 300, cy + 60, 24, new Color(.9f, 1, .3f), HorizontalAlignment.Center, 600);
             if (me.Downed) Txt($"쓰러짐: 동료가 C로 소생시킬 수 있다 ({me.DownT:0}초)", cx - 300, cy - 80, 26, new Color(1, .5f, .4f), HorizontalAlignment.Center, 600);
-            if (bannerT > 0 && !Bag.Visible) { float a = Mathf.Min(1, bannerT); Txt(banner, cx - 400, H * .22f, 36, new Color(1, 1, 1, a), HorizontalAlignment.Center, 800); Txt(bannerSub, cx - 400, H * .22f + 30, 17, new Color(1, .9f, .6f, a), HorizontalAlignment.Center, 800); }
-            if (age < 25 && !Bag.Visible)
+            if (bannerT > 0 && !Bag.Visible) { float a = Mathf.Min(1, bannerT); DrawRect(new Rect2(0, H * .22f - 40, W, 80), new Color(0, 0, 0, .45f * a)); Txt(banner, cx - 400, H * .22f, 36, new Color(1, 1, 1, a), HorizontalAlignment.Center, 800); Txt(bannerSub, cx - 400, H * .22f + 30, 17, new Color(1, .9f, .6f, a), HorizontalAlignment.Center, 800); }
+            bool helpOn = Input.IsKeyPressed(Key.F1) && !Bag.Visible;
+            if (!helpOn && !Bag.Visible) Txt("F1 꾹: 조작법", 24, H - 30, 14, new Color(.8f, .9f, 1, age < 20 ? .9f : .45f));
+            if (helpOn)
             {
+                DrawRect(new Rect2(cx - 420, H * .2f - 40, 840, 6 * 30 + 64), new Color(.02f, .03f, .05f, .9f));
+                DrawRect(new Rect2(cx - 420, H * .2f - 40, 840, 3), new Color(1, .8f, .35f));
+                Txt("조작법", cx - 400, H * .2f - 8, 20, new Color(1, .85f, .4f));
                 string[] help = { "WASD 걷기 / Ctrl 짧게: 회피(누른 직후 0.2초 무적) / Ctrl 길게: 360도 부스트", "엄폐물 쪽으로 가며 Ctrl: 엄폐 (A·D 이동, S 나가기, W+Ctrl 넘기)", "엄폐 중 우클릭: 몸을 내밀어 조준 / 쏘기만 하면: 눈먼 사격", "Space 점프, 계속 누르면 상승 (4족: 공중에서 길게 = 호버) / Shift 그라운드 부스트 / X 퀵 턴", "좌클릭 오른손 / F 왼손 / E 오른어깨 / Q 왼어깨 (칼: 이어 누르면 연속, 길게: 찌르기)", "R 장전 / T 수리 / G 확장 기능 / C 수색·탈출 호출 / Tab 가방 / M 지도 / V 핑" };
-                for (int i = 0; i < help.Length; i++) Txt(help[i], 24, 150 + i * 22, 15, new Color(.8f, .9f, 1));
+                for (int i = 0; i < help.Length; i++) Txt(help[i], cx - 400, H * .2f + 26 + i * 30, 17, new Color(.85f, .92f, 1));
             }
         }
         float left = Mathf.Max(0, T.RaidSeconds - Raid.Time);
         Txt($"{(int)left / 60:00}:{(int)left % 60:00}", cx - 60, 36, 28, left < 180 ? new Color(1, .4f, .3f) : white, HorizontalAlignment.Center, 120);
         Txt(City.ZoneNames[City.Zone(me.GlobalPosition)], cx - 100, 58, 15, new Color(.8f, .8f, .8f), HorizontalAlignment.Center, 200);
         float ey = 30;
+        DrawRect(new Rect2(W - 382, 10, 370, Raid.Exits.Count * 20 + 28), new Color(0, 0, 0, .45f)); Txt("탈출 지점", W - 370, 24, 12, new Color(.6f, .65f, .72f)); ey = 46;
         foreach (var ex in Raid.Exits)
         {
             int st = Raid.ExState(ex); float dist = ex.Pos.DistanceTo(me.GlobalPosition);
             float cl = Mathf.Max(0, ex.CloseAt - Raid.Time); string state = st == 0 ? (Raid.Time < ex.ReadyAt ? $"재호출 {ex.ReadyAt - Raid.Time:0}초" : $"호출 마감 {(int)cl / 60}:{(int)cl % 60:00}") : st == 1 ? $"유도 {ex.Prog:0}/{Raid.ArriveSec:0}초" : st == 2 ? $"탑승 가능! {ex.OpenLeft:0}초" : "마감";
             if (st == 1 && dist < 60) { Bar(cx - 160, 212, 320, 10, ex.Prog / Raid.ArriveSec, dist < Raid.PadR ? new Color(1, .8f, .3f) : new Color(.6f, .3f, .3f)); Txt(dist < Raid.PadR ? $"수송기 유도 중  {ex.Prog:0}/{Raid.ArriveSec:0}초" : "패드로 돌아가라! 유도가 멈췄다", cx - 200, 242, 16, new Color(1, .9f, .5f), HorizontalAlignment.Center, 400); }
             var c = st == 3 ? new Color(.6f, .4f, .4f) : st == 2 ? new Color(1, 1, .3f) : new Color(.5f, 1, .6f);
-            Txt($"{ex.Name}  {dist:0}m  {state}", W - 330, ey, 15, c); ey += 20;
+            Txt($"{ex.Name.Replace("탈출: ", "")}  {dist:0}m  {state}", W - 370, ey, 15, c); ey += 20;
             var wp = ex.Pos + Vector3.Up * 6;
             if (st != 3 && !cam.IsPositionBehind(wp)) { var p = cam.UnprojectPosition(wp); DrawCircle(p, 5, c); Txt($"{dist:0}m", p.X - 60, p.Y - 10, 14, c, HorizontalAlignment.Center, 120); }
         }
