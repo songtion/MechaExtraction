@@ -9,8 +9,8 @@ using System.Linq;
 public partial class Enemy : Node3D
 {
     public class Part { public string Name; public int Kind; public Area3D Area; public float Hp, Mult; public bool Broken; }
-    public static readonly string[] Names = { "와스프", "로켓티어", "리퍼", "센티넬", "바스티온", "군체모함 '마더'", "트루퍼" };
-    static readonly int[][] DropTable = { new[] { 14, 11, 16 }, new[] { 21, 9, 17 }, new[] { 14, 20, 16, 12 }, new[] { 9, 22, 13 }, new[] { 19, 15, 10, 12 }, new[] { 22, 21, 20, 19, 17 }, new[] { 18, 9, 13 } };
+    public static readonly string[] Names = { "와스프", "로켓티어", "리퍼", "센티넬", "바스티온", "군체모함 '마더'", "트루퍼", "떠돌이 용병기" };
+    static readonly int[][] DropTable = { new[] { 14, 11, 16 }, new[] { 21, 9, 17 }, new[] { 14, 20, 16, 12 }, new[] { 9, 22, 13 }, new[] { 19, 15, 10, 12 }, new[] { 22, 21, 20, 19, 17 }, new[] { 18, 9, 13 }, new[] { 12, 13, 15, 17, 19, 20, 21, 22 } };
     public int Id, Type; public float Hp, MaxHp, Imp, MaxImp, StaggerT, Radius = 1, CenterY = 1; public bool Dead;
     public List<Part> Parts = new();
     public Vector3 TPos; public float TYaw;   // 클라이언트 보간 목표
@@ -21,7 +21,7 @@ public partial class Enemy : Node3D
     float leapT; bool leapHit;
     public bool Hunter;                      // 추적대: 거리와 상관없이 쫓아온다
     public bool Summoned => Id >= 100000;    // 소환·증원된 적은 부품과 고유 재료를 주지 않는다(무한 파밍 방지)
-    static readonly float[] PartDropChance = { .05f, .2f, .1f, .25f, .4f, 1f, .08f };
+    static readonly float[] PartDropChance = { .05f, .2f, .1f, .25f, .4f, 1f, .08f, .35f };
     Raid raid => Main.I.Raid;
     static readonly Color Body = new(.75f, .3f, .25f), Weak = new(1f, .75f, .1f), Leg = new(.5f, .25f, .25f);
 
@@ -60,6 +60,7 @@ public partial class Enemy : Node3D
                     P("지지 다리", 2, new Vector3(sx * 7.5f, 6, sz * 7.5f), new Vector3(2.6f, 12, 2.6f), 1100, .6f, Leg);
                 M.Box(this, new Vector3(0, 18.5f, 0), new Vector3(8, 2, 8), Leg); break;
         }
+        if (type == 7) SetupRival();
         if (type == 6)
         {
             MaxHp = 170; MaxImp = 110; Radius = .8f; CenterY = 1.0f;
@@ -140,13 +141,14 @@ public partial class Enemy : Node3D
             if (Type == 5) raid.Hud.Msg("군체모함 격파!");
             if (!host) return;
             // 고유 재료는 부위를 부숴서 잡았을 때만 나온다. 몸체만 깎아 죽이면 고철뿐
-            int[] mat = { Items.WaspDrv, Items.RocketCore, Items.LeaperJoint, Items.SentinelCore, Items.BastionCell, Items.MotherCore, Items.Circuit };
+            int[] mat = { Items.WaspDrv, Items.RocketCore, Items.LeaperJoint, Items.SentinelCore, Items.BastionCell, Items.MotherCore, Items.Circuit, Items.Drive };
             var loot = new List<Stack>();
             if (!Summoned && (brokenCount > 0 || Type == 5)) { if (Type == 5) for (int k = 0; k < Math.Max(1, Main.Net.Players.Count); k++) loot.Add(new Stack { Item = mat[5], N = 1 }); else loot.Add(new Stack { Item = mat[Type], N = Type == 4 ? Math.Min(3, brokenCount) : 1 }); }
             loot.Add(new Stack { Item = Items.Scrap, N = 1 + (int)(GD.Randi() % 3) + Type });
             if (!Summoned && GD.Randf() < .35f) loot.Add(new Stack { Item = new[] { Items.Wire, Items.Circuit, Items.Motor, Items.Lens }[GD.Randi() % 4], N = 1 });
             if (Type >= 4) { loot.Add(new Stack { Item = Items.Cell, N = Type == 5 ? 4 : 1 }); loot.Add(new Stack { Item = Items.Motor, N = 2 }); }
             if (Type == 5) { loot.Add(new Stack { Item = Items.Gold, N = 2 }); loot.Add(new Stack { Item = Items.Drive, N = 3 }); foreach (var t in DropTable[5]) if (GD.Randf() < .6f) loot.Add(new Stack { Item = 100 + t }); }
+            if (Type == 7 && rDefs != null) { loot.Add(new Stack { Item = 100 + rDefs[5 + (int)(GD.Randi() % 4)] }); loot.Add(new Stack { Item = Items.Cell, N = 1 }); }   // 용병기: 달고 있던 무기 하나는 반드시 떨군다
             if (!Summoned) raid.HostWreck(1, Aim, loot);   // 증원·추적대는 아무것도 남기지 않는다
         }
         else if (ev == 2) raid.Hud.Msg("군체모함 2페이즈: 주포를 쏜 직후 코어가 열린다");
@@ -160,6 +162,7 @@ public partial class Enemy : Node3D
     public float Flash; public bool Crouch; float crouchK = 1;
     public override void _Process(double d)
     {
+        if (Type == 7) RivalAnim((float)d);
         if (Type == 6) crouchK = Mathf.MoveToward(crouchK, Crouch && !Staggered ? .5f : 1, (float)d * 5);
         if (Flash > 0) Flash -= (float)d;
         float fk = Flash > 0 ? 1 + .12f * Mathf.Sin(Flash * 40) : 1; Scale = new Vector3(fk, fk * crouchK, fk);
@@ -182,11 +185,11 @@ public partial class Enemy : Node3D
         if (regenT > 0) { regenT -= dt; if (regenT <= 0) { int n = 0; for (int i = 0; i < Parts.Count && n < 2; i++) if (Parts[i].Kind == 2 && Parts[i].Broken) { Main.Net.SendEnemyEvent(Id, 3, i); n++; } } }
         if (ventT > 0) ventT -= dt;
         if (StaggerT > 0) { StaggerT -= dt; if (exposeT > 0) exposeT -= dt; Fall(dt); return; }
-        float see = Type == 5 ? 220 : Type == 3 ? 55 : Type == 6 ? 38 : 42;
+        float see = Type == 5 ? 220 : Type == 3 ? 55 : Type == 6 ? 38 : Type == 7 ? 55 : 42;
         // 시야각: 앞쪽 120도만 본다. 12m 안으로 붙으면 뒤에서도 알아챈다(보스는 사방)
         bool inFov = true;
         if (Type != 5 && best > 12) { var fw = -Basis.FromEuler(new Vector3(0, Rotation.Y, 0)).Z; var tf = tg.pos - me; tf.Y = 0; inFov = tf.LengthSquared() < .01f || fw.AngleTo(tf.Normalized()) < Mathf.DegToRad(60); }
-        if (!aggro) { if (Hunter || (best < see && inFov && !raid.Blocked(Type == 6 ? Position + Vector3.Up * 1.7f : me, tg.pos))) SetAggro(); else { Patrol(dt); return; } }
+        if (!aggro) { if (Hunter || (Type == 7 && best < 30) || (best < see && inFov && !raid.Blocked(Type == 6 ? Position + Vector3.Up * 1.7f : me, tg.pos))) SetAggro(); else { Patrol(dt); return; } }
         if (!Hunter && best > see * 1.8f) { aggro = false; aggroTime = 0; return; }
         aggroTime += dt;
         var to = tg.pos - me; var flat = new Vector3(to.X, 0, to.Z); float fd = flat.Length(); var fdir = fd > .01f ? flat / fd : Vector3.Forward;
@@ -232,6 +235,7 @@ public partial class Enemy : Node3D
                 { if (state < 18) { state++; atkT = .07f; Shoot(4, me + Vector3.Up * .3f, tg, 2.5f); } else { state = 0; atkT = 3f; } }
                 break;
             case 5: Boss(dt, tg, me, fdir, fd, los); break;
+            case 7: RivalAI(dt, tg, me, fdir, best, los); break;
             case 6:
                 // 엄폐 사격병: 웅크림(가려짐) → 일어섬(0.4초 예고) → 4발 점사 → 다시 웅크림. 붙으면 개머리판, 오래 못 보면 전진
                 if (state == 0)
@@ -252,10 +256,72 @@ public partial class Enemy : Node3D
                 break;
         }
     }
+    // ===== 떠돌이 용병기: 플레이어와 같은 9자리 부품으로 조립된 기체. 탈출 캡슐 곁을 지킨다 =====
+    int[] rDefs; Loadout rL; Node3D rModel; Vector3 rLast; bool rGun, rBlade, rShoulder; float rBoostT, rSwitchT, rGunCd, rMisCd, rMeleeCd, rDashT, rSwingT = -1; int rBurst, rGunHand = -1; Vector3 rDashDir; bool rDashHit;
+    void SetupRival()
+    {
+        MaxHp = 3200; MaxImp = 700; Radius = 1; CenterY = 1.3f;
+        var rng = new Random(Id * 7919 + 13); rDefs = new int[Db.NS];
+        var mine = Main.S?.EquipDefs();
+        for (int s = 0; s < Db.NS; s++)
+        {
+            var cand = new List<int>(); for (int i = 0; i < Db.Parts.Length; i++) if (Db.Fits(Db.Parts[i], s) && (s < 7 || i != 8)) cand.Add(i);   // 어깨는 비워 두지 않는다
+            var other = cand.Where(i => mine == null || s >= mine.Length || i != mine[s]).ToList(); if (other.Count > 0) cand = other;   // 내 조립과 되도록 다르게
+            rDefs[s] = cand[rng.Next(cand.Count)];
+        }
+        rL = Loadout.From(rDefs);
+        rModel = MechModel.Build(this, rL);
+        for (int h = 0; h < 2; h++) { var w = W.Get(rL.Wp(h)); if (w == null) continue; if (w.Melee) rBlade = true; else { rGun = true; if (rGunHand < 0) rGunHand = h; } }
+        rShoulder = W.Get(rL.Wp(2)) != null || W.Get(rL.Wp(3)) != null;
+        if (!rGun && !rBlade) rGun = true;
+        P("코어", 0, new Vector3(0, 1.35f, 0), new Vector3(1f, 1.2f, .8f), 0, 1, Body);
+        P("머리", 3, new Vector3(0, 2.15f, 0), new Vector3(.55f, .5f, .55f), 380, 1.8f, Weak);
+        P("다리", 2, new Vector3(0, .5f, 0), new Vector3(.9f, 1f, .6f), 650, 1.1f, Leg);
+        foreach (var p in Parts) foreach (var c in p.Area.GetChildren()) if (c is MeshInstance3D mi) mi.Visible = false;   // 맞는 자리만 남기고 상자는 숨긴다(겉모습은 기체 모델)
+        rLast = Position;
+    }
+    void RivalAI(float dt, (int peer, Vector3 pos) tg, Vector3 me, Vector3 fdir, float best, bool los)
+    {
+        rSwitchT -= dt; rBoostT -= dt; rGunCd -= dt; rMisCd -= dt; rMeleeCd -= dt;
+        var side = fdir.Cross(Vector3.Up);
+        float spd = slowed ? 2.5f : 4.5f;
+        if (rSwitchT <= 0) { rSwitchT = 1.5f + GD.Randf() * 2.5f; if (GD.Randf() < .6f) orbit = -orbit; if (GD.Randf() < .55f) rBoostT = .7f; }   // 좌우를 바꾸며 가끔 부스트로 확 비킨다
+        if (rBoostT > 0) spd = slowed ? 5 : 11;
+        // 칼: 가까우면 0.35초 예고(번쩍) 후 돌진 베기
+        if (rDashT > 0)
+        {
+            rDashT -= dt; var step = rDashDir * 22 * dt; if (!raid.Blocked(me, me + step * 2)) Position += step;
+            if (!rDashHit && Aim.DistanceTo(tg.pos) < 3) { rDashHit = true; Main.Net.SendMelee(tg.peer, 260, Aim); }
+            if (rDashT <= 0) Ground(); return;
+        }
+        if (state == 9) { stateT -= dt; if (stateT <= 0) { state = 0; rDashT = .4f; rDashHit = false; rDashDir = (tg.pos - me).Normalized(); rDashDir.Y = 0; rDashDir = rDashDir.Normalized(); rSwingT = 0; } return; }
+        if (rBlade && los && best < 13 && rMeleeCd <= 0 && !slowed) { state = 9; stateT = .35f; rMeleeCd = 3.2f; Main.Net.SendEnemyEvent(Id, 6, 0); return; }
+        // 자리: 총이 있으면 20m 안팎을 돌고, 칼뿐이면 파고든다. 캡슐에서 너무 멀리는 안 간다
+        float want = rGun ? 20 : 5; var move = side * orbit;
+        if (best > want + 6) move += fdir * 1.2f; else if (best < want - 6) move -= fdir;
+        if (!Hunter && Position.DistanceTo(home) > 45) move = (home - Position) with { Y = 0 };
+        if (move.LengthSquared() > .01f) Walk(move.Normalized(), spd, dt); else Ground();
+        // 총: 5발 점사
+        if (rGun && los && best < 95)
+        {
+            if (rBurst > 0) { atkT -= 0; if (atkT <= 0) { atkT = .11f; rBurst--; Shoot(0, me + Vector3.Up * .2f + fdir * .8f, tg, 1.3f); } }
+            else if (rGunCd <= 0) { rBurst = 5; rGunCd = 1.8f + GD.Randf(); atkT = 0; }
+        }
+        // 어깨: 유도 미사일 한 쌍
+        if (rShoulder && los && best < 130 && rMisCd <= 0) { rMisCd = 9 + GD.Randf() * 3; Main.Net.SendEnemyFire(Id, 1, me + Vector3.Up * 1.2f + side * .6f, Vector3.Up, tg.peer); Main.Net.SendEnemyFire(Id, 1, me + Vector3.Up * 1.2f - side * .6f, Vector3.Up, tg.peer); }
+    }
+    void RivalAnim(float dt)
+    {
+        if (rModel is not MechRig rig || dt <= 0) return;
+        var v = (Position - rLast) / dt; rLast = Position; float sp = new Vector2(v.X, v.Z).Length();
+        if (rSwingT >= 0) { rSwingT += dt; if (rSwingT > .45f) rSwingT = -1; }
+        bool aim = rGun && (Awake || TPos != Vector3.Zero) && sp < 9;
+        rig.Anim.Apply(dt, new Pose { LocalVel = Basis.FromEuler(new Vector3(0, Rotation.Y, 0)).Inverse() * v, Ground = true, Boost = sp > 7, AimR = aim && rGunHand == 0, AimL = aim && rGunHand == 1, Aim = aim, Swing = rSwingT >= 0 ? rSwingT / .45f : -1, SwingR = W.Get(rL.Wp(0))?.Melee == true, Roll = rL.Roller, Pitch = -.05f });
+    }
     void Patrol(float dt)
     {   // 깨어 있지만 아직 못 본 적은 제자리 주변을 돈다
         if (Type == 3) Rotation = new Vector3(0, Rotation.Y + dt * .35f * orbit, 0);   // 센티넬은 천천히 좌우를 훑는다
-        if (Type == 3 || Type == 5 || Type == 6 || grounded || immobile) { Fall(dt); return; }
+        if (Type == 3 || Type == 5 || Type == 6 || Type == 7 || grounded || immobile) { Fall(dt); return; }
         patrolT -= dt; if (patrolT <= 0) { patrolT = 3 + GD.Randf() * 5; patrolTo = home + new Vector3(GD.Randf() * 50 - 25, 0, GD.Randf() * 50 - 25); }
         var to = patrolTo - Position; to.Y = 0; if (to.Length() < 2) return; var dir = to.Normalized();
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, Mathf.Atan2(-dir.X, -dir.Z), Mathf.Min(1, dt * 3)), 0);

@@ -71,6 +71,7 @@ public partial class Main : Node
 			else if (c.StartsWith("tpexit") && me != null) { me.GlobalPosition = Raid.Exits[c.Length > 6 ? int.Parse(c.Substring(6)) : 0].Pos + new Vector3(2, 1, 2); me.Velocity = Vector3.Zero; }
 			else if (c.StartsWith("tpdbg=") && me != null) { var (dp, dd) = Raid.City.Dbg[int.Parse(c.Substring(6))]; me.GlobalPosition = dp; me.Velocity = Vector3.Zero; me.Yaw = Mathf.Atan2(-dd.X, -dd.Z); me.Pitch = 0; GD.Print($"[bot] dbg target {dp} dir {dd}"); }
 			else if (c.StartsWith("exnow=")) { var ex = Raid.Exits[int.Parse(c.Substring(6))]; ex.State = 2; ex.OpenLeft = 25; }
+			else if (c == "rivals" && Raid != null) GD.Print("[bot] rivals " + string.Join(" | ", Raid.Enemies.Values.Where(e => e.Type == 7).Select(e => $"{e.GlobalPosition} hp={e.Hp:0} dead={e.Dead} awake={e.Awake}")));
 			else if (c == "tpcont" && me != null) { me.GlobalPosition = Raid.Conts.Values.Where(x => !x.Empty).OrderByDescending(x => x.Kind).First().Pos + new Vector3(0, .5f, 1); me.Velocity = Vector3.Zero; }
 			else if (c == "hubpop") Hub?.BotPop();
 			else if (c.StartsWith("orbit=")) Player.DbgOrbit = float.Parse(c.Substring(6));

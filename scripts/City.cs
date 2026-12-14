@@ -148,7 +148,7 @@ public class City
             Add(c, s, new Color(.15f, .15f, .17f), 0);
         drng = new Random(seed + 77);
         BuildTower(); BuildRoofs(); BuildSewer(); BuildCrater(); BuildOutskirts();
-        foreach (var (_, ep) in Exits) ExitCover(ep);
+        foreach (var (_, ep) in Exits) { ExitCover(ep); float a = R(0, 6.28f); Enemies.Add(new ESpot { P = ep + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 16, Type = 7 }); }   // 캡슐마다 용병기 한 기
         // 땅: 꺼진 도로 구멍만 빼고 깐다
         foreach (var pit in pits) { var next = new List<Rect2>(); foreach (var g in ground) next.AddRange(Cut(g, pit)); ground = next; }
         inFacade = true; foreach (var g in ground) Add(new Vector3(g.GetCenter().X, -8, g.GetCenter().Y), new Vector3(g.Size.X, 16, g.Size.Y), gc, 0); inFacade = false;
