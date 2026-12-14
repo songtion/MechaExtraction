@@ -27,7 +27,7 @@ public partial class Raid : Node3D
 
     public override void _Ready()
     {
-        City.Build(this, Seed); City.Sky(this);
+        City.Build(this, Seed); City.Sky(this); Giant.Make(this);
         var rng = new Random(Seed * 31 + 7);
         var spawn = City.Spawns[rng.Next(City.Spawns.Length)];
         float[] close = { 8 * 60, 14 * 60, 19 * 60 }; int rot = rng.Next(3);

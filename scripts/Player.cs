@@ -129,7 +129,7 @@ public partial class Player : CharacterBody3D
         CollisionLayer = T.LPlayer; CollisionMask = T.LWorld; FloorSnapLength = .3f; FloorMaxAngle = 1.0f;
         col = new CollisionShape3D { Shape = new CapsuleShape3D { Radius = .32f, Height = 1.6f }, Position = new Vector3(0, .8f, 0) }; AddChild(col);
         model = MechModel.Build(this, L);
-        Cam = new Camera3D { Fov = fov, Far = 1500, TopLevel = true }; AddChild(Cam); Cam.MakeCurrent();
+        Cam = new Camera3D { Fov = fov, Far = 4000, TopLevel = true }; AddChild(Cam); Cam.MakeCurrent();
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
