@@ -378,7 +378,7 @@ public partial class Raid : Node3D
         bool f = In.Key(Key.C); bool fEdge = f && !pF, fUp = !f && pF; pF = f; string key = ""; Prompt = ""; float need = 1;
         float held = fHeld; fHeld = f ? fHeld + dt : 0;
         Action act = null;
-        if (Hud.Bag.Visible) { if (fEdge) Hud.Bag.TakeAll(); holdT = 0; Progress = 0; return; }
+        if (Hud.Bag.Visible) { if (fEdge && !Hud.Bag.TakeAll()) Hud.Bag.Close(); holdT = 0; Progress = 0; return; }   // C: 모두 담기 → 다시 C: 닫기
         var down = Avatars.Values.FirstOrDefault(a => a.Downed && !a.Done && a.GlobalPosition.DistanceTo(mp) < 3.5f);
         if (down != null) { key = "rev" + down.Peer; Prompt = "C 길게: 동료 소생"; need = 3; act = () => Main.Net.SendRevive(down.Peer); }
         else
