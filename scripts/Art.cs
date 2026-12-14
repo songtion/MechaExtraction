@@ -50,25 +50,53 @@ public static class MechModel
             M.Box(hip, new Vector3(s * .075f, -.06f, 0), new Vector3(.04f, .2f, .15f), legs).RotationDegrees = new Vector3(0, 0, s * 8);   // 옆 스커트 장갑
             var knee = Piv(hip, "Knee", new Vector3(0, -.38f, 0));
             M.Box(knee, new Vector3(0, .01f, -.055f), new Vector3(.1f, .11f, .07f), legs);                              // 무릎 장갑
-            M.Box(knee, new Vector3(0, -.2f, 0), new Vector3(.13f * lw, .32f, .15f * lw), White);                       // 정강이
-            M.Box(knee, new Vector3(0, -.2f, -.078f * lw), new Vector3(.06f, .24f, .02f), legs);                        // 정강이 앞 색 띠
-            M.Box(knee, new Vector3(0, -.15f, .085f * lw), new Vector3(.09f, .16f, .06f), Joint);                       // 종아리 추진기
-            M.Box(knee, new Vector3(0, -.375f, .0f), new Vector3(.085f, .05f, .1f), Joint);                             // 발목
-            M.Box(knee, new Vector3(0, -.42f, -.05f), new Vector3(.12f * lw, .08f, .27f), legs);                        // 발
-            M.Box(knee, new Vector3(0, -.415f, .09f), new Vector3(.05f, .09f, .05f), Joint);                            // 굽
-            if (legId == 14) Rot(M.Box(knee, new Vector3(0, -.1f, .13f), new Vector3(.07f, .3f, .08f), legs * .8f), -25, 0, 0);      // 역관절 보조 다리
-            if (legId == 15) M.Box(knee, new Vector3(s * .085f, -.22f, 0), new Vector3(.05f, .26f, .2f), legs * .8f);               // 중장 다리 측면 장갑
-            if (legId == 29)
-            {   // 탱크 레그: 발 밑에 무한궤도
-                M.Box(knee, new Vector3(s * .02f, -.43f, 0), new Vector3(.16f, .12f, .46f), new Color(.15f, .15f, .16f));
-                M.Box(knee, new Vector3(s * .02f, -.36f, 0), new Vector3(.17f, .04f, .4f), legs);
-                foreach (float z in new[] { -.17f, 0f, .17f }) Cyl(knee, new Vector3(s * .02f, -.43f, z), new Vector3(.055f, .09f, .055f), Joint, new Vector3(0, 0, 90));
+            if (legId == 14)
+            {   // 역관절: 정강이가 뒤로 꺾이고, 뒤꿈치 관절에서 다시 앞으로 내려와 세 갈래 발톱으로 선다
+                Rot(M.Box(knee, new Vector3(0, -.1f, .07f), new Vector3(.11f, .26f, .12f), White), 38, 0, 0);
+                Cyl(knee, new Vector3(0, -.22f, .16f), new Vector3(.07f, .14f, .07f), Joint, new Vector3(0, 0, 90));            // 뒤꿈치 관절
+                Rot(M.Box(knee, new Vector3(0, -.33f, .1f), new Vector3(.08f, .25f, .09f), legs), -28, 0, 0);
+                Rot(M.Box(knee, new Vector3(0, -.3f, .16f), new Vector3(.06f, .14f, .05f), Joint), -28, 0, 0);                  // 뒤 추진기
+                foreach (float x in new[] { -.045f, 0f, .045f }) Rot(M.Box(knee, new Vector3(x, -.44f, -.05f), new Vector3(.035f, .04f, .2f), legs), 0, x * -300, 0);   // 발톱
+                M.Box(knee, new Vector3(0, -.44f, .1f), new Vector3(.035f, .04f, .09f), legs * .8f);                             // 뒷발톱
+            }
+            else if (legId == 29)
+            {   // 탱크: 정강이 대신 다리 끝이 차체 속으로 들어간다(무한궤도는 아래에서 따로 단다)
+                M.Box(knee, new Vector3(0, -.08f, 0), new Vector3(.12f, .16f, .14f), White);
+            }
+            else
+            {
+                M.Box(knee, new Vector3(0, -.2f, 0), new Vector3(.13f * lw, .32f, .15f * lw), White);                       // 정강이
+                M.Box(knee, new Vector3(0, -.2f, -.078f * lw), new Vector3(.06f, .24f, .02f), legs);                        // 정강이 앞 색 띠
+                M.Box(knee, new Vector3(0, -.15f, .085f * lw), new Vector3(.09f, .16f, .06f), Joint);                       // 종아리 추진기
+                M.Box(knee, new Vector3(0, -.375f, .0f), new Vector3(.085f, .05f, .1f), Joint);                             // 발목
+                M.Box(knee, new Vector3(0, -.42f, -.05f), new Vector3(.12f * lw, .08f, .27f), legs);                        // 발
+                M.Box(knee, new Vector3(0, -.415f, .09f), new Vector3(.05f, .09f, .05f), Joint);                            // 굽
+            }
+            if (legId == 15)
+            {   // 중장: 두꺼운 정강이 장갑, 무릎 방패, 넓은 발
+                foreach (int k in new[] { -1, 1 }) M.Box(knee, new Vector3(k * .09f, -.2f, 0), new Vector3(.05f, .3f, .22f), legs * .85f);
+                M.Box(knee, new Vector3(0, .0f, -.1f), new Vector3(.17f, .16f, .05f), legs);
+                M.Box(knee, new Vector3(0, -.44f, -.04f), new Vector3(.22f, .05f, .34f), legs * .7f);
+                M.Box(hip, new Vector3(0, -.2f, -.07f), new Vector3(.14f, .22f, .04f), legs);                                // 허벅지 앞판
             }
             if (legId == 16)
             {   // 롤러 레그: 발바닥에 바퀴 두 개와 바퀴 덮개
                 foreach (float z in new[] { -.14f, .07f }) Cyl(knee, new Vector3(0, -.47f, z), new Vector3(.05f, .07f, .05f), new Color(.12f, .12f, .14f), new Vector3(0, 0, 90));
                 M.Box(knee, new Vector3(0, -.44f, -.03f), new Vector3(.14f, .03f, .32f), legs * .7f);
                 M.Box(knee, new Vector3(s * .075f, -.3f, 0), new Vector3(.03f, .12f, .14f), new Color(1, .85f, .3f), true);
+            }
+        }
+        if (legId == 29)
+        {   // 탱크: 엉덩이 아래 차체와 양쪽 무한궤도(걸음 동작 없이 미끄러진다)
+            var tr = Piv(g3, "Treads", Vector3.Zero);
+            M.Box(tr, new Vector3(0, .36f, 0), new Vector3(.34f, .2f, .46f), legs * .8f);                                      // 차체
+            M.Box(tr, new Vector3(0, .48f, -.05f), new Vector3(.26f, .06f, .3f), legs);
+            foreach (int s in new[] { -1, 1 })
+            {
+                M.Box(tr, new Vector3(s * .25f, .17f, 0), new Vector3(.16f, .3f, .72f), new Color(.14f, .14f, .15f));          // 궤도
+                M.Box(tr, new Vector3(s * .25f, .34f, 0), new Vector3(.18f, .05f, .66f), legs);                               // 궤도 덮개
+                M.Box(tr, new Vector3(s * .34f, .2f, 0), new Vector3(.02f, .12f, .5f), legs * .7f);
+                foreach (float z in new[] { -.26f, -.09f, .09f, .26f }) Cyl(tr, new Vector3(s * .25f, .14f, z), new Vector3(.09f, .17f, .09f), Joint, new Vector3(0, 0, 90));
             }
         }
         if (legId == 30)
@@ -253,6 +281,7 @@ public static class MechModel
 public class MechAnim
 {
     readonly Node3D upper, armR, elR, armL, elL, legR, knR, legL, knL, wR, wL, tR, tL; readonly Node3D[] heads; readonly List<MeshInstance3D> flames = new();
+    readonly bool tank;
     public Node3D MuzzleR, MuzzleL, TipR, TipL, BaseR, BaseL, ShoulderR, ShoulderL; public bool Stepped;
     public Node3D Muzzle(int h) => h == 0 ? MuzzleR : MuzzleL;
     public Node3D Tip(int h) => h == 0 ? TipR : TipL;
@@ -261,7 +290,7 @@ public class MechAnim
     public MechAnim(Node3D m)
     {
         Node3D F(string n) => (Node3D)m.FindChild(n, true, false);
-        upper = F("Upper"); legR = F("LegR"); legL = F("LegL"); knR = legR.GetNode<Node3D>("Knee"); knL = legL.GetNode<Node3D>("Knee");
+        tank = m.FindChild("Treads", true, false) != null; upper = F("Upper"); legR = F("LegR"); legL = F("LegL"); knR = legR.GetNode<Node3D>("Knee"); knL = legL.GetNode<Node3D>("Knee");
         armR = F("ArmR"); elR = armR.GetNode<Node3D>("E"); armL = F("ArmL"); elL = armL.GetNode<Node3D>("E");
         wR = F("WingR"); wL = F("WingL"); tR = F("TailR"); tL = F("TailL"); heads = new[] { F("Head"), F("Slot0").GetNode<Node3D>("P") };
         foreach (var f in m.FindChildren("Flame", "MeshInstance3D", true, false)) flames.Add((MeshInstance3D)f);
@@ -322,6 +351,7 @@ public class MechAnim
         shR = S(7, shR, p.AimR || p.FireR || fastR ? kf : k); eR = S(8, eR, fastR ? kf : k); yR = S(9, yR, fastR ? kf : k); shL = S(10, shL, fastL || p.AimL || p.FireL ? kf : k); eL = S(11, eL, fastL ? kf : k); yL = S(12, yL, fastL ? kf : k);
         // 발이 땅에 닿도록 엉덩이 높이를 다리 길이에서 계산한다(공중에서는 그대로)
         float drop = p.Ground ? .84f - Mathf.Max(Ext(thR, kR), Ext(thL, kL)) : 0; drop = S(13, drop, kf);
+        if (tank) { thR = thL = kR = kL = 0; }
         legR.Rotation = new Vector3(thR, 0, 0); knR.Rotation = new Vector3(kR, 0, 0); legL.Rotation = new Vector3(thL, 0, 0); knL.Rotation = new Vector3(kL, 0, 0);
         legR.Position = new Vector3(.09f, .84f - drop, 0); legL.Position = new Vector3(-.09f, .84f - drop, 0);
         var ub = Basis.FromEuler(new Vector3(-lean, yaw, roll)); var hipP = new Vector3(0, .9f, 0);

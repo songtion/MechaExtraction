@@ -78,7 +78,7 @@ public static class Db
         new(11, "경량 고회복 코어", Cat.Core, 6, 1100, 1300, Wpn.None, 1700, 480, C(.4f,.9f,.5f), "EN 1700 / 회복 480, 가방 5x3"),
         new(12, "중장갑 팔", Cat.Arms, 11, 800, 1400, Wpn.None, .95f, 1.2f, C(.8f,.35f,.3f), "근접 x1.2 / 사격 x0.95, 튼튼함"),
         new(13, "정밀 사격 팔", Cat.Arms, 4, 380, 1300, Wpn.None, 1.15f, .9f, C(.3f,.6f,.95f), "사격 x1.15 / 근접 x0.9, 가벼움"),
-        new(14, "역관절 레그", Cat.Legs, 7, 700, 1500, Wpn.None, 48, 1.08f, C(.3f,.9f,.7f), "높은 점프, 적재 48"),
+        new(14, "역관절 레그", Cat.Legs, 7, 700, 1500, Wpn.None, 48, 1.08f, C(.3f,.9f,.7f), "높은 점프, 회피·부스트 속도 x1.3, 대신 부스터 EN 소모 x1.6, 적재 48"),
         new(15, "중장 레그", Cat.Legs, 14, 1500, 1700, Wpn.None, 90, .9f, C(.7f,.4f,.3f), "적재 90, 느림"),
         new(16, "롤러 레그", Cat.Legs, 8, 650, 1600, Wpn.None, 52, 1f, C(.95f,.8f,.25f), "지상에서 미끄러지듯 빠르다(x1.35), 점프 낮음, 자세 안정 낮음"),
         new(17, "고출력 부스터", Cat.Booster, 10, 300, 1700, Wpn.None, 1.15f, 0, C(.9f,.45f,.9f), "추력 +15%, EN 회복 -50"),
@@ -95,7 +95,7 @@ public static class Db
         new(26, "중장갑 헤드", Cat.Head, 5, 620, 1200, Wpn.None, 115, 0, C(.6f,.5f,.4f), "유효 조준 115m, 튼튼함"),
         new(27, "강화 장갑 코어", Cat.Core, 16, 2200, 1800, Wpn.None, 1600, 290, C(.55f,.55f,.7f), "AP 높음, EN 1600 / 회복 290, 가방 5x4"),
         new(28, "근접 특화 팔", Cat.Arms, 7, 560, 1500, Wpn.None, .85f, 1.35f, C(.95f,.5f,.6f), "근접 x1.35 / 사격 x0.85"),
-        new(29, "탱크 레그", Cat.Legs, 22, 2300, 2400, Wpn.None, 145, .8f, C(.45f,.5f,.35f), "무한궤도: 적재 145, 자세 안정 최고, 점프 대신 짧게 뜀, 부스트 빠름, 무거운 어깨 무기를 멈추지 않고 쏜다"),
+        new(29, "탱크 레그", Cat.Legs, 22, 2300, 2400, Wpn.None, 145, .8f, C(.45f,.5f,.35f), "무한궤도: 벽에 대고 W를 누르면 건물을 타고 오른다. 적재 145, 자세 안정 최고, Space 상승 부스터가 약하다, 무거운 어깨 무기를 멈추지 않고 쏜다"),
         new(30, "4족 레그", Cat.Legs, 14, 1350, 2200, Wpn.None, 105, .92f, C(.5f,.4f,.8f), "공중에서 Space를 길게: 제자리에 떠서 버틴다(호버). 적재 105, 무거운 어깨 무기를 멈추지 않고 쏜다"),
         new(31, "고효율 부스터", Cat.Booster, 5, 260, 1400, Wpn.None, .95f, .7f, C(.4f,.8f,.6f), "추력 x0.95, 회피 EN -30%"),
         new(32, "순간 가속 부스터", Cat.Booster, 8, 280, 1800, Wpn.None, 1.02f, 1.25f, C(1f,.55f,.3f), "회피가 더 멀리(x1.45) 튄다, 회피 EN +25%"),
@@ -173,7 +173,7 @@ public static class W
 {
     public static readonly WDef[] All =
     {
-        new() { Id = Wpn.Rifle, Name = "RF 돌격 라이플", Dmg = 24, Imp = 14, Direct = 1.55f, Ideal = 110, Eff = 190, Rate = .1f, Mag = 30, Reload = 1.7f, Spread = .009f, Recoil = .008f },
+        new() { Id = Wpn.Rifle, Name = "RF 돌격 라이플", Dmg = 11, Imp = 8, Direct = 1.55f, Ideal = 40, Eff = 75, Rate = .1f, Mag = 30, Reload = 1.7f, Spread = .009f, Recoil = .008f },
         new() { Id = Wpn.Shotgun, Name = "SG 산탄포", Dmg = 16, Imp = 26, Direct = 1.4f, Ideal = 26, Eff = 55, Rate = .5f, Mag = 2, Reload = 1.9f, Spread = .055f, Recoil = .05f, Pellets = 9 },
         new() { Id = Wpn.Gatling, Name = "GA 개틀링", Dmg = 18, Imp = 10, Direct = 1.3f, Ideal = 80, Eff = 150, Rate = .045f, Spread = .02f, Recoil = .004f, HeatPer = 1.5f, Cool = 45 },
         new() { Id = Wpn.Blade, Name = "펄스 블레이드", Melee = true, Dmg = 150, Imp = 80, Direct = 2.3f, Combo = 3, Lunge = 2.8f, LungeSpeed = 10, Reach = 3.2f, Arc = 130, Windup = .08f, Cd = 1.6f, ChargeTime = .6f, ChargeMult = 2.6f, ChargeLunge = 7 },
@@ -429,7 +429,9 @@ public class Loadout
     public float EnMax => D[1].A * K(1) * D[10].A * K(10);
     public float EnRegen { get { float r = D[1].B * K(1) * D[10].B * K(10); for (int i = 4; i < Db.NS; i++) r -= Db.EnLoad(D[i]); return r; } }
     public int QbCount => (int)(EnMax / (T.QbCost * QbCostMul * EnMult(0)));
-    public float QbCostMul => D[4].B > 0 ? D[4].B : 1;                 // 부스터: 회피 EN 배율
+    public float QbCostMul => (D[4].B > 0 ? D[4].B : 1) * DashCost;
+    public float DashMul => ReverseJoint ? 1.3f : 1;      // 역관절: 회피·부스트가 빠르다
+    public float DashCost => ReverseJoint ? 1.6f : 1;     // 대신 부스터 EN을 많이 먹는다                 // 부스터: 회피 EN 배율
     public float QbSpeedMul => D[4].Id == 32 ? 1.45f : 1;
     public float MissileHoming => D[9].A * (1 + .05f * Lv[9]);         // FCS
     public float SpreadMul => D[9].B / (1 + .05f * Lv[9]);

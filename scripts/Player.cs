@@ -313,10 +313,10 @@ public partial class Player : CharacterBody3D
         }
         else if (Ab)
         {   // Ctrl 부스트: WASD 방향으로 계속 난다
-            var v = abDir * T.AbSpeed * sp * (L.Tank ? 1.15f : 1); hv = hv.MoveToward(new Vector3(v.X, 0, v.Z), 90 * dt);
-            if (space) { vy = ground && spaceE ? Mathf.Max(vy, JumpV) : Mathf.MoveToward(vy, Mathf.Max(T.Ascend, v.Y), 60 * dt); En -= T.AscendDrain * mul * dt; ascending = true; }   // 부스트 중 Space: 앞으로 날면서 위로 오른다
+            var v = abDir * T.AbSpeed * sp * (L.Tank ? 1.15f : 1) * L.DashMul; hv = hv.MoveToward(new Vector3(v.X, 0, v.Z), 90 * dt);
+            if (space) { vy = ground && spaceE ? Mathf.Max(vy, JumpV) : Mathf.MoveToward(vy, Mathf.Max(T.Ascend * (L.Tank ? .7f : 1), v.Y), 60 * dt); En -= T.AscendDrain * mul * dt; ascending = true; }   // 부스트 중 Space: 앞으로 날면서 위로 오른다
             else vy = Mathf.MoveToward(vy, v.Y, 90 * dt);
-            En -= T.AbDrain * mul * dt; consuming = true;
+            En -= T.AbDrain * L.DashCost * mul * dt; consuming = true;
         }
         else if (!InCover)
         {
@@ -324,11 +324,13 @@ public partial class Player : CharacterBody3D
             // Shift: 그라운드 부스트. 땅에서 EN을 조금씩 쓰며 빠르게 미끄러진다
             GroundBoost = shift && ground && wish.LengthSquared() > 0 && !Exhausted && !Aiming;
             bool hover = L.Quad && !ground && space && airT > .9f && !Exhausted;
-            float top = (ground ? (Aiming ? T.Walk * .6f : T.Walk) * (roll ? T.RollerMul : 1) * (GroundBoost ? (L.Tank ? 2.2f : 1.9f) : 1) : T.AirBoost * (hover ? 1.15f : 1)) * sp;
+            float top = (ground ? (Aiming ? T.Walk * .6f : T.Walk) * (roll ? T.RollerMul : 1) * (GroundBoost ? (L.Tank ? 2.2f : 1.9f) * L.DashMul : 1) : T.AirBoost * (hover ? 1.15f : 1)) * sp;
             hv = hv.MoveToward(wish * top, (ground ? (roll ? 12 : 45) : 22) * dt);   // 롤러·탱크는 천천히 붙고 천천히 선다(미끄러짐)
-            if (GroundBoost) { En -= 75 * mul * dt; consuming = true; }
-            if (qbT > 0) { qbT -= dt; hv = qbDir * Mathf.Lerp(T.Walk * sp, T.QbSpeed * sp * L.QbSpeedMul * (L.Tank ? .85f : 1), qbT / T.QbTime); }
-            if (ground && spaceE) vy = JumpV;
+            if (GroundBoost) { En -= 75 * L.DashCost * mul * dt; consuming = true; }
+            if (qbT > 0) { qbT -= dt; hv = qbDir * Mathf.Lerp(T.Walk * sp, T.QbSpeed * sp * L.QbSpeedMul * L.DashMul * (L.Tank ? .85f : 1), qbT / T.QbTime); }
+            bool climb = L.Tank && IsOnWall() && !Exhausted && wish.LengthSquared() > 0 && wish.Dot(-GetWallNormal() with { Y = 0 }) > .5f;
+            if (climb) { vy = 6.5f; hv += -GetWallNormal() with { Y = 0 } * 2f; En -= 40 * mul * dt; consuming = true; }   // 탱크: 벽에 대고 밀면 무한궤도로 타고 오른다
+            else if (ground && spaceE) vy = JumpV;
             else if (hover) { vy = Mathf.MoveToward(vy, 0, 40 * dt); En -= 70 * mul * dt; consuming = true; ascending = true; }   // 4족: 공중에서 Space를 계속 누르면 제자리에 떠 있는다
             else if (space && !ground && !Exhausted) { vy = Mathf.MoveToward(vy, T.Ascend * (L.Tank ? .7f : 1), 45 * dt); En -= T.AscendDrain * mul * dt; consuming = true; ascending = true; }   // 점프 부스터: 공중에서 Space를 누르고 있으면 떠오른다
             else if (!ground) vy = Mathf.Max(vy - T.Gravity * dt, -40);
