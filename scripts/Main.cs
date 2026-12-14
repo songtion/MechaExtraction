@@ -19,6 +19,7 @@ public partial class Main : Node
 		var args = OS.GetCmdlineUserArgs();
 		foreach (var a in args) if (a.StartsWith("--equip="))   // 시험용: --equip=자리:부품,자리:부품
 			foreach (var kv in a.Substring(8).Split(',')) { var v = kv.Split(':'); S.Equip[int.Parse(v[0])] = new Stack { Item = 100 + int.Parse(v[1]) }; }
+		foreach (var a in args) if (a.StartsWith("--map=")) S.MapSel = int.Parse(a.Substring(6));   // 시험용: 작전 지역
 		if (args.Contains("--autoraid")) Net.HostStartRaid();
 		foreach (var a in args) if (a.StartsWith("--bot=")) { In.Bot = true; bot = a.Substring(6).Split(';'); }
 	}
@@ -101,8 +102,9 @@ public partial class Main : Node
 		Hub.Refresh();
 	}
 
-	public void StartRaid(int seed)
+	public void StartRaid(int seed, int map = 0)
 	{
+		City.Map = Mathf.Clamp(map, 0, City.MapNames.Length - 1);
 		if (Hub != null) { Hub.QueueFree(); Hub = null; }
 		if (Raid != null) Raid.QueueFree();
 		// 과적이면 무거운 비기본 부품부터 기본 부품으로 되돌린다(협동 참가자도 같은 규칙)

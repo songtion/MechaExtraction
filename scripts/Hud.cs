@@ -528,7 +528,13 @@ public partial class Hud : Control
             if (me.InCover) Txt(me.CoverLow ? "엄폐 중  |  우클릭: 일어서서 조준   W+Ctrl: 넘기   S: 나가기" : me.AtEdge ? "엄폐 중(모서리)  |  우클릭: 몸을 내밀어 조준   S: 나가기" : "엄폐 중  |  A·D로 모서리까지 이동   S: 나가기", cx - 300, H - 245, 15, new Color(.6f, 1, .9f), HorizontalAlignment.Center, 600);
             else if (me.CoverAhead && Raid.Prompt == "") Txt("엄폐물 쪽으로 Ctrl: 엄폐", cx - 150, H - 245, 16, new Color(.6f, 1, .9f), HorizontalAlignment.Center, 300);
             if (warnT > 0) Txt(warn, cx - 300, cy + 90, 22, new Color(1, .35f, .3f, Mathf.Min(1, warnT * 2)), HorizontalAlignment.Center, 600);
-            if (City.Zone(me.GlobalPosition) == 2 && me.GlobalPosition.Y < City.HazeY - 1) Txt("부식 안개! 지붕 위로 올라가라", cx - 300, cy + 60, 24, new Color(.9f, 1, .3f), HorizontalAlignment.Center, 600);
+            if (City.Map == 1 && me.GlobalPosition.Y > City.FlakY - 6) Txt(me.FlakT > 1.2f ? "대공 포대 사격! 수관층 아래로 내려가라" : "수관층 위: 대공 포대가 조준한다", cx - 300, cy + 60, 22, me.FlakT > 1.2f ? new Color(1, .35f, .7f) : new Color(1, .7f, .85f), HorizontalAlignment.Center, 600);
+            if (City.Map == 3)
+            {
+                var wd = City.Wind(Raid.Time, Raid.Seed, out int wph);
+                if (wph > 0) { float b = Bearing(me, me.GlobalPosition - wd * 10); string side = Mathf.Abs(b) < .6f ? "앞" : Mathf.Abs(b) > 2.5f ? "뒤" : b > 0 ? "오른쪽" : "왼쪽"; Txt(wph == 1 ? $"돌풍 예고: 곧 {side}에서 분다" : $"돌풍! {side}에서 밀어낸다. 공중에선 버텨라", cx - 300, 140, 20, wph == 2 ? new Color(1, .3f, .3f) : new Color(1, .85f, .5f), HorizontalAlignment.Center, 600); }
+            }
+            if (City.Map != 3 && City.Zone(me.GlobalPosition) == 2 && me.GlobalPosition.Y < City.HazeY - 1) Txt(City.Map == 1 ? "오염 포자! 캣워크 위로 올라가라" : City.Map == 2 ? "용융 금속! 캣워크 위로 올라가라" : "부식 안개! 지붕 위로 올라가라", cx - 300, cy + 60, 24, new Color(.9f, 1, .3f), HorizontalAlignment.Center, 600);
             if (me.Downed) Txt($"쓰러짐: 동료가 C로 소생시킬 수 있다 ({me.DownT:0}초)", cx - 300, cy - 80, 26, new Color(1, .5f, .4f), HorizontalAlignment.Center, 600);
             if (bannerT > 0 && !Bag.Visible) { float a = Mathf.Min(1, bannerT); DrawRect(new Rect2(0, H * .22f - 40, W, 80), new Color(0, 0, 0, .45f * a)); Txt(banner, cx - 400, H * .22f, 36, new Color(1, 1, 1, a), HorizontalAlignment.Center, 800); Txt(bannerSub, cx - 400, H * .22f + 30, 17, new Color(1, .9f, .6f, a), HorizontalAlignment.Center, 800); }
             bool helpOn = Input.IsKeyPressed(Key.F1) && !Bag.Visible;

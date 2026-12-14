@@ -58,8 +58,8 @@ public partial class Net : Node
     [Rpc(Auth, TransferMode = Rel)] void SyncLobby(int[] ids, string[] names)
     { Players.Clear(); for (int i = 0; i < ids.Length; i++) Players[ids[i]] = names[i]; Main.I.Hub?.Refresh(); }
 
-    public void HostStartRaid() { if (IsHost) Rpc(MethodName.StartRaid, (int)(GD.Randi() % 100000)); }
-    [Rpc(Auth, CallLocal = true, TransferMode = Rel)] void StartRaid(int seed) { Main.I.StartRaid(seed); }
+    public void HostStartRaid() { if (IsHost) Rpc(MethodName.StartRaid, (int)(GD.Randi() % 100000), Main.S.MapSel); }
+    [Rpc(Auth, CallLocal = true, TransferMode = Rel)] void StartRaid(int seed, int map) { Main.I.StartRaid(seed, map); }
 
     // ----- 플레이어 -----
     public void SendLoadout(int[] defs) => Rpc(MethodName.LoadoutRpc, defs);

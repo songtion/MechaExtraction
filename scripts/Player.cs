@@ -96,7 +96,7 @@ public partial class Player : CharacterBody3D
     // 엄폐(기어즈 오브 워식): Ctrl 한 키 겸용. 엄폐물 쪽으로 움직이며 Ctrl = 엄폐, 그 밖에서는 타이밍 회피
     public bool InCover, CoverLow, AtEdge, Crouched, CoverAhead; Vector3 coverN; float leaveT, lungeSpeed = 10, lean, ctrlHeld; bool lungeFlat, pCtrl; CollisionShape3D col;
     public Grid Bag, Safe; public Enemy Target; public float TargetT;
-    public float CdG, HurtT, DownT, HazeT, InvT; public float Yaw, Pitch = -.1f; public Camera3D Cam;
+    public float CdG, HurtT, DownT, HazeT, FlakT, InvT; public float Yaw, Pitch = -.1f; public Camera3D Cam;
     public readonly HandSt[] Hands = { new(), new() };                 // 0 오른손(좌클릭) 1 왼손(F)
     public readonly float[] CdS = new float[2]; readonly int[] missLeft = new int[2]; readonly float[] missT = new float[2];   // 0 오른어깨(E) 1 왼어깨(Q)
     Node3D model; bool wasGround = true, trailOn; float lastVy; Vector3 trailTip, trailBase; float qbT, qbCd, enDelay, sendT, lungeT, recoil; Vector3 qbDir, lungeDir;
@@ -344,7 +344,9 @@ public partial class Player : CharacterBody3D
         if (consuming) enDelay = T.EnDelay; else { enDelay -= dt; if (enDelay <= 0) En = Mathf.Min(L.EnMax, En + L.EnRegen * (ground ? 1.6f : .6f) * dt); }
         if (En <= 0) { En = 0; Exhausted = true; }
         if (Exhausted && En >= L.EnMax * .3f) Exhausted = false;
-        Velocity = hv + Vector3.Up * vy; MoveAndSlide();
+        var wind = Vector3.Zero;
+        if (City.Map == 3 && !ground) { var wd = City.Wind(raid.Time, raid.Seed, out int wph); if (wph == 2) wind = wd * 7.5f; }   // 돌풍: 공중에 있을 때만 밀린다
+        Velocity = hv + Vector3.Up * vy + wind; MoveAndSlide();
         if (GlobalPosition.Y < -40) GlobalPosition = new Vector3(GlobalPosition.X, 5, GlobalPosition.Z);
         Rotation = new Vector3(0, Yaw, 0);
         // 자세와 이펙트
@@ -364,7 +366,12 @@ public partial class Player : CharacterBody3D
         }
         else trailOn = false;
         // 수몰 옥상가의 부식 안개
-        if (City.Zone(GlobalPosition) == 2 && GlobalPosition.Y < City.HazeY - 1) { HazeT += dt; if (HazeT > .25f) { HazeT = 0; TakeDamage(45, true); } }
+        if (City.Map != 3 && City.Zone(GlobalPosition) == 2 && GlobalPosition.Y < City.HazeY - 1) { HazeT += dt; if (HazeT > .25f) { HazeT = 0; TakeDamage(45, true); } }
+        // 숲: 수관층 위(58m)로 1.5초 넘게 떠 있으면 대공 포자 포대가 쏜다
+        if (City.Map == 1 && GlobalPosition.Y > City.FlakY && City.Zone(GlobalPosition) != 4) { FlakT += dt; if (FlakT > 1.5f) { FlakT -= .3f; TakeDamage(70, true); Vfx.Explosion(raid, Center + new Vector3(GD.Randf() * 6 - 3, GD.Randf() * 4, GD.Randf() * 6 - 3), 1.5f, new Color(1, .4f, .8f)); } }
+        else FlakT = Mathf.Max(0, FlakT - dt * 2);
+        // 비공정: 구름바다로 떨어지면 그대로 끝
+        if (City.Map == 3 && GlobalPosition.Y < City.FallY && !Done) { Die("구름바다로 추락"); return; }
 
         fireR = fireL = false;
         if (cap) Weapons(dt);

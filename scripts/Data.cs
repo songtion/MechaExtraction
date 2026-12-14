@@ -368,6 +368,7 @@ public class Save
     public int SafeSlot { get; set; } = 1;
     public int Raids { get; set; }
     public bool InRaid { get; set; }          // 출격 중 강제 종료하면 다음 실행 때 사망 정산
+    public int MapSel { get; set; }            // 고른 작전 지역(City.MapNames)
     public int KitCarry { get; set; } = 3;     // 챙겨 나갈 수리 키트 수
     public bool Insured { get; set; }          // 이번 출격 보험: 죽어도 장착 부품을 잃지 않는다(1회)
     public List<int> Unlocked { get; set; } = new() { 18 };

@@ -14,10 +14,41 @@ public class City
     public const float Half = 500;
     public static readonly Rect2 Tower = new(-460, -460, 320, 320), Roofs = new(140, -460, 320, 600), Sewer = new(-460, 160, 560, 300);
     public const float TowerFloorH = 16, HazeY = 16, SewerFloor = -14, CraterR = 112; public const int TowerFloors = 6;
-    public static readonly string[] ZoneNames = { "외곽 골목 시가지", "아크 타워 내부", "수몰 옥상가", "함몰 수로 지구", "모함 분화구" };
-    public static readonly string[] ZoneHints = { "골목과 큰길: 엄폐물을 옮겨 다니며 전진하라", "건물 안으로: 층과 아트리움을 오르내려라", "아래는 부식 안개: 지붕 위로만 다녀라", "지상은 감시탑 사선: 구멍으로 내려가 수로로 다녀라", "군체모함의 둥지" };
+    // 작전 지역(맵). 0 폐허 빌딩숲, 1 녹해 연구단지(숲), 2 심층 주조창(지하 공장), 3 운해 기함(비공정). 구역 다섯 틀은 같고 껍데기와 고유 규칙이 다르다
+    public static int Map;
+    public static readonly string[] MapNames = { "폐허 빌딩숲", "녹해 연구단지", "심층 주조창", "운해 기함" };
+    public static readonly string[] MapDesc = { "무너진 도시. 골목 엄폐전과 옥상, 지하 수로", "거대 숲이 덮은 연구단지. 수관층(46m) 위로 날면 대공 포대가 쏜다", "산 밑 자동 공장. 천장 82m, 크레인 레일과 용광로 캣워크", "구름 위 함대. 갑판 밖으로 떨어지면 즉사, 주기적인 돌풍" };
+    static readonly string[][] Names = {
+        new[] { "외곽 골목 시가지", "아크 타워 내부", "수몰 옥상가", "함몰 수로 지구", "모함 분화구" },
+        new[] { "원시림 외곽", "중앙 연구동", "대온실 돔 지구", "뿌리 배양 수로", "원종 격납고" },
+        new[] { "자재 야적장", "관제 탑", "용광로 캣워크", "냉각수 배수갱", "주형로" },
+        new[] { "호위함 선단", "함교 탑", "상부 포대 갑판", "선체 하부 기관 통로", "주 기관실" } };
+    static readonly string[][] Hints = {
+        new[] { "골목과 큰길: 엄폐물을 옮겨 다니며 전진하라", "건물 안으로: 층과 아트리움을 오르내려라", "아래는 부식 안개: 지붕 위로만 다녀라", "지상은 감시탑 사선: 구멍으로 내려가 수로로 다녀라", "군체모함의 둥지" },
+        new[] { "쓰러진 거목 사이로 전진하라. 수관층 위는 대공 포대 사선", "연구 타워: 층과 아트리움을 오르내려라", "돔 바닥은 오염 포자: 캣워크와 지붕으로만 다녀라", "지상은 저격탑 사선: 뿌리 굴로 내려가 우회하라", "원종이 격납고를 깨고 자란 자리" },
+        new[] { "컨테이너 사이 통로를 엄폐하며 전진하라", "관제 구조물: 층을 오르내려라", "바닥은 용융 금속: 캣워크로만 다녀라", "지상은 포탑 사선: 냉각수 터널로 우회하라", "무언가를 계속 찍어내는 최종 조립 갱" },
+        new[] { "갑판 사이는 케이블 통로. 떨어지면 끝이다", "함교 내부: 층을 오르내려라", "포탑 갑판: 아래는 끝없는 구름바다", "갑판 아래 기관 통로로 포대 사선을 피하라", "함선을 띄우는 부양 기관" } };
+    static readonly string[][] Loots = {
+        new[] { "고철·잡동사니", "회로·렌즈·데이터 드라이브 / 층마다 경비실에 최상급 상자", "전선·고무·금괴", "모터·에너지 셀", "마더 코어" },
+        new[] { "목재 수지·고철", "시료·데이터 드라이브 / 보안실 최상급 상자", "희귀 표본·광학 렌즈", "에너지 셀·배양 모터", "원종 코어" },
+        new[] { "고철·볼트·광석", "제어 회로·데이터 드라이브 / 관리자 금고", "특수 합금·내열 부품", "모터·에너지 셀·냉각 코일", "주형 코어" },
+        new[] { "고철·밧줄·화물 상자", "항법 회로·데이터 드라이브 / 함장 금고", "포 부품·고급 탄약", "모터·에너지 셀·연료 코어", "부양 코어" } };
+    static readonly string[][] ExitNames = {
+        new[] { "탈출: 타워 앞 교차로", "탈출: 옥상가 입구 교차로", "탈출: 지하 수문" },
+        new[] { "탈출: 연구동 앞 헬기 패드", "탈출: 화물 모노레일 역", "탈출: 뿌리 수로 수문" },
+        new[] { "탈출: 화물 엘리베이터", "탈출: 환기 수직갱 아래", "탈출: 광차 레일" },
+        new[] { "탈출: 수송선 도킹 데크", "탈출: 구명정 갑판", "탈출: 투하 해치" } };
+    public static string[] ZoneNames => Names[Map];
+    public static string[] ZoneHints => Hints[Map];
     public static readonly int[] ZoneDanger = { 1, 3, 2, 3, 5 };
-    public static readonly string[] ZoneLoot = { "고철·잡동사니", "회로·렌즈·데이터 드라이브 / 층마다 경비실에 최상급 상자", "전선·고무·금괴", "모터·에너지 셀", "마더 코어" };
+    public static string[] ZoneLoot => Loots[Map];
+    public const float Ceil = 104, CanopyY = 46, FlakY = 58, FallY = -30;   // 공장 천장, 숲 수관층, 대공 포대가 쏘기 시작하는 높이, 비공정 추락 판정
+    // 비공정 돌풍: 70초마다 10초 동안 한 방향으로 분다(시드와 시간만으로 정해져서 모두에게 같다). 앞 5초는 예고
+    public static Vector3 Wind(float t, int seed, out int phase)
+    {
+        int k = (int)(t / 70); float m = t % 70; phase = m >= 60 ? 2 : m >= 55 ? 1 : 0;
+        float a = (float)new Random(seed * 13 + k).NextDouble() * Mathf.Tau; return new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+    }
     public struct Spot { public Vector3 P; public int Tier; }
     public struct ESpot { public Vector3 P; public int Type; }
     public List<Spot> Loot = new(); public List<ESpot> Enemies = new();
@@ -143,9 +174,10 @@ public class City
         float sx0 = Sewer.Position.X, sx1 = Sewer.End.X, sz0 = Sewer.Position.Y, sz1 = Sewer.End.Y, H = Half + 20;
         var ground = new List<Rect2> { new(-H, -H, H * 2, sz0 + H), new(-H, sz1, H * 2, H - sz1), new(-H, sz0, sx0 + H, sz1 - sz0), new(sx1, sz0, H - sx1, sz1 - sz0) };
         pits.Clear(); Dbg.Clear(); dbgLedge = null; quietSegs.Clear(); roofRamps.Clear(); openSpots.Clear();
-        foreach (var (c, s) in new[] { (new Vector3(0, 70, -Half - 3), new Vector3(Half * 2, 180, 6)), (new Vector3(0, 70, Half + 3), new Vector3(Half * 2, 180, 6)),
-                                       (new Vector3(-Half - 3, 70, 0), new Vector3(6, 180, Half * 2)), (new Vector3(Half + 3, 70, 0), new Vector3(6, 180, Half * 2)) })
-            Add(c, s, new Color(.15f, .15f, .17f), 0);
+        if (Map != 3)
+            foreach (var (c, s) in new[] { (new Vector3(0, 70, -Half - 3), new Vector3(Half * 2, 180, 6)), (new Vector3(0, 70, Half + 3), new Vector3(Half * 2, 180, 6)),
+                                           (new Vector3(-Half - 3, 70, 0), new Vector3(6, 180, Half * 2)), (new Vector3(Half + 3, 70, 0), new Vector3(6, 180, Half * 2)) })
+                Add(c, s, Map == 2 ? new Color(.2f, .18f, .17f) : new Color(.15f, .15f, .17f), 0);
         drng = new Random(seed + 77);
         BuildTower(); BuildRoofs(); BuildSewer(); BuildCrater(); BuildOutskirts();
         // 캡슐 자리(반경 5.5m)는 비운다: 차·잔해·상자가 캡슐을 가리거나 띄우지 않게
@@ -153,12 +185,95 @@ public class City
         foreach (var (_, ep) in Exits) { ExitCover(ep); float a = R(0, 6.28f); Enemies.Add(new ESpot { P = ep + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 16, Type = 7 }); }   // 캡슐마다 용병기 한 기
         // 땅: 꺼진 도로 구멍만 빼고 깐다
         foreach (var pit in pits) { var next = new List<Rect2>(); foreach (var g in ground) next.AddRange(Cut(g, pit)); ground = next; }
-        inFacade = true; foreach (var g in ground) Add(new Vector3(g.GetCenter().X, -8, g.GetCenter().Y), new Vector3(g.Size.X, 16, g.Size.Y), gc, 0); inFacade = false;
-        Mast(ZoneCenter(1) + new Vector3(0, TowerFloors * TowerFloorH, 0) + new Vector3(70, 0, 70), 70, ZoneCol[1]);
-        Mast(ZoneCenter(2) + new Vector3(0, HazeY, 0), 150, ZoneCol[2]);
-        Mast(ZoneCenter(3) + new Vector3(-150, 0, -172), 140, ZoneCol[3]);
+        if (Map == 3) ground = Decks();   // 비공정: 땅 대신 갑판 조각들. 그 사이는 구름바다
+        if (Map == 1) gc = new Color(.3f, .36f, .22f); else if (Map == 2) gc = new Color(.2f, .19f, .18f); else if (Map == 3) gc = new Color(.62f, .5f, .36f);   // 나무 갑판
+        inFacade = true; foreach (var g in ground) Add(new Vector3(g.GetCenter().X, Map == 3 ? -1.5f : -8, g.GetCenter().Y), new Vector3(g.Size.X, Map == 3 ? 3 : 16, g.Size.Y), gc, 0); inFacade = false;
+        if (Map == 3) foreach (var g in ground) if (g.Size.X > 20 && g.Size.Y > 20) Hull(g);
+        // 구역 기둥(공장은 천장 밑에 걸리지 않게 짧게)
+        if (Map != 2) Mast(ZoneCenter(1) + new Vector3(0, TowerFloors * TowerFloorH, 0) + new Vector3(70, 0, 70), 70, ZoneCol[1]);
+        Mast(ZoneCenter(2) + new Vector3(0, HazeY, 0), Map == 2 ? 74 : 150, ZoneCol[2]);
+        Mast(ZoneCenter(3) + new Vector3(-150, 0, -172), Map == 2 ? 90 : 140, ZoneCol[3]);
+        if (Map == 1) Forest(); else if (Map == 2) Factory(); else if (Map == 3) Airship();
         for (int k = 0; k < 5; k++) { float a = k * 1.2566f + .4f; var p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (CraterR + 14); inFacade = true; Add(p + Vector3.Up * 28, new Vector3(5, 62, 5), new Color(.12f, .1f, .1f), 0, Basis.FromEuler(new Vector3(Mathf.Sin(a) * .25f, 0, -Mathf.Cos(a) * .25f))); inFacade = false; Glow(p + new Vector3(0, 60, 0), new Vector3(3, 8, 3), ZoneCol[4]); }
         Emit(root);
+    }
+
+    // ===== 맵별 고유 지형 =====
+    const float Pitch = 76, O = -494; const int GridN = 13;
+    bool NearPoints(Vector3 p, float r) { foreach (var s in Spawns) if (new Vector2(p.X - s.X, p.Z - s.Z).Length() < r) return true; foreach (var (_, ep) in Exits) if (new Vector2(p.X - ep.X, p.Z - ep.Z).Length() < r) return true; return false; }
+    // 숲: 큰길 교차로마다 높이 50m 안팎의 거목. 꼭대기 잎 판(수관층)은 올라설 수 있다
+    void Forest()
+    {
+        for (int i = 0; i <= GridN; i++)
+            for (int j = 0; j <= GridN; j++)
+            {
+                var c = new Vector3(O + i * Pitch + R(-9, 9), 0, O + j * Pitch + R(-9, 9));
+                if (Zone(c) != 0 || c.Length() < CraterR + 40 || NearPoints(c, 34) || !Ch(.55)) continue;
+                GiantTree(c, R(.85f, 1.2f));
+            }
+        // 연구단지 위를 덮는 잎 판(구역 위에도): 아래는 그늘, 위는 노출
+        for (int k = 0; k < 40; k++) { var c = new Vector3(R(-470, 470), CanopyY + R(-2, 6), R(-470, 470)); if (Zone(c) == 1 || c.Length() < CraterR) continue; var lf = Leaf * R(.65f, .9f); lf.A = 1; Add(c, new Vector3(R(18, 34), 1.4f, R(18, 34)), lf, 0, Yaw(R(0, 3))); }
+        for (int k = 0; k < 30; k++) Glow(new Vector3(R(-460, 460), 22, R(-460, 460)), new Vector3(3, 44, 3), new Color(1, .97f, .8f), .08f);   // 잎 사이로 떨어지는 빛 기둥
+    }
+    void GiantTree(Vector3 c, float k)
+    {
+        float h = CanopyY * k, w = 5.5f * k; inFacade = true;
+        Add(c + Vector3.Up * h / 2, new Vector3(w, h, w), Bark * R(.85f, 1.1f), 0);
+        for (int r = 0; r < 4; r++) { float a = r * Mathf.Pi / 2 + R(-.4f, .4f); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); Add(c + d * (w * .9f) + Vector3.Up * 1.4f, new Vector3(2.2f * k, 2.8f, 7 * k), Bark * .9f, 0, Basis.LookingAt(d, Vector3.Up) * new Basis(Vector3.Right, .35f)); }   // 뿌리: 낮은 엄폐
+        for (int b = 0; b < 3; b++) { float a = R(0, Mathf.Tau); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); Add(c + d * 6 * k + Vector3.Up * (h * R(.55f, .8f)), new Vector3(1.6f * k, 1.6f * k, 13 * k), Bark, 0, Basis.LookingAt(d, Vector3.Up) * new Basis(Vector3.Right, -.3f)); }   // 큰 가지(밟고 올라갈 발판)
+        for (int l = 0; l < 4; l++) { var lf = Leaf * R(.7f, 1); lf.A = 1; Add(c + new Vector3(R(-9, 9), h + R(-3, 4), R(-9, 9)) * new Vector3(k, 1, k), new Vector3(R(16, 26) * k, R(1.2f, 2.5f), R(16, 26) * k), lf, 0, Yaw(R(0, 3))); }   // 수관(올라설 수 있다)
+        inFacade = false;
+        if (Ch(.5)) E(c + new Vector3(0, h + 5, 0), 0);
+        if (Ch(.35)) L(c + new Vector3(w * .5f + 1.5f, .5f, 0), 1);
+    }
+    // 공장: 바위 천장, 천장까지 닿는 바위 기둥, 천장 밑 크레인 레일(올라설 수 있는 고속 길), 용광로 불빛
+    void Factory()
+    {
+        var rock = new Color(.22f, .2f, .19f); inFacade = true;
+        Add(new Vector3(0, Ceil + 3, 0), new Vector3(Half * 2 + 40, 6, Half * 2 + 40), rock, 0);
+        for (int k = 0; k < 18; k++) { var c = new Vector3(R(-470, 470), 0, R(-470, 470)); if (Zone(c) != 0 || c.Length() < CraterR + 40 || NearPoints(c, 40)) continue; Add(c + Vector3.Up * Ceil / 2, new Vector3(R(9, 16), Ceil, R(9, 16)), rock * R(.85f, 1.15f), 0, Yaw(R(0, 1.5f))); }
+        foreach (float z in new[] { -300f, -40f, 230f, 420f }) { Add(new Vector3(0, Ceil - 12, z), new Vector3(Half * 2, 1.4f, 5), new Color(.42f, .36f, .18f), 0); for (float x = -460; x < 470; x += 92) Add(new Vector3(x, Ceil - 5.5f, z), new Vector3(1.2f, 11, 1.2f), new Color(.25f, .24f, .24f), 0); }
+        foreach (float x in new[] { -330f, 20f, 330f }) Add(new Vector3(x, Ceil - 10.5f, 0), new Vector3(5, 1.4f, Half * 2), new Color(.42f, .36f, .18f), 0);
+        inFacade = false;
+        for (int k = 0; k < 60; k++) Glow(new Vector3(R(-480, 480), Ceil - .5f, R(-480, 480)), new Vector3(6, .5f, 6), new Color(1, .62f, .25f));   // 천장 작업등
+        for (int k = 0; k < 24; k++) { var c = new Vector3(R(-470, 470), 0, R(-470, 470)); if (Zone(c) != 0) continue; Glow(c + Vector3.Up * 6, new Vector3(1.2f, 12, 1.2f), new Color(1, .85f, .1f), .9f); }   // 노란 경고등 기둥
+    }
+    // 비공정: 갑판 조각 목록(땅 대신). 블록마다 갑판, 교차로마다 원판, 그 사이는 4m 케이블 통로
+    List<Rect2> Decks()
+    {
+        var l = new List<Rect2> { Tower.Grow(6), new Rect2(-180, -180, 360, 360) };
+        bool Skip(Vector2 v) => Tower.Grow(34).HasPoint(v) || Roofs.Grow(34).HasPoint(v) || Sewer.Grow(34).HasPoint(v) || v.Length() < CraterR + 45;
+        for (int i = 0; i < GridN; i++) for (int j = 0; j < GridN; j++) { var bc = new Vector2(O + i * Pitch + Pitch / 2, O + j * Pitch + Pitch / 2); if (!Skip(bc)) l.Add(new Rect2(bc - new Vector2(33, 33), new Vector2(66, 66))); }
+        for (int i = 0; i <= GridN; i++)
+            for (int j = 0; j <= GridN; j++)
+            {
+                var c = new Vector2(O + i * Pitch, O + j * Pitch); if (Roofs.HasPoint(c) || Sewer.HasPoint(c)) continue;
+                float pad = NearPoints(new Vector3(c.X, 0, c.Y), 8) ? 34 : 18; l.Add(new Rect2(c - new Vector2(pad / 2, pad / 2), new Vector2(pad, pad)));
+                if (i < GridN) { var m = c + new Vector2(Pitch / 2, 0); if (!Roofs.HasPoint(m) && !Sewer.HasPoint(m)) l.Add(new Rect2(c.X, c.Y - 2, Pitch, 4)); }
+                if (j < GridN) { var m = c + new Vector2(0, Pitch / 2); if (!Roofs.HasPoint(m) && !Sewer.HasPoint(m)) l.Add(new Rect2(c.X - 2, c.Y, 4, Pitch)); }
+            }
+        return l;
+    }
+    // 갑판 밑 선체: 아래로 좁아지는 철판(꾸밈)과 가장자리 난간
+    void Hull(Rect2 g)
+    {
+        var c = new Vector3(g.GetCenter().X, 0, g.GetCenter().Y); var hull = new Color(.85f, .84f, .8f); var brass = new Color(.7f, .55f, .25f);
+        Deco(c + Vector3.Up * -7, new Vector3(g.Size.X * .9f, 8, g.Size.Y * .9f), hull * .8f);
+        Deco(c + Vector3.Up * -14, new Vector3(g.Size.X * .6f, 6, g.Size.Y * .6f), hull * .65f);
+        Deco(c + Vector3.Up * -3.2f, new Vector3(g.Size.X + .4f, .6f, g.Size.Y + .4f), brass);
+        if (g.Size.X < 60 && g.Size.Y < 60) return;
+        foreach (int s in new[] { -1, 1 }) { Add(c + new Vector3(s * (g.Size.X / 2 - .3f), .5f, 0), new Vector3(.4f, 1, g.Size.Y * .7f), brass, 0); Add(c + new Vector3(0, .5f, s * (g.Size.Y / 2 - .3f)), new Vector3(g.Size.X * .7f, 1, .4f), brass, 0); }   // 낮은 난간(가운데는 뚫려 있다)
+    }
+    void Airship()
+    {
+        Glow(new Vector3(0, -90, 0), new Vector3(2600, 1, 2600), new Color(.55f, .66f, .85f), .95f);   // 구름바다
+        for (int k = 0; k < 40; k++) Glow(new Vector3(R(-900, 900), R(-85, -60), R(-900, 900)), new Vector3(R(60, 160), R(8, 20), R(60, 160)), new Color(.8f, .86f, .98f), .75f);
+        for (int k = 0; k < 14; k++)
+        {   // 기구 포대: 갑판 위에 떠 있는 거대한 풍선(꾸밈)과 밧줄
+            var c = new Vector3(R(-440, 440), R(95, 130), R(-440, 440)); var cl = new Color(.92f, .9f, .82f) * R(.85f, 1); cl.A = 1;
+            Deco(c, new Vector3(R(40, 70), 22, 26), cl); Deco(c + Vector3.Down * 12, new Vector3(R(20, 30), 2, 8), new Color(.7f, .55f, .25f));
+            foreach (int s in new[] { -1, 1 }) Deco(c + new Vector3(s * 10, -50, 0), new Vector3(.3f, 80, .3f), new Color(.3f, .25f, .2f));
+        }
     }
 
     // ===== 1. 아크 타워: 거대한 건물 내부 =====
@@ -217,7 +332,7 @@ public class City
         E(new Vector3(x0 + 4 * cell, 0, z0 + 4 * cell), 4);                                    // 아트리움 바닥의 바스티온
         for (int k = 0; k < 4; k++) L(new Vector3(x0 + 4 * cell + R(-30, 30), .5f, z0 + 4 * cell + R(-30, 30)), 3);
         var pad = new Vector3(x0 + 1.5f * cell, F * fh, z0 + 1.5f * cell);                     // 옥상 헬리패드 = 탈출 지점
-        Exits[0] = ("탈출: 타워 앞 교차로", new Vector3(-114, 0, -418));   // 캡슐은 땅으로 내려가므로 지상 도로에 둔다(옥상은 닿기 어렵다)
+        Exits[0] = (ExitNames[Map][0], new Vector3(-114, 0, -418));   // 캡슐은 땅으로 내려가므로 지상 도로에 둔다(옥상은 닿기 어렵다)
     }
 
     // ===== 2. 수몰 옥상가: 지붕 위 =====
@@ -229,7 +344,7 @@ public class City
             for (int j = 0; j < nz; j++)
             {
                 bool keep = (i == 6 && j == 7) || !Ch(.1);
-                hs[i, j] = keep ? Mathf.Clamp(46 + 16 * (Mathf.Sin(i * .9f + s1) + Mathf.Cos(j * .7f + s2)) + R(-5, 5), 26, 84) : 0;
+                hs[i, j] = keep ? Mathf.Clamp(46 + 16 * (Mathf.Sin(i * .9f + s1) + Mathf.Cos(j * .7f + s2)) + R(-5, 5), 26, Map == 2 ? 62 : 84) : 0;
                 ws[i, j] = new Vector2(R(27, 33), R(27, 33));
             }
         // 최상급 상자는 가장 높은 지붕 8곳에만, 센티넬 1 + 와스프 2가 지킨다
@@ -276,9 +391,13 @@ public class City
                 if (!pad) foreach (int s in new[] { -1, 1 }) if (Ch(.6)) Add(top + new Vector3(s * (w / 2 - .4f), .55f, R(-5, 5)), new Vector3(.6f, 1.1f, R(5, 9)), col * .85f, 2);   // 난간(낮은 엄폐)
             }
         // 부식 안개: HazeY 아래는 피해를 입는다
-        Glow(new Vector3(Roofs.GetCenter().X, HazeY, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), new Color(.75f, .8f, .2f), .5f);
-        Glow(new Vector3(Roofs.GetCenter().X, HazeY - 6, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), new Color(.6f, .7f, .15f), .6f);
-        Exits[1] = ("탈출: 옥상가 입구 교차로", new Vector3(114, 0, -190));
+        if (Map != 3)
+        {   // 위험 바닥: 빌딩숲 부식 안개(노랑), 숲 오염 포자(분홍), 공장 용융 금속(주황). 비공정은 아래가 그냥 하늘이다
+            var hz = Map == 1 ? new Color(1, .35f, .75f) : Map == 2 ? new Color(1, .45f, .1f) : new Color(.75f, .8f, .2f);
+            Glow(new Vector3(Roofs.GetCenter().X, HazeY, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), hz, .5f);
+            Glow(new Vector3(Roofs.GetCenter().X, HazeY - 6, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), hz * .8f, Map == 2 ? .9f : .6f);
+        }
+        Exits[1] = (ExitNames[Map][1], new Vector3(114, 0, -190));
     }
     void Bridge(Vector3 a, Vector3 b)
     {
@@ -328,7 +447,7 @@ public class City
             if (k < 2) E(c + new Vector3(8, 0, 8), 4); E(c + new Vector3(-10, 0, 5), 2); E(c + new Vector3(10, 0, -10), 2);
         }
         Glow(new Vector3(Sewer.GetCenter().X, fy + .35f, Sewer.GetCenter().Y), new Vector3(Sewer.Size.X, .2f, Sewer.Size.Y), new Color(.15f, .4f, .45f), .55f);   // 고인 물
-        Exits[2] = ("탈출: 지하 수문", new Vector3(x0 + (chambers[2].i + .5f) * cell, fy, z0 + (chambers[2].j + .5f) * cell));
+        Exits[2] = (ExitNames[Map][2], new Vector3(x0 + (chambers[2].i + .5f) * cell, fy, z0 + (chambers[2].j + .5f) * cell));
     }
 
     // ===== 4. 모함 분화구 =====
@@ -395,11 +514,12 @@ public class City
                 quiet = Ch(.5); Block(bc, q, alley, rng.Next(5)); quiet = false;
                 // 이 블록의 서쪽 길(Z 방향)과 남쪽 길(X 방향)
                 var inter = new Vector3(o + i * pitch, 0, o + j * pitch);
+                if (Map == 3) continue;   // 비공정: 길 자리는 구름바다(케이블 통로는 Decks에서)
                 Street(inter, false, NearSpawn(inter + new Vector3(0, 0, 38), 46) ? 4 : rng.Next(12));   // 교전 구간 넷 + 한산한 구간(절반): 싸움과 숨 돌리기가 번갈아 온다
                 Street(inter, true, NearSpawn(inter + new Vector3(38, 0, 0), 46) ? 4 : rng.Next(12));
                 if (!NearSpawn(inter, 20)) Intersection(inter, (i + 2 * j) % 4 == 0 ? rng.Next(1, 3) : 0);
             }
-        FinishTerrain(NearSpawn);
+        if (Map != 3) FinishTerrain(NearSpawn);
     }
 
     // ---- 큰길 한 구간(76m). s = 길 따라 6~70, t = 길 폭 -6~6 ----
@@ -412,6 +532,8 @@ public class City
         foreach (int sd in new[] { -1, 1 }) if (DCh(.5)) { var gr = Moss * DR(.8f, 1.1f); gr.A = 1; Deco(P(DR(10, 66), sd * DR(3.5f, 5.5f), .05f), alongX ? new Vector3(DR(3, 9), .1f, DR(.6f, 2)) : new Vector3(DR(.6f, 2), .1f, DR(3, 9)), gr); }   // 갈라진 틈의 풀
         for (int k = 0; k < 40; k++) Clutter(P(DR(6, 70), DR(-5.8f, 5.8f)));
         if (Zone(P(38, 0)) != 0) return;
+        if (Map == 1) for (int k = 0; k < 2; k++) { var lp = P(R(14, 62), R(-3, 3)); var bs = Yaw((alongX ? Mathf.Pi / 2 : 0) + R(-.7f, .7f)); Add(lp + Vector3.Up * .8f, new Vector3(1.8f, 1.6f, R(9, 15)), Bark * R(.9f, 1.2f), 0, bs); Covers.Add((lp, alongX ? Mathf.Pi / 2 : 0)); }   // 쓰러진 거목: 낮은 엄폐 벽
+        if (Map == 2) for (int k = 0; k < 2; k++) { var cp = P(R(14, 62), R(-3.5f, 3.5f)); var cc = new Color(R(.3f, .6f), R(.2f, .35f), R(.15f, .3f)); var bs = Yaw((alongX ? 0 : Mathf.Pi / 2) + R(-.2f, .2f)); Add(cp + Vector3.Up * 1.3f, new Vector3(2.5f, 2.6f, 6), cc, 0, bs); if (Ch(.4)) Add(cp + Vector3.Up * 3.9f, new Vector3(2.5f, 2.6f, 6), cc * .8f, 0, bs); }   // 컨테이너
         switch (kind)
         {
             case 0:   // 바리케이드 교전로: 좌우 엇갈린 장벽을 징검다리처럼 건너며 전진. 끝에는 모래주머니 진지
@@ -722,9 +844,10 @@ public class City
 
     // 색 보정: 채도를 낮추고 바랜 느낌으로 밝힌 뒤 구역마다 색조를 준다 (외곽=모래빛, 타워=푸른 회색, 옥상가=청록, 수로=올리브, 분화구=그을음)
     static readonly Vector3[] Tint = { new(1.08f, 1.03f, .93f), new(.9f, .98f, 1.08f), new(.93f, 1.05f, 1.04f), new(.9f, .95f, .76f), new(.74f, .62f, .6f) };
+    static readonly Vector3[] MapTint = { Vector3.One, new(.86f, 1.02f, .84f), new(.8f, .78f, .76f), new(1.06f, 1.06f, 1.1f) };
     static Color Grade(Color c, Vector3 at, Vector3 size)
     {
-        float lum = c.R * .3f + c.G * .59f + c.B * .11f; var t = size.X > 300 || size.Z > 300 ? Vector3.One : Tint[Zone(at)];
+        float lum = c.R * .3f + c.G * .59f + c.B * .11f; var t = (size.X > 300 || size.Z > 300 ? Vector3.One : Tint[Zone(at)]) * MapTint[Map];
         return new Color(Mathf.Min(1, Mathf.Lerp(c.R, lum, .3f) * 1.12f * t.X), Mathf.Min(1, Mathf.Lerp(c.G, lum, .3f) * 1.12f * t.Y), Mathf.Min(1, Mathf.Lerp(c.B, lum, .3f) * 1.12f * t.Z));
     }
     void Emit(Node3D root)
@@ -766,13 +889,24 @@ public class City
 
     public static void Sky(Node3D root)
     {
+        if (Map == 2)
+        {   // 지하 공장: 어둡고 주황빛. 해 대신 천장 작업등 같은 약한 빛
+            var fe = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(.06f, .05f, .05f), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(.7f, .62f, .55f), AmbientLightEnergy = .85f,
+                FogEnabled = true, FogDensity = .004f, FogLightColor = new Color(.25f, .14f, .08f), TonemapMode = Godot.Environment.ToneMapper.Filmic, TonemapExposure = 1.05f, GlowEnabled = true, GlowIntensity = 1, GlowBloom = .12f, GlowHdrThreshold = .8f, SsaoEnabled = true, SsaoIntensity = 2 };
+            root.AddChild(new WorldEnvironment { Environment = fe });
+            var top = new DirectionalLight3D { ShadowEnabled = false, LightEnergy = .45f, LightColor = new Color(1, .75f, .5f) }; root.AddChild(top); top.RotationDegrees = new Vector3(-80, 20, 0);
+            return;
+        }
+        var skyTop = Map == 1 ? new Color(.55f, .7f, .62f) : Map == 3 ? new Color(.35f, .58f, .9f) : new Color(.6f, .66f, .7f);
+        var skyHor = Map == 1 ? new Color(.85f, .92f, .78f) : Map == 3 ? new Color(.95f, .9f, .78f) : new Color(.9f, .88f, .8f);
+        var fogC = Map == 1 ? new Color(.7f, .82f, .66f) : Map == 3 ? new Color(.9f, .92f, .98f) : new Color(.86f, .85f, .78f);
         // 바랜 하늘과 옅은 안개: 무너진 도시에 풀이 덮인, 밝고 쓸쓸한 낮
         var env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial { SkyTopColor = new Color(.6f, .66f, .7f), SkyHorizonColor = new Color(.9f, .88f, .8f), GroundHorizonColor = new Color(.82f, .8f, .72f), GroundBottomColor = new Color(.4f, .4f, .38f), SunAngleMax = 40, SunCurve = .08f } },
+            Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial { SkyTopColor = skyTop, SkyHorizonColor = skyHor, GroundHorizonColor = Map == 3 ? new Color(.95f, .95f, 1) : new Color(.82f, .8f, .72f), GroundBottomColor = Map == 3 ? new Color(.9f, .92f, 1) : new Color(.4f, .4f, .38f), SunAngleMax = 40, SunCurve = .08f } },
             AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = .75f,
-            FogEnabled = true, FogDensity = .0012f, FogLightColor = new Color(.86f, .85f, .78f), FogSkyAffect = .4f,
+            FogEnabled = true, FogDensity = Map == 1 ? .0022f : Map == 3 ? .0009f : .0012f, FogLightColor = fogC, FogSkyAffect = .4f,
             TonemapMode = Godot.Environment.ToneMapper.Filmic, TonemapWhite = 1.5f, TonemapExposure = .95f,
             GlowEnabled = true, GlowIntensity = .7f, GlowBloom = .06f, GlowHdrThreshold = .92f,
             SsaoEnabled = true, SsaoRadius = 1.6f, SsaoIntensity = 1.6f,

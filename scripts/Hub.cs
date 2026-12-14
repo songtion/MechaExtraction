@@ -347,6 +347,10 @@ public partial class Hub : Node
             bars = new StatBars { Cur = lo }; rv.AddChild(bars);
             if (slot < 0)
             {
+                Section(rv, "작전 지역");
+                var mg = new GridContainer { Columns = 2 }; rv.AddChild(mg);
+                for (int m = 0; m < City.MapNames.Length; m++) { int mm = m; var mb = B(mg, City.MapNames[m], () => { S.MapSel = mm; Changed(); }); mb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; if (S.MapSel == m) mb.Modulate = new Color(1, .9f, .4f); }
+                L(rv, City.MapDesc[Mathf.Clamp(S.MapSel, 0, City.MapNames.Length - 1)], 12, new Color(.75f, .78f, .85f));
                 Section(rv, "출격 준비");
                 var hs = new HBoxContainer(); rv.AddChild(hs); L(hs, "안전 소켓(죽어도 남는 부위) ", 13).AutowrapMode = TextServer.AutowrapMode.Off;
                 var so = new OptionButton(); hs.AddChild(so); foreach (var n in Db.SlotNames) so.AddItem(n); so.Selected = S.SafeSlot; so.ItemSelected += k => { S.SafeSlot = (int)k; Changed(); };
@@ -413,7 +417,7 @@ public partial class Hub : Node
         }
         // 출격
         bool over = lo.Overweight;
-        var go = new Button { Text = over ? $"과적: 부품 무게 {lo.Weight:0} > 적재 {lo.Load:0}. 다리를 바꾸거나 가벼운 부품으로" : net.IsHost ? (net.Online ? $"출격 ({net.Players.Count}명)" : "출격 (솔로)") : "호스트의 출격을 기다리는 중...", Disabled = !net.IsHost || over };
+        var go = new Button { Text = over ? $"과적: 부품 무게 {lo.Weight:0} > 적재 {lo.Load:0}. 다리를 바꾸거나 가벼운 부품으로" : net.IsHost ? (net.Online ? $"출격 ({net.Players.Count}명) · {City.MapNames[S.MapSel]}" : $"출격 (솔로) · {City.MapNames[S.MapSel]}") : "호스트의 출격을 기다리는 중...", Disabled = !net.IsHost || over };
         go.AnchorLeft = RightX; go.AnchorRight = 1; go.AnchorTop = 1; go.AnchorBottom = 1; go.OffsetLeft = 0; go.OffsetRight = -20; go.OffsetTop = -88; go.OffsetBottom = -20; go.AddThemeFontSizeOverride("font_size", 26);
         go.AddThemeFontSizeOverride("font_size", over ? 16 : 26); go.Pressed += () => net.HostStartRaid(); ui.AddChild(go);
         ui.AddChild(tip); tip.SetAnchorsPreset(Control.LayoutPreset.FullRect);
