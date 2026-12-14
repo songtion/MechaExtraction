@@ -17,7 +17,7 @@ public class City
     // 작전 지역(맵). 0 폐허 빌딩숲, 1 녹해 연구단지(숲), 2 심층 주조창(지하 공장), 3 운해 기함(비공정). 구역 다섯 틀은 같고 껍데기와 고유 규칙이 다르다
     public static int Map;
     public static readonly string[] MapNames = { "폐허 빌딩숲", "녹해 연구단지", "심층 주조창", "운해 기함" };
-    public static readonly string[] MapDesc = { "무너진 도시. 골목 엄폐전과 옥상, 지하 수로", "거대 숲이 덮은 연구단지. 수관층(46m) 위로 날면 대공 포대가 쏜다", "산 밑 자동 공장. 천장 82m, 크레인 레일과 용광로 캣워크", "구름 위 함대. 갑판 밖으로 떨어지면 즉사, 주기적인 돌풍" };
+    public static readonly string[] MapDesc = { "무너진 도시. 골목 엄폐전과 옥상, 지하 수로", "하늘을 가리는 거대 밀림과 그 속의 연구기지 하나. 숲 꼭대기(150m) 위로 날면 대공 포대가 쏜다", "산 밑 자동 공장. 천장 82m, 크레인 레일과 용광로 캣워크", "구름 위 함대. 갑판 밖으로 떨어지면 즉사, 주기적인 돌풍" };
     static readonly string[][] Names = {
         new[] { "외곽 골목 시가지", "아크 타워 내부", "수몰 옥상가", "함몰 수로 지구", "모함 분화구" },
         new[] { "원시림 외곽", "중앙 연구동", "대온실 돔 지구", "뿌리 배양 수로", "원종 격납고" },
@@ -25,7 +25,7 @@ public class City
         new[] { "호위함 선단", "함교 탑", "상부 포대 갑판", "선체 하부 기관 통로", "주 기관실" } };
     static readonly string[][] Hints = {
         new[] { "골목과 큰길: 엄폐물을 옮겨 다니며 전진하라", "건물 안으로: 층과 아트리움을 오르내려라", "아래는 부식 안개: 지붕 위로만 다녀라", "지상은 감시탑 사선: 구멍으로 내려가 수로로 다녀라", "군체모함의 둥지" },
-        new[] { "쓰러진 거목 사이로 전진하라. 수관층 위는 대공 포대 사선", "연구 타워: 층과 아트리움을 오르내려라", "돔 바닥은 오염 포자: 캣워크와 지붕으로만 다녀라", "지상은 저격탑 사선: 뿌리 굴로 내려가 우회하라", "원종이 격납고를 깨고 자란 자리" },
+        new[] { "길 없는 밀림: 쓰러진 거목과 나무 위 줄다리로 전진하라", "연구기지: 십자 복도에서 방마다 수색하라. 한가운데가 반응로", "돔 바닥은 오염 포자: 캣워크와 지붕으로만 다녀라", "지상은 저격탑 사선: 뿌리 굴로 내려가 우회하라", "원종이 격납고를 깨고 자란 자리" },
         new[] { "컨테이너 사이 통로를 엄폐하며 전진하라", "관제 구조물: 층을 오르내려라", "바닥은 용융 금속: 캣워크로만 다녀라", "지상은 포탑 사선: 냉각수 터널로 우회하라", "무언가를 계속 찍어내는 최종 조립 갱" },
         new[] { "갑판 사이는 케이블 통로. 떨어지면 끝이다", "함교 내부: 층을 오르내려라", "포탑 갑판: 아래는 끝없는 구름바다", "갑판 아래 기관 통로로 포대 사선을 피하라", "함선을 띄우는 부양 기관" } };
     static readonly string[][] Loots = {
@@ -42,7 +42,7 @@ public class City
     public static string[] ZoneHints => Hints[Map];
     public static readonly int[] ZoneDanger = { 1, 3, 2, 3, 5 };
     public static string[] ZoneLoot => Loots[Map];
-    public const float Ceil = 104, CanopyY = 46, FlakY = 58, FallY = -30;   // 공장 천장, 숲 수관층, 대공 포대가 쏘기 시작하는 높이, 비공정 추락 판정
+    public const float Ceil = 104, CanopyY = 46, FlakY = 150, FallY = -30;   // 공장 천장, 숲 수관층, 대공 포대가 쏘기 시작하는 높이, 비공정 추락 판정
     // 비공정 돌풍: 70초마다 10초 동안 한 방향으로 분다(시드와 시간만으로 정해져서 모두에게 같다). 앞 5초는 예고
     public static Vector3 Wind(float t, int seed, out int phase)
     {
@@ -343,7 +343,7 @@ public class City
     void Forest()
     {
         // 연구단지 위를 덮는 잎 판(구역 위에도): 아래는 그늘, 위는 노출
-        for (int k = 0; k < 40; k++) { var c = new Vector3(R(-470, 470), CanopyY + R(-2, 6), R(-470, 470)); if (Zone(c) == 1 || c.Length() < CraterR) continue; var lf = Leaf * R(.65f, .9f); lf.A = 1; Add(c, new Vector3(R(18, 34), 1.4f, R(18, 34)), lf, 0, Yaw(R(0, 3))); }
+        for (int k = 0; k < 70; k++) { var c = new Vector3(R(-470, 470), k % 2 == 0 ? CanopyY + R(-2, 6) : R(85, 120), R(-470, 470)); if (Zone(c) == 1 || c.Length() < CraterR) continue; var lf = Leaf * R(.65f, .9f); lf.A = 1; Add(c, new Vector3(R(18, 34), 1.4f, R(18, 34)), lf, 0, Yaw(R(0, 3))); }
         for (int k = 0; k < 30; k++) Glow(new Vector3(R(-460, 460), 22, R(-460, 460)), new Vector3(3, 44, 3), new Color(1, .97f, .8f), .08f);   // 잎 사이로 떨어지는 빛 기둥
     }
     void GiantTree(Vector3 c, float k)
@@ -453,39 +453,38 @@ public class City
     void Wild()
     {
         var white = new Color(.86f, .88f, .85f); var keep = new List<Vector3>();
-        // 빈터의 돔 연구소
-        var domes = Scatter(500, 120, c => Free(c, 46) && !NearPoints(c, 60));
-        foreach (var c in domes)
+        // 밀림 속 보급 캠프: 천막과 상자, 모닥불. 연구기지는 중앙 연구동 하나뿐이다
+        var camps = Scatter(500, 130, c => Free(c, 40) && !NearPoints(c, 60));
+        foreach (var c in camps)
         {
-            float r = R(13, 18); keep.Add(c);
-            Oct(c, r + 2, 2.4f, white);
-            for (int k = 0; k < 4; k++) { float rr = r * (1 - k * .21f); var gl = new Color(.5f, .72f, .68f) * (1 - k * .06f); gl.A = 1; inFacade = true; Add(c + Vector3.Up * (2.4f + k * 3.6f + 1.8f), new Vector3(rr * 1.9f, 3.6f, rr * 1.9f), gl, 0, Yaw(k * .39f)); inFacade = false; }
+            keep.Add(c);
             for (int k = 0; k < 3; k++)
-            {   // 돔에 붙은 실험동(흰 통)과 연결 통로
-                float a = k * 2.1f + R(0, 1); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var bs = Basis.LookingAt(d, Vector3.Up);
-                Add(c + d * (r + 12) + Vector3.Up * 2.2f, new Vector3(5, 4.4f, 14), white * R(.9f, 1), 0, bs);
-                Add(c + d * (r + 3) + Vector3.Up * 1.6f, new Vector3(2.6f, 3.2f, 6), white * .8f, 0, bs);
-                E(c + d * (r + 22), 6); if (Ch(.5)) L(c + d * (r + 12) + Vector3.Up * 4.9f, 2);
+            {
+                float a = k * 2.1f + R(0, 1); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var bs = Basis.LookingAt(d, Vector3.Up); var tent = new Color(.55f, .58f, .42f) * R(.85f, 1.1f);
+                foreach (int sg in new[] { -1, 1 }) Add(c + d * 11 + bs * new Vector3(sg * 1.9f, 2, 0), new Vector3(.3f, 5.6f, 9), tent, 0, bs * new Basis(Vector3.Forward, sg * .75f));   // 맞배 천막
+                Crates(c + d * 5 + bs * new Vector3(3, 0, 0), Ch(.5)); if (Ch(.7)) L(c + d * 11 + Vector3.Up * .5f, Ch(.3) ? 2 : 1); E(c + d * 17, Ch(.6) ? 6 : 2);
             }
-            for (int k = 0; k < 6; k++) { float a = k * 1.05f + .5f; Barrier(c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (r + 30), -a + Mathf.Pi / 2, 4); }
-            E(c + Vector3.Up * 17, 3); E(c + new Vector3(r + 8, 0, r + 8), 2); L(c + Vector3.Up * 17.2f + Vector3.Right * 2, 2); L(c + new Vector3(-r - 5, .5f, 3), 1);
+            Glow(c + Vector3.Up * .5f, new Vector3(1.6f, 1, 1.6f), new Color(1, .6f, .2f)); for (int k = 0; k < 5; k++) { float a = k * 1.26f; Barrier(c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 22, -a + Mathf.Pi / 2, 4); }
+            inFacade = true; Add(c + new Vector3(14, 7, -14), new Vector3(1.2f, 14, 1.2f), Bark, 0); inFacade = false; Oct(c + new Vector3(14, 14, -14), 3.5f, .5f, new Color(.6f, .5f, .36f)); E(c + new Vector3(14, 14.6f, -14), 3);   // 망루
         }
-        // 거목: 길 없이 흩어져 자란다
-        var trees = Scatter(4000, 27, c => Free(c, 22) && !NearPoints(c, 30), null, keep, 46);
+        // 거목: 하늘을 가리는 초대형 나무 사이를 큰 나무들이 메운다
+        var giants = Scatter(1500, 78, c => Free(c, 30) && !NearPoints(c, 44), null, keep, 44);
+        var trees = Scatter(5000, 24, c => Free(c, 20) && !NearPoints(c, 30), null, keep, 34);
+        trees.RemoveAll(c => { foreach (var g in giants) if ((g - c).Length() < 30) return true; return false; });
         var plats = new List<(Vector3 P, float R)>();
+        foreach (var c in giants) { GiantTree(c, R(2, 2.7f)); float y = R(40, 70); var wood = new Color(.6f, .5f, .36f); Oct(c + Vector3.Up * y, 16, .8f, wood); plats.Add((c + Vector3.Up * (y + .8f), 15)); E(c + new Vector3(11, y + .9f, 0), 3); L(c + new Vector3(-11, y + 1.3f, 3), 2); if (Ch(.5)) L(c + new Vector3(3, y + 1.3f, -11), 3); }
         foreach (var c in trees)
         {
-            float k = R(.75f, 1.2f); GiantTree(c, k);
+            float k = R(.9f, 1.55f); GiantTree(c, k);
             if (Ch(.42))
             {   // 줄기를 두른 관측 발판
-                float y = R(15, 31); var wood = new Color(.6f, .5f, .36f);
-                Oct(c + Vector3.Up * y, 8.5f, .6f, wood);
-                for (int q = 0; q < 8; q++) { float a = q * Mathf.Pi / 4; if (Ch(.3)) continue; Add(c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 7.6f + Vector3.Up * (y + 1.1f), new Vector3(.3f, 1, 5), wood * .8f, 0, Yaw(-a)); }
-                plats.Add((c + Vector3.Up * (y + .6f), 8)); if (Ch(.5)) E(c + new Vector3(5, y + .7f, 0), Ch(.3) ? 3 : 6); if (Ch(.6)) L(c + new Vector3(-5, y + 1.1f, 2), Ch(.3) ? 2 : 1);
+                float y = R(15, 34); var wood = new Color(.6f, .5f, .36f);
+                Oct(c + Vector3.Up * y, 8.5f + k, .6f, wood);
+                plats.Add((c + Vector3.Up * (y + .6f), 8)); if (Ch(.5)) E(c + new Vector3(6, y + .7f, 0), Ch(.3) ? 3 : 6); if (Ch(.6)) L(c + new Vector3(-6, y + 1.1f, 2), Ch(.3) ? 2 : 1);
             }
             if (Ch(.25)) L(c + new Vector3(5 * k, .5f, 2), 1);
         }
-        Link(plats, 70, 9, 2, 3.2f, new Color(.55f, .45f, .3f));
+        Link(plats, 75, 14, 2, 3.2f, new Color(.55f, .45f, .3f));
         // 쓰러진 거목: 능선처럼 걸어 오르는 길이자 긴 엄폐
         foreach (var c in Scatter(600, 60, c => Free(c, 30) && !NearPoints(c, 40), null, keep, 40))
         {
@@ -673,40 +672,7 @@ public class City
     {
         var cz = ZoneCenter(1); Exits[0] = (ExitNames[Map][0], new Vector3(-114, 0, -418));
         var dirs = new[] { Vector3.Right, Vector3.Back, Vector3.Left, Vector3.Forward };
-        if (Map == 1)
-        {
-            var white = new Color(.86f, .88f, .85f); var wood = new Color(.6f, .5f, .36f); var glass = new Color(.35f, .55f, .52f);
-            Oct(cz, 24, 118, Bark * .9f); Oct(cz, 34, 7, Bark * .8f);
-            for (int k = 0; k < 26; k++)
-            {   // 고목을 감아 오르는 나선 발판
-                float a = k * .62f, y = 7 + k * 4.1f; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                Add(cz + d * 31 + Vector3.Up * y, new Vector3(12, .8f, 15), wood * R(.9f, 1.05f), 2, Yaw(-a));
-                if (k % 4 == 1) E(cz + d * 31 + Vector3.Up * (y + .5f), Ch(.5) ? 6 : 3); if (k % 5 == 3) L(cz + d * 33 + Vector3.Up * (y + .9f), 2);
-                if (k % 3 == 0) { var bs = Basis.LookingAt(d, Vector3.Up) * new Basis(Vector3.Right, .3f); Add(cz + d * 24 + Vector3.Up * (y + 6) + bs * new Vector3(0, 0, -16), new Vector3(3.4f, 3.4f, 34), Bark, 0, bs); var lf = Leaf * R(.7f, 1); lf.A = 1; Add(cz + d * 24 + Vector3.Up * (y + 7) + bs * new Vector3(0, 0, -33), new Vector3(18, 2, 18), lf, 0, Yaw(R(0, 3))); }
-            }
-            var tops = new List<(Vector3 P, float R)>(); var mids = new List<(Vector3 P, float R)>();
-            for (int k = 0; k < 5; k++)
-            {   // 연구 탑: 팔각 기둥에 16m마다 고리 발코니
-                float a = k * Mathf.Tau / 5 + .4f, h = 48 + 16 * rng.Next(0, 3); var q = cz + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 108; int guard = rng.Next(1, (int)(h / 16));
-                Oct(q, 21, h, white * R(.93f, 1.03f));
-                for (float y = 5; y < h - 3; y += 8) { Deco(q + Vector3.Up * y, new Vector3(39.2f, 3, 39.2f), glass); Deco(q + Vector3.Up * y, new Vector3(39.2f, 3, 39.2f), glass, Yaw(Mathf.Pi / 4)); }
-                for (int f = 1; f * 16 <= h; f++)
-                {
-                    float y = f * 16; if (y < h) Oct(q + Vector3.Up * (y - .8f), 29, .8f, white * .8f); var d = new Vector3(Mathf.Cos(f * 1.7f + k), 0, Mathf.Sin(f * 1.7f + k));
-                    if (f == guard) { L(q + d * 25 + Vector3.Up * (y + .5f), 3); L(q - d * 25 + Vector3.Up * (y + .5f), 3); E(q + d.Cross(Vector3.Up) * 25 + Vector3.Up * (y + 1.2f), 3); E(q - d.Cross(Vector3.Up) * 25 + Vector3.Up * y, 2); Glow(q + Vector3.Up * (y + 6), new Vector3(42, .4f, 42), new Color(1, .25f, .2f), .5f); }
-                    else { if (Ch(.7)) E(q + d * 25 + Vector3.Up * y, Ch(.5) ? 6 : 2); if (Ch(.5)) L(q - d * 25 + Vector3.Up * (y + .5f), f >= 3 ? 2 : 1); }
-                    if (y == 32) mids.Add((q + Vector3.Up * y, 27));
-                }
-                for (int g = 0; g < 3; g++) { float rr = 14 * (1 - g * .25f); var gl = new Color(.55f, .75f, .7f); inFacade = true; Add(q + Vector3.Up * (h + 2 + g * 4), new Vector3(rr * 2, 4, rr * 2), gl, 0, Yaw(g * .4f)); inFacade = false; }
-                tops.Add((q + Vector3.Up * h, 19)); E(q + Vector3.Up * (h + 12.2f), 0);
-                // 고목과 잇는 굵은 가지 다리
-                var toT = (cz - q).Normalized(); Plank(q + toT * 20 + Vector3.Up * 48, cz - toT * 23 + Vector3.Up * 48, 4, Bark);
-            }
-            Link(mids, 110, 2, 2, 4, white * .7f); Link(tops, 110, 40, 1, 3.2f, wood);
-            E(cz + new Vector3(0, 0, 62), 4); for (int k = 0; k < 4; k++) { float a = k * Mathf.Pi / 2 + .7f; L(cz + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 38 + Vector3.Up * .5f, 3); }
-            for (int k = 0; k < 14; k++) { float a = k * .45f; Barrier(cz + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * R(50, 75), R(0, 3), 4); }
-            for (int k = 0; k < 12; k++) { var c = cz + new Vector3(R(-145, 145), 0, R(-145, 145)); if ((c - cz).Length() < 40) continue; E(c, Ch(.5) ? 6 : 2); }
-        }
+        if (Map == 1) ForestBase(cz);
         else if (Map == 2)
         {
             var steel = new Color(.34f, .33f, .32f); var warn = new Color(.85f, .68f, .1f);
@@ -765,6 +731,185 @@ public class City
             E(cz + new Vector3(0, 0, -112), 4);
             for (int k = 0; k < 40; k++) { var q = cz + new Vector3(R(-150, 150), 0, R(-150, 150)); if (Mathf.Max(Mathf.Abs(q.X - cz.X), Mathf.Abs(q.Z - cz.Z)) < 82) continue; Crates(q, Ch(.5)); if (Ch(.3)) E(q + new Vector3(3, 0, 0), Ch(.6) ? 6 : 2); if (Ch(.2)) L(q + new Vector3(-2.5f, .5f, 0), 1); }
             foreach (var d in dirs) for (float a = -140; a <= 140; a += 20) if (Ch(.75)) Add(cz + d * 164 + d.Cross(Vector3.Up) * a + Vector3.Up * .55f, Mathf.Abs(d.X) > .5f ? new Vector3(.4f, 1.1f, 16) : new Vector3(16, 1.1f, .4f), brass, 0);
+        }
+    }
+
+    // ---- 숲의 중앙 연구동: 밀림에 삼켜진 2층짜리 대형 연구기지. 십자 복도와 가운데 반응로를 축으로 종류가 다른 방들이 붙어 있다 ----
+    public static readonly string[] RoomNames = { "복도", "반응로", "격납고", "대온실", "표본 보관소", "서버실", "실험실", "창고", "숙소", "통제실", "금고", "식당" };
+    static int[,,] roomKind; static Vector3 roomOrg;
+    public static string RoomAt(Vector3 p)
+    {
+        if (Map != 1 || roomKind == null) return null; int i = Mathf.FloorToInt((p.X - roomOrg.X) / 40), j = Mathf.FloorToInt((p.Z - roomOrg.Z) / 40), f = p.Y < 15.4f ? 0 : 1;
+        return i < 0 || j < 0 || i > 6 || j > 6 || p.Y < -1 || p.Y > 31.5f ? null : RoomNames[roomKind[i, j, f]];
+    }
+    void ForestBase(Vector3 cz)
+    {
+        const float cell = 40, fh = 16; const int n = 7; float x0 = cz.X - n * cell / 2, z0 = cz.Z - n * cell / 2;
+        var wall = new Color(.84f, .86f, .83f); var slab = new Color(.6f, .63f, .62f); var dark = new Color(.3f, .33f, .34f);
+        Vector3 Cc(int i, int j, float y) => new(x0 + (i + .5f) * cell, y, z0 + (j + .5f) * cell);
+        // 방 배정: kind[i,j,f], id[i,j](2x2 큰 방은 같은 id)
+        var kind = new int[n, n, 2]; var id = new int[n, n]; var big = new bool[n, n]; int nid = 1;
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) { id[i, j] = nid++; if (i == 3 || j == 3) kind[i, j, 0] = kind[i, j, 1] = 0; }
+        kind[3, 3, 0] = kind[3, 3, 1] = 1; big[3, 3] = true;
+        var bigKinds = new List<int> { 2, 3, 4, 5 }; var small = new List<int> { 9, 10, 6, 7, 8, 11, 6, 7, 8, 11, 6, 7, 6, 8, 7, 11, 6, 7, 8, 6 }; var small2 = new List<int> { 6, 8, 7, 11, 8, 6, 9, 8, 7, 6, 8, 11, 6, 7, 8, 6, 8, 7, 6, 8 };
+        for (int k = bigKinds.Count - 1; k > 0; k--) { int m = rng.Next(k + 1); (bigKinds[k], bigKinds[m]) = (bigKinds[m], bigKinds[k]); }
+        for (int k = small.Count - 1; k > 0; k--) { int m = rng.Next(k + 1); (small[k], small[m]) = (small[m], small[k]); }
+        int si = 0; var bigC = new List<(Vector3 C, int K)>();
+        for (int q = 0; q < 4; q++)
+        {
+            int qi = q % 2, qj = q / 2, oi = qi * 4, oj = qj * 4, bi = qi == 0 ? 0 : 5, bj = qj == 0 ? 0 : 5, bid = nid++;   // 큰 방은 바깥 모서리 2x2
+            for (int i = oi; i < oi + 3; i++) for (int j = oj; j < oj + 3; j++)
+            {
+                if (i >= bi && i <= bi + 1 && j >= bj && j <= bj + 1) { kind[i, j, 0] = kind[i, j, 1] = bigKinds[q]; id[i, j] = bid; big[i, j] = true; }
+                else { kind[i, j, 0] = small[si]; kind[i, j, 1] = small2[si]; si++; }
+            }
+            bigC.Add((new Vector3(x0 + (bi + 1) * cell, 0, z0 + (bj + 1) * cell), bigKinds[q]));
+        }
+        roomKind = kind; roomOrg = new Vector3(x0, 0, z0);
+        Add(cz + Vector3.Up * .05f, new Vector3(n * cell, .3f, n * cell), new Color(.5f, .53f, .54f), 1);   // 기지 바닥
+        bool In(int i, int j) => i >= 0 && j >= 0 && i < n && j < n;
+        bool stair(int i, int j) => (i == 3 && (j == 1 || j == 5)) || (j == 3 && (i == 1 || i == 5));
+        bool roofStair(int i, int j) => (i == 3 && (j == 2 || j == 4)) || (j == 3 && (i == 2 || i == 4));
+        var typeLight = new[] { new Color(.8f, .9f, 1), new Color(.3f, 1, .8f), new Color(1, .8f, .4f), new Color(.5f, 1, .5f), new Color(.4f, 1, .9f), new Color(.3f, .5f, 1), new Color(.9f, .95f, 1), new Color(1, .85f, .6f), new Color(1, .9f, .75f), new Color(.5f, .8f, 1), new Color(1, .25f, .2f), new Color(1, .95f, .8f) };
+        // 벽 한 면: door 폭만큼 가운데를 뚫는다(0이면 막힌 벽, 음수면 벽 없음)
+        void Wall(Vector3 mid, bool alongX, float y, float h, float door)
+        {
+            if (door < 0) return;
+            if (door == 0) { Add(mid + Vector3.Up * (y + h / 2), alongX ? new Vector3(cell, h, 1.6f) : new Vector3(1.6f, h, cell), wall, 1); return; }
+            float seg = (cell - door) / 2; foreach (int sg in new[] { -1, 1 }) { var o = (alongX ? Vector3.Right : Vector3.Back) * sg * (door / 2 + seg / 2); Add(mid + o + Vector3.Up * (y + h / 2), alongX ? new Vector3(seg, h, 1.6f) : new Vector3(1.6f, h, seg), wall, 1); }
+            if (h > 11) Add(mid + Vector3.Up * (y + h - (h - 10) / 2), alongX ? new Vector3(door, h - 10, 1.6f) : new Vector3(1.6f, h - 10, door), wall * .9f, 1);   // 문 위 상인방
+            Deco(mid + Vector3.Up * (y + 10.2f), alongX ? new Vector3(door + 1, .5f, 2) : new Vector3(2, .5f, door + 1), new Color(.9f, .7f, .15f));
+        }
+        bool vaultDoor = false;
+        for (int f = 0; f < 2; f++)
+        {
+            float y = f * fh;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    int k = kind[i, j, f]; var c = Cc(i, j, y);
+                    // 바닥판(2층)과 지붕
+                    if (f == 1 && !big[i, j] && !stair(i, j)) Add(c - Vector3.Up * .5f, new Vector3(cell, 1, cell), slab, 1);
+                    if (f == 1 && !(k == 3) && !(k == 1) && !roofStair(i, j) && !(big[i, j] && Ch(.12))) Add(c + Vector3.Up * (fh - .5f), new Vector3(cell, 1, cell), slab * .9f, 1);
+                    if (k == 3 && f == 1) { Deco(c + Vector3.Up * (fh - .3f), new Vector3(cell, .3f, 1), dark); Deco(c + Vector3.Up * (fh - .3f), new Vector3(1, .3f, cell), dark); }   // 온실 지붕은 뼈대만 남았다
+                    if (!big[i, j] || f == 0) Glow(c + Vector3.Up * (fh - 1.4f), new Vector3(12, .3f, .8f), typeLight[k], .9f);
+                    // 벽: +X, +Z 이웃과의 경계, 그리고 바깥 가장자리
+                    for (int side = 0; side < 4; side++)
+                    {
+                        int di = side == 0 ? 1 : side == 1 ? -1 : 0, dj = side == 2 ? 1 : side == 3 ? -1 : 0, ni = i + di, nj = j + dj; bool ax = dj != 0;
+                        var mid = c + new Vector3(di, 0, dj) * (cell / 2);
+                        if (!In(ni, nj))
+                        {   // 외벽: 복도 끝은 정문, 격납고는 큰 문, 나머지는 가끔 뿌리가 뚫고 들어온 구멍
+                            float door = k == 0 && f == 0 ? 22 : k == 2 && f == 0 ? 30 : Ch(.1) ? 16 : 0;
+                            if (k == 2 && f == 1) door = -1;
+                            Wall(mid, ax, y, fh, door);
+                            if (door == 16) { var bs = Basis.LookingAt(new Vector3(di, 0, dj), Vector3.Up) * new Basis(Vector3.Right, -.5f); Add(mid + Vector3.Up * (y + 4) + new Vector3(di, 0, dj) * 6, new Vector3(4, 4, 26), Bark, 0, bs); }
+                            continue;
+                        }
+                        if (side == 1 || side == 3) continue;                     // 안쪽 경계는 한 번만
+                        if (id[i, j] == id[ni, nj]) continue;                     // 같은 큰 방 안
+                        int nk = kind[ni, nj, f]; float dw = 14;
+                        if (k == 10 || nk == 10) { if (f == 0 && !vaultDoor && (k == 0 || nk == 0 || Ch(.5))) { vaultDoor = true; dw = 7; } else dw = 0; }   // 금고: 문은 하나뿐
+                        else if ((big[i, j] || big[ni, nj]) && f == 1) dw = 20;   // 큰 방을 내려다보는 2층 창
+                        else if (k != 0 && nk != 0 && Ch(.35)) dw = 0;
+                        Wall(mid, ax, y, fh - 1, dw);
+                        if ((big[i, j] || big[ni, nj]) && f == 1) Add(mid + Vector3.Up * (y + .55f), ax ? new Vector3(20, 1.1f, .5f) : new Vector3(.5f, 1.1f, 20), dark, 1);   // 창 난간
+                    }
+                    if (f == 0 && k == 10 && !vaultDoor && i == n - 1) { }
+                    // 계단(경사로)
+                    if (f == 0 && stair(i, j)) { var d = i == 3 ? new Vector3(0, 0, j < 3 ? 1 : -1) : new Vector3(i < 3 ? 1 : -1, 0, 0); var sdv = d.Cross(Vector3.Up); Ramp(c + d * 19.5f + sdv * 9 + Vector3.Up * 15.5f, c - d * 16 + sdv * 9, 12, slab * 1.1f); Add(c - sdv * 10 + Vector3.Up * 15.5f, Mathf.Abs(d.X) > .5f ? new Vector3(cell, 1, 18) : new Vector3(18, 1, cell), slab, 1); }
+                    if (f == 1 && roofStair(i, j)) { var d = i == 3 ? new Vector3(0, 0, j < 3 ? 1 : -1) : new Vector3(i < 3 ? 1 : -1, 0, 0); var sdv = d.Cross(Vector3.Up); Ramp(c + d * 19.5f - sdv * 9 + Vector3.Up * (fh - .2f), c - d * 16 - sdv * 9, 12, slab * 1.1f); Add(c + sdv * 10 + Vector3.Up * (fh - .5f), Mathf.Abs(d.X) > .5f ? new Vector3(cell, 1, 18) : new Vector3(18, 1, cell), slab * .9f, 1); }
+                    if (big[i, j] || (k == 0 && (stair(i, j) || (f == 1 && roofStair(i, j))))) continue;
+                    Furnish(k, c, f);
+                }
+        }
+        foreach (var (c, k) in bigC) FurnishBig(k, c);
+        // 반응로: 2층 높이로 뚫린 가운데 방. 빛나는 노심 기둥과 2층 고리 통로
+        var core = Cc(3, 3, 0); Oct(core, 6, 31, new Color(.2f, .3f, .3f)); Glow(core + Vector3.Up * 15, new Vector3(9, 26, 9), new Color(.3f, 1, .8f), .35f); Oct(core, 11, 1.2f, dark);
+        foreach (int sg in new[] { -1, 1 }) { Add(core + new Vector3(sg * 16, fh - .5f, 0), new Vector3(8, 1, cell), slab, 1); Add(core + new Vector3(0, fh - .5f, sg * 16), new Vector3(24, 1, 8), slab, 1); }
+        E(core + new Vector3(13, 0, 13), 4); for (int k = 0; k < 4; k++) { float a = k * Mathf.Pi / 2 + .8f; L(core + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 14 + Vector3.Up * .5f, 3); }
+        E(core + new Vector3(-16, fh, 0), 3); E(core + new Vector3(16, fh, 0), 3);
+        // 옥상: 난간, 헬리패드, 통신탑, 지붕을 덮은 덩굴과 나무
+        float ry = fh * 2, half = n * cell / 2;
+        foreach (var d in new[] { Vector3.Right, Vector3.Left, Vector3.Back, Vector3.Forward }) for (float a = -half + 20; a < half; a += 40) if (Ch(.8)) Add(cz + d * (half - .5f) + d.Cross(Vector3.Up) * a + Vector3.Up * (ry + .6f), Mathf.Abs(d.X) > .5f ? new Vector3(1, 1.2f, 36) : new Vector3(36, 1.2f, 1), wall * .9f, 1);
+        var pad = Cc(5, 1, ry); Deco(pad + Vector3.Up * .05f, new Vector3(22, .1f, 22), new Color(.25f, .27f, .28f)); Deco(pad + Vector3.Up * .12f, new Vector3(12, .1f, 2), new Color(.9f, .8f, .2f)); foreach (int sg in new[] { -1, 1 }) Deco(pad + new Vector3(sg * 5, .12f, 0), new Vector3(2, .1f, 12), new Color(.9f, .8f, .2f));
+        var ant = Cc(1, 5, ry); inFacade = true; Add(ant + Vector3.Up * 20, new Vector3(2, 40, 2), dark, 0); inFacade = false; Glow(ant + Vector3.Up * 41, new Vector3(3, 2, 3), ZoneCol[1]); Oct(ant, 5, 3, wall * .8f);
+        for (int k = 0; k < 22; k++) { var q = cz + new Vector3(R(-half + 6, half - 6), ry, R(-half + 6, half - 6)); if (Zone(q) != 1) continue; if (k % 3 == 0) Tree(q, R(1.6f, 3)); else { var ms = Moss * R(.85f, 1.15f); ms.A = 1; Deco(q + Vector3.Up * .06f, new Vector3(R(8, 22), .12f, R(8, 22)), ms); } if (k % 4 == 1) E(q, Ch(.5) ? 6 : 0); if (k % 5 == 2) L(q + Vector3.Up * .5f, 1); }
+        for (int k = 0; k < 26; k++)
+        {   // 외벽을 타고 넘는 굵은 뿌리와 덩굴 장막
+            var d = new[] { Vector3.Right, Vector3.Left, Vector3.Back, Vector3.Forward }[k % 4]; var sdv = d.Cross(Vector3.Up); float a = R(-half + 8, half - 8); var top = cz + d * (half + 1.5f) + sdv * a + Vector3.Up * ry;
+            if (k % 2 == 0) { var bs = Basis.LookingAt((d * .35f + Vector3.Down).Normalized(), sdv) ; Add(top + (d * .35f + Vector3.Down).Normalized() * 17, new Vector3(R(2.5f, 4), R(2.5f, 4), 36), Bark * R(.85f, 1.05f), 0, bs); }
+            else { var iv = Ivy * R(.8f, 1.15f); iv.A = 1; float len = R(10, 28); Deco(top + d * .4f + Vector3.Down * len / 2, Mathf.Abs(d.X) > .5f ? new Vector3(.3f, len, R(6, 16)) : new Vector3(R(6, 16), len, .3f), iv); }
+        }
+        // 기지 둘레: 무너진 울타리와 모서리 망루
+        foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) { var q = cz + new Vector3(sx * (half + 12), 0, sz * (half + 12)); Oct(q, 4, 24, wall * .85f); Oct(q + Vector3.Up * 24, 7, .8f, dark); E(q + Vector3.Up * 25, 3); }
+    }
+    // 작은 방(40x40x16) 꾸미기. c = 방 바닥 한가운데
+    void Furnish(int k, Vector3 c, int f)
+    {
+        var steel = new Color(.5f, .52f, .54f); var dark = new Color(.22f, .24f, .26f);
+        switch (k)
+        {
+            case 0: if (Ch(.4)) Crates(c + new Vector3(R(-12, 12), 0, R(-12, 12)), Ch(.4)); if (Ch(.35)) E(c + new Vector3(R(-8, 8), 0, R(-8, 8)), Ch(.6) ? 2 : 6); break;   // 복도
+            case 6:   // 실험실: 긴 실험대와 화면
+                for (int r = -1; r <= 1; r++) { Add(c + new Vector3(0, .7f, r * 10), new Vector3(22, 1.4f, 2.4f), steel, 1); for (int m = 0; m < 3; m++) if (Ch(.6)) Glow(c + new Vector3(-8 + m * 8, 2.2f, r * 10), new Vector3(2.4f, 1.4f, .2f), new Color(.4f, .9f, 1), .8f); }
+                E(c + new Vector3(13, 0, 5), 6); if (Ch(.5)) E(c + new Vector3(-13, 0, -5), 2); L(c + new Vector3(-6, 1.9f, 10), Ch(.4) ? 2 : 1); if (Ch(.5)) L(c + new Vector3(8, 1.9f, -10), 1); break;
+            case 7:   // 창고: 선반과 쌓인 상자
+                for (int r = -1; r <= 1; r += 2) { Add(c + new Vector3(r * 11, 4, 0), new Vector3(3, 8, 26), dark, 1); for (int m = 0; m < 3; m++) Deco(c + new Vector3(r * 11, 2 + m * 2.6f, 0), new Vector3(3.3f, .2f, 26.3f), steel); }
+                for (int m = 0; m < 5; m++) Crates(c + new Vector3(R(-5, 5), 0, R(-13, 13)), Ch(.6)); L(c + new Vector3(0, .5f, 12), 1); L(c + new Vector3(0, .5f, -12), Ch(.3) ? 2 : 1); if (Ch(.6)) E(c + new Vector3(0, 0, 3), 2); break;
+            case 8:   // 숙소: 칸막이 침상
+                for (int r = -1; r <= 1; r += 2) for (int m = -1; m <= 1; m++) { var q = c + new Vector3(r * 11, 0, m * 11); Add(q + new Vector3(0, 1.4f, 5), new Vector3(10, 2.8f, .5f), new Color(.75f, .76f, .72f), 1); Add(q + new Vector3(0, .5f, 0), new Vector3(8, 1, 3), new Color(.4f, .5f, .6f), 1); }
+                if (Ch(.5)) E(c, 6); L(c + new Vector3(11, 1.5f, 0), 1); break;
+            case 9:   // 통제실: 반원형 조작대와 큰 화면
+                for (int m = -3; m <= 3; m++) { float a = m * .38f; Add(c + new Vector3(Mathf.Sin(a) * 12, .8f, 4 - Mathf.Cos(a) * 12), new Vector3(4.2f, 1.6f, 1.8f), dark, 1, Yaw(-a)); Glow(c + new Vector3(Mathf.Sin(a) * 12, 1.8f, 4 - Mathf.Cos(a) * 12), new Vector3(3, .3f, 1.2f), new Color(.4f, .9f, 1)); }
+                Glow(c + new Vector3(0, 8, -18.5f), new Vector3(24, 8, .3f), new Color(.3f, .7f, 1), .7f); L(c + new Vector3(-3, .5f, 8), 3); L(c + new Vector3(3, .5f, 8), 3); E(c + new Vector3(-12, 1.2f, 12), 3); E(c + new Vector3(12, 1.2f, 12), 3); E(c + new Vector3(0, 0, -2), 6); break;
+            case 10:  // 금고: 두꺼운 보관함과 경비
+                for (int m = -1; m <= 1; m++) { Add(c + new Vector3(m * 9, 3, -15), new Vector3(6, 6, 4), dark, 1); Glow(c + new Vector3(m * 9, 3, -12.9f), new Vector3(1, 1, .2f), new Color(1, .3f, .2f)); L(c + new Vector3(m * 9, .5f, -10), 3); }
+                E(c + new Vector3(-12, 1.2f, 8), 3); E(c + new Vector3(12, 1.2f, 8), 3); E(c + new Vector3(-5, 0, 0), 2); E(c + new Vector3(5, 0, 0), 2); break;
+            case 11:  // 식당: 긴 식탁과 배식대
+                for (int r = -1; r <= 1; r += 2) { Add(c + new Vector3(r * 8, .6f, 3), new Vector3(4, 1.2f, 20), new Color(.7f, .68f, .6f), 1); }
+                Add(c + new Vector3(0, .9f, -15), new Vector3(26, 1.8f, 3), steel, 1); if (Ch(.6)) E(c + new Vector3(0, 0, 4), 6); if (Ch(.5)) L(c + new Vector3(4, 2.3f, -15), 1); break;
+        }
+    }
+    // 큰 방(80x80x32) 꾸미기. c = 방 바닥 한가운데
+    void FurnishBig(int k, Vector3 c)
+    {
+        var steel = new Color(.5f, .52f, .54f); var dark = new Color(.22f, .24f, .26f);
+        // 벽을 따라 도는 2층 높이 점검 통로
+        foreach (int sg in new[] { -1, 1 }) { Add(c + new Vector3(sg * 34, 15.5f, 0), new Vector3(8, 1, 60), steel * .8f, 1); Add(c + new Vector3(0, 15.5f, sg * 34), new Vector3(60, 1, 8), steel * .8f, 1); }
+        switch (k)
+        {
+            case 2:   // 격납고: 버려진 수송기 두 대와 정비대
+                foreach (int sg in new[] { -1, 1 })
+                {
+                    var q = c + new Vector3(sg * 17, 0, 0); var bs = Yaw(sg * .15f);
+                    Add(q + Vector3.Up * 4, new Vector3(9, 5, 26), new Color(.55f, .6f, .58f), 1, bs); Add(q + bs * new Vector3(0, 5, 2), new Vector3(30, 1, 7), new Color(.5f, .55f, .53f), 1, bs); Add(q + bs * new Vector3(0, 8, 11), new Vector3(1, 6, 5), new Color(.5f, .55f, .53f), 1, bs);
+                    foreach (int s2 in new[] { -1, 1 }) Add(q + bs * new Vector3(s2 * 3, .9f, -6), new Vector3(1, 1.8f, 1), dark, 1);
+                    L(q + bs * new Vector3(6, .5f, -10), 2); E(q + bs * new Vector3(-7, 0, 8), 6);
+                }
+                for (int m = 0; m < 6; m++) Crates(c + new Vector3(R(-30, 30), 0, R(22, 32)), Ch(.6)); E(c + new Vector3(34, 16, 0), 3); E(c + new Vector3(-34, 16, 10), 3); E(c + new Vector3(0, 0, -20), 2); E(c + new Vector3(4, 0, 24), 2); L(c + new Vector3(-30, .5f, 28), 2); L(c + new Vector3(30, 16.5f, -30), 2); break;
+            case 3:   // 대온실: 지붕을 뚫고 자란 나무, 화단, 연못
+                GiantTree(c + new Vector3(8, 0, -6), .95f);
+                for (int m = 0; m < 7; m++) { float a = m * .9f; var q = c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * R(18, 30); Tree(q, R(1.8f, 3.2f)); var pl = Moss * R(.9f, 1.2f); pl.A = 1; Add(q + Vector3.Up * .6f, new Vector3(7, 1.2f, 7), pl, 1, Yaw(R(0, 1))); }
+                Glow(c + new Vector3(-16, .15f, 14), new Vector3(16, .1f, 12), new Color(.4f, .8f, .9f), .6f); for (int m = 0; m < 3; m++) E(c + new Vector3(R(-25, 25), 0, R(-25, 25)), 2); E(c + new Vector3(0, 22, 12), 0); E(c + new Vector3(-12, 26, -12), 0);
+                L(c + new Vector3(-28, .5f, -28), 2); L(c + new Vector3(26, .5f, 24), 2); L(c + new Vector3(-20, 1.7f, 22), 1); L(c + new Vector3(12, .5f, -2), 1); break;
+            case 4:   // 표본 보관소: 줄지어 선 배양조. 몇 개는 깨져 있다
+                for (int r = -2; r <= 2; r++) for (int m = -1; m <= 1; m++)
+                {
+                    var q = c + new Vector3(r * 13, 0, m * 18); bool broken = Ch(.25); float h = broken ? R(3, 7) : 14;
+                    Oct(q, 3.6f, 1.2f, dark); inFacade = true; Add(q + Vector3.Up * (1.2f + h / 2), new Vector3(5.6f, h, 5.6f), new Color(.45f, .75f, .65f), 1, Yaw(Mathf.Pi / 4)); inFacade = false;
+                    if (!broken) { Glow(q + Vector3.Up * 8, new Vector3(3, 11, 3), new Color(.4f, 1, .7f), .5f); Oct(q + Vector3.Up * 15.2f, 3.6f, 1, dark); }
+                }
+                E(c + new Vector3(-6.5f, 0, 9), 6); E(c + new Vector3(6.5f, 0, -9), 6); E(c + new Vector3(19.5f, 0, 9), 2); E(c + new Vector3(-34, 16, -20), 3); E(c + new Vector3(0, 20, 0), 1);
+                L(c + new Vector3(-19.5f, .5f, -9), 2); L(c + new Vector3(19.5f, .5f, -27), 2); L(c + new Vector3(6.5f, .5f, 27), 2); break;
+            default:  // 서버실: 통로를 사이에 둔 랙 줄과 푸른 불빛
+                for (int r = -3; r <= 3; r++)
+                {
+                    if (r == 0) continue; var q = c + new Vector3(r * 9, 0, 0);
+                    foreach (int sg in new[] { -1, 1 }) { Add(q + new Vector3(0, 5, sg * 16), new Vector3(3, 10, 24), dark, 1); for (int m = 0; m < 4; m++) Glow(q + new Vector3(1.6f, 1.5f + m * 2.4f, sg * 16), new Vector3(.1f, .25f, 22), new Color(.3f, .6f, 1)); }
+                }
+                E(c + new Vector3(0, 0, 14), 6); E(c + new Vector3(0, 0, -14), 6); E(c + new Vector3(34, 16, 20), 3); E(c + new Vector3(-13.5f, 0, 0), 2); E(c + new Vector3(13.5f, 10.2f, 16), 6);
+                L(c + new Vector3(-22.5f, .5f, 30), 2); L(c + new Vector3(22.5f, .5f, -30), 2); L(c + new Vector3(4.5f, 10.5f, -16), 2); break;
         }
     }
 
@@ -1431,7 +1576,7 @@ public class City
 
     // 색 보정: 채도를 낮추고 바랜 느낌으로 밝힌 뒤 구역마다 색조를 준다 (외곽=모래빛, 타워=푸른 회색, 옥상가=청록, 수로=올리브, 분화구=그을음)
     static readonly Vector3[] Tint = { new(1.08f, 1.03f, .93f), new(.9f, .98f, 1.08f), new(.93f, 1.05f, 1.04f), new(.9f, .95f, .76f), new(.74f, .62f, .6f) };
-    static readonly Vector3[] MapTint = { Vector3.One, new(.86f, 1.02f, .84f), new(.8f, .78f, .76f), new(1.06f, 1.06f, 1.1f) };
+    static readonly Vector3[] MapTint = { Vector3.One, new(.95f, 1.0f, .93f), new(.8f, .78f, .76f), new(1.06f, 1.06f, 1.1f) };
     static Color Grade(Color c, Vector3 at, Vector3 size)
     {
         float lum = c.R * .3f + c.G * .59f + c.B * .11f; var t = (size.X > 300 || size.Z > 300 ? Vector3.One : Tint[Zone(at)]) * MapTint[Map];
@@ -1484,9 +1629,9 @@ public class City
             var top = new DirectionalLight3D { ShadowEnabled = false, LightEnergy = .45f, LightColor = new Color(1, .75f, .5f) }; root.AddChild(top); top.RotationDegrees = new Vector3(-80, 20, 0);
             return;
         }
-        var skyTop = Map == 1 ? new Color(.55f, .7f, .62f) : Map == 3 ? new Color(.35f, .58f, .9f) : new Color(.6f, .66f, .7f);
-        var skyHor = Map == 1 ? new Color(.85f, .92f, .78f) : Map == 3 ? new Color(.95f, .9f, .78f) : new Color(.9f, .88f, .8f);
-        var fogC = Map == 1 ? new Color(.78f, .84f, .74f) : Map == 3 ? new Color(.9f, .92f, .98f) : new Color(.86f, .85f, .78f);
+        var skyTop = Map == 1 ? new Color(.62f, .7f, .68f) : Map == 3 ? new Color(.35f, .58f, .9f) : new Color(.6f, .66f, .7f);
+        var skyHor = Map == 1 ? new Color(.9f, .92f, .84f) : Map == 3 ? new Color(.95f, .9f, .78f) : new Color(.9f, .88f, .8f);
+        var fogC = Map == 1 ? new Color(.84f, .87f, .8f) : Map == 3 ? new Color(.9f, .92f, .98f) : new Color(.86f, .85f, .78f);
         // 바랜 하늘과 옅은 안개: 무너진 도시에 풀이 덮인, 밝고 쓸쓸한 낮
         var env = new Godot.Environment
         {

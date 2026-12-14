@@ -550,7 +550,7 @@ public partial class Hud : Control
         }
         float left = Mathf.Max(0, T.RaidSeconds - Raid.Time);
         Txt($"{(int)left / 60:00}:{(int)left % 60:00}", cx - 60, 36, 28, left < 180 ? new Color(1, .4f, .3f) : white, HorizontalAlignment.Center, 120);
-        Txt(City.ZoneNames[City.Zone(me.GlobalPosition)], cx - 100, 58, 15, new Color(.8f, .8f, .8f), HorizontalAlignment.Center, 200);
+        Txt(City.RoomAt(me.GlobalPosition) is string rm ? $"{City.ZoneNames[1]} · {rm}" : City.ZoneNames[City.Zone(me.GlobalPosition)], cx - 150, 58, 15, new Color(.8f, .8f, .8f), HorizontalAlignment.Center, 300);
         float ey = 30;
         DrawRect(new Rect2(W - 382, 10, 370, Raid.Exits.Count * 20 + 28), new Color(0, 0, 0, .45f)); Txt("탈출 지점", W - 370, 24, 12, new Color(.6f, .65f, .72f)); ey = 46;
         foreach (var ex in Raid.Exits)
