@@ -72,6 +72,7 @@ public partial class Main : Node
 			else if (c.StartsWith("tpdbg=") && me != null) { var (dp, dd) = Raid.City.Dbg[int.Parse(c.Substring(6))]; me.GlobalPosition = dp; me.Velocity = Vector3.Zero; me.Yaw = Mathf.Atan2(-dd.X, -dd.Z); me.Pitch = 0; GD.Print($"[bot] dbg target {dp} dir {dd}"); }
 			else if (c.StartsWith("exnow=")) { var ex = Raid.Exits[int.Parse(c.Substring(6))]; ex.State = 2; ex.OpenLeft = 25; }
 			else if (c == "rivals" && Raid != null) GD.Print("[bot] rivals " + string.Join(" | ", Raid.Enemies.Values.Where(e => e.Type == 7).Select(e => $"{e.GlobalPosition} hp={e.Hp:0} dead={e.Dead} awake={e.Awake}")));
+			else if (c == "net" && Raid != null) GD.Print($"[bot] net host={Net.IsHost} me={Multiplayer.GetUniqueId()} players={Net.Players.Count} avatars=[{string.Join(" ", Raid.Avatars.Select(a => a.Key + "@" + a.Value.GlobalPosition.ToString("0")))}] alive={Raid.Enemies.Values.Count(e => !e.Dead)} e0={Raid.Enemies.Values.OrderBy(e => e.Id).First().GlobalPosition.ToString("0")} exits={string.Join(",", Raid.Exits.Select(e => e.State))}");
 			else if (c == "tpcont" && me != null) { me.GlobalPosition = Raid.Conts.Values.Where(x => !x.Empty).OrderByDescending(x => x.Kind).First().Pos + new Vector3(0, .5f, 1); me.Velocity = Vector3.Zero; }
 			else if (c == "hubpop") Hub?.BotPop();
 			else if (c.StartsWith("orbit=")) Player.DbgOrbit = float.Parse(c.Substring(6));

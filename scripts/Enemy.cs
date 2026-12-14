@@ -262,11 +262,10 @@ public partial class Enemy : Node3D
     {
         MaxHp = 3200; MaxImp = 700; Radius = 1; CenterY = 1.3f;
         var rng = new Random(Id * 7919 + 13); rDefs = new int[Db.NS];
-        var mine = Main.S?.EquipDefs();
         for (int s = 0; s < Db.NS; s++)
         {
             var cand = new List<int>(); for (int i = 0; i < Db.Parts.Length; i++) if (Db.Fits(Db.Parts[i], s) && (s < 7 || i != 8)) cand.Add(i);   // 어깨는 비워 두지 않는다
-            var other = cand.Where(i => mine == null || s >= mine.Length || i != mine[s]).ToList(); if (other.Count > 0) cand = other;   // 내 조립과 되도록 다르게
+            var other = cand.Where(i => i != s).ToList(); if (other.Count > 0 && s < 7) cand = other;   // 기본 부품은 피한다(멀티에서도 모두 같은 기체가 보이게 세이브와 무관하게 정한다)
             rDefs[s] = cand[rng.Next(cand.Count)];
         }
         rL = Loadout.From(rDefs);
