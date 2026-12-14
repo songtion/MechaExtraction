@@ -10,7 +10,7 @@ public partial class Enemy : Node3D
 {
     public class Part { public string Name; public int Kind; public Area3D Area; public float Hp, Mult; public bool Broken; }
     public static readonly string[] Names = { "와스프", "로켓티어", "리퍼", "센티넬", "바스티온", "군체모함 '마더'", "트루퍼" };
-    static readonly int[][] DropTable = { new[] { 14, 8 }, new[] { 12, 6 }, new[] { 14, 11 }, new[] { 6, 13 }, new[] { 10, 15, 7 }, new[] { 13, 12, 11, 10 }, new[] { 9, 6 } };
+    static readonly int[][] DropTable = { new[] { 14, 11, 16 }, new[] { 21, 9, 17 }, new[] { 14, 20, 16, 12 }, new[] { 9, 22, 13 }, new[] { 19, 15, 10, 12 }, new[] { 22, 21, 20, 19, 17 }, new[] { 18, 9, 13 } };
     public int Id, Type; public float Hp, MaxHp, Imp, MaxImp, StaggerT, Radius = 1, CenterY = 1; public bool Dead;
     public List<Part> Parts = new();
     public Vector3 TPos; public float TYaw;   // 클라이언트 보간 목표
@@ -27,7 +27,7 @@ public partial class Enemy : Node3D
 
     public void Setup(int id, int type, Vector3 pos)
     {
-        Id = id; Type = type; Position = pos; TPos = pos; home = pos; orbit = (id % 2 == 0) ? 1 : -1; hoverH = 9 + id % 5;
+        Id = id; Type = type; Position = pos; TPos = pos; home = pos; Rotation = new Vector3(0, (id * 2.399f) % Mathf.Tau, 0); TYaw = Rotation.Y; orbit = (id % 2 == 0) ? 1 : -1; hoverH = 9 + id % 5;
         switch (type)
         {
             case 0: MaxHp = 120; MaxImp = 80; Radius = .9f; CenterY = 0;
@@ -111,8 +111,8 @@ public partial class Enemy : Node3D
         if (!Staggered) { Imp += imp; if (Imp >= MaxImp) { Imp = 0; StaggerT = Type == 5 ? 3.5f : 2.2f; if (Type == 2) { state = 0; atkT = 1f; } } }   // 스태거는 리퍼의 도약 준비를 끊는다
         if (Hp <= 0) { Hp = 0; Main.Net.SendEnemyEvent(Id, 1, 0); }
     }
-    // 경보: 하나가 깨어나면 주변 60m가 함께 깨어난다
-    void SetAggro() { aggro = true; raid.HostAlert(Aim, 60); }
+    // 경보: 하나가 깨어나면 주변 25m가 함께 깨어난다
+    void SetAggro() { aggro = true; raid.HostAlert(Aim, 25); }
     public void Alert() { if (!Dead) aggro = true; }
 
     // 모든 참가자: 부위 파괴/사망 연출. 호스트는 여기서 행동 변화와 드랍도 처리
@@ -182,8 +182,11 @@ public partial class Enemy : Node3D
         if (regenT > 0) { regenT -= dt; if (regenT <= 0) { int n = 0; for (int i = 0; i < Parts.Count && n < 2; i++) if (Parts[i].Kind == 2 && Parts[i].Broken) { Main.Net.SendEnemyEvent(Id, 3, i); n++; } } }
         if (ventT > 0) ventT -= dt;
         if (StaggerT > 0) { StaggerT -= dt; if (exposeT > 0) exposeT -= dt; Fall(dt); return; }
-        float see = Type == 5 ? 220 : Type == 3 ? 110 : Type == 6 ? 75 : 85;
-        if (!aggro) { if (Hunter || (best < see && !raid.Blocked(Type == 6 ? Position + Vector3.Up * 1.7f : me, tg.pos))) SetAggro(); else { Patrol(dt); return; } }
+        float see = Type == 5 ? 220 : Type == 3 ? 55 : Type == 6 ? 38 : 42;
+        // 시야각: 앞쪽 120도만 본다. 12m 안으로 붙으면 뒤에서도 알아챈다(보스는 사방)
+        bool inFov = true;
+        if (Type != 5 && best > 12) { var fw = -Basis.FromEuler(new Vector3(0, Rotation.Y, 0)).Z; var tf = tg.pos - me; tf.Y = 0; inFov = tf.LengthSquared() < .01f || fw.AngleTo(tf.Normalized()) < Mathf.DegToRad(60); }
+        if (!aggro) { if (Hunter || (best < see && inFov && !raid.Blocked(Type == 6 ? Position + Vector3.Up * 1.7f : me, tg.pos))) SetAggro(); else { Patrol(dt); return; } }
         if (!Hunter && best > see * 1.8f) { aggro = false; aggroTime = 0; return; }
         aggroTime += dt;
         var to = tg.pos - me; var flat = new Vector3(to.X, 0, to.Z); float fd = flat.Length(); var fdir = fd > .01f ? flat / fd : Vector3.Forward;
@@ -251,6 +254,7 @@ public partial class Enemy : Node3D
     }
     void Patrol(float dt)
     {   // 깨어 있지만 아직 못 본 적은 제자리 주변을 돈다
+        if (Type == 3) Rotation = new Vector3(0, Rotation.Y + dt * .35f * orbit, 0);   // 센티넬은 천천히 좌우를 훑는다
         if (Type == 3 || Type == 5 || Type == 6 || grounded || immobile) { Fall(dt); return; }
         patrolT -= dt; if (patrolT <= 0) { patrolT = 3 + GD.Randf() * 5; patrolTo = home + new Vector3(GD.Randf() * 50 - 25, 0, GD.Randf() * 50 - 25); }
         var to = patrolTo - Position; to.Y = 0; if (to.Length() < 2) return; var dir = to.Normalized();

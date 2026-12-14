@@ -10,6 +10,7 @@ public struct Pose
 {
     public Vector3 LocalVel;                 // 캐릭터 기준 속도(-Z가 앞)
     public bool Ground, Run, Crouch, Aim, Boost, Ascend, Downed, Stagger, Kit, Thrust, Firing;
+    public bool AimR, AimL, FireR, FireL, SwingR, Roll;   // 어느 손이 총을 겨누고 쏘는지, 어느 손이 베는지(SwingR=오른손), 롤러 주행
     public float Swing;                      // 베기 진행도 0~1, 아니면 -1
     public int Combo; public float Pitch, Recoil;
 }
@@ -21,11 +22,13 @@ public static class MechModel
     static readonly Color Skin = new(.96f, .84f, .76f), Suit = new(.13f, .14f, .19f), White = new(.93f, .94f, .96f), Joint = new(.3f, .31f, .36f), Hair = new(.87f, .85f, .97f), Eye = new(.15f, .55f, .7f);
     static readonly SphereMesh sph = new() { Radius = 1, Height = 2, RadialSegments = 16, Rings = 8 };
     static readonly CylinderMesh cone = new() { TopRadius = 0, BottomRadius = 1, Height = 1, RadialSegments = 8 };
+    static readonly CylinderMesh cyl = new() { TopRadius = 1, BottomRadius = 1, Height = 1, RadialSegments = 12 };
     static MeshInstance3D Sph(Node p, Vector3 pos, Vector3 scale, Color c, bool glow = false) { var m = new MeshInstance3D { Mesh = sph, Position = pos, Scale = scale, MaterialOverride = M.Mat(c, glow) }; p.AddChild(m); return m; }
+    static MeshInstance3D Cyl(Node p, Vector3 pos, Vector3 scale, Color c, Vector3 rotDeg) { var m = new MeshInstance3D { Mesh = cyl, Position = pos, Scale = scale, MaterialOverride = M.Mat(c), RotationDegrees = rotDeg }; p.AddChild(m); return m; }
     static Node3D Piv(Node p, string name, Vector3 pos) { var n = new Node3D { Name = name, Position = pos }; p.AddChild(n); return n; }
     static MeshInstance3D Rot(MeshInstance3D m, float x, float y, float z) { m.RotationDegrees = new Vector3(x, y, z); return m; }
 
-    // 소켓별로 묶는다: Slot0 머리 장비, Slot1 코어, Slot2 오른팔, Slot3 왼팔, Slot4 등, Slot5 다리. Body는 맨몸(얼굴·머리카락·수트).
+    // 자리별로 묶는다: Slot0 머리 장비, Slot1 코어, Slot2 팔(어깨·아래팔 두 묶음), Slot3 다리, Slot4 부스터, Slot5 오른손 무기, Slot6 왼손 무기, Slot7 오른어깨 무기, Slot8 왼어깨 무기. Body는 맨몸.
     public static IEnumerable<Node3D> Groups(Node3D model) { foreach (var n in model.FindChildren("Slot?", "Node3D", true, false)) yield return (Node3D)n; yield return (Node3D)model.FindChild("Body", true, false); }
     public static Node3D SlotNode(Node3D model, int s) => (Node3D)model.FindChild("Slot" + s, true, false);
 
@@ -33,15 +36,15 @@ public static class MechModel
     {
         var r = new MechRig { Name = "Model" }; parent.AddChild(r);
         var upper = Piv(r, "Upper", Vector3.Zero);
-        var g = new Node3D[6]; for (int i = 0; i < 6; i++) g[i] = Piv(i == 5 ? r : upper, "Slot" + i, Vector3.Zero);
+        var g0 = Piv(upper, "Slot0", Vector3.Zero); var g1 = Piv(upper, "Slot1", Vector3.Zero); var g3 = Piv(r, "Slot3", Vector3.Zero); var g4 = Piv(upper, "Slot4", Vector3.Zero);
         var body = Piv(upper, "Body", Vector3.Zero);
-        Color head = l.D[0].Col, core = l.D[1].Col, ar = l.D[2].Col, al = l.D[3].Col, back = l.D[4].Col, legs = l.D[5].Col;
-        float lw = l.D[5].Id == 15 ? 1.3f : l.D[5].Id == 14 ? .88f : 1f;
+        Color head = l.D[0].Col, core = l.D[1].Col, arm = l.D[2].Col, legs = l.D[3].Col, back = l.D[4].Col;
+        int legId = l.D[3].Id; float lw = legId == 15 ? 1.3f : legId == 14 ? .88f : 1f;
 
         // ----- 다리: 엉덩이(.84) → 허벅지 → 무릎 → 정강이 장갑 → 발 -----
         foreach (int s in new[] { -1, 1 })
         {
-            var hip = Piv(g[5], s > 0 ? "LegR" : "LegL", new Vector3(s * .09f, .84f, 0));
+            var hip = Piv(g3, s > 0 ? "LegR" : "LegL", new Vector3(s * .09f, .84f, 0));
             M.Box(hip, new Vector3(0, -.19f, 0), new Vector3(.1f, .34f, .1f), Skin);                                   // 허벅지(맨살)
             M.Box(hip, new Vector3(0, -.07f, 0), new Vector3(.118f, .07f, .118f), Suit);                               // 허벅지 밴드
             M.Box(hip, new Vector3(s * .075f, -.06f, 0), new Vector3(.04f, .2f, .15f), legs).RotationDegrees = new Vector3(0, 0, s * 8);   // 옆 스커트 장갑
@@ -53,8 +56,14 @@ public static class MechModel
             M.Box(knee, new Vector3(0, -.375f, .0f), new Vector3(.085f, .05f, .1f), Joint);                             // 발목
             M.Box(knee, new Vector3(0, -.42f, -.05f), new Vector3(.12f * lw, .08f, .27f), legs);                        // 발
             M.Box(knee, new Vector3(0, -.415f, .09f), new Vector3(.05f, .09f, .05f), Joint);                            // 굽
-            if (l.D[5].Id == 14) Rot(M.Box(knee, new Vector3(0, -.1f, .13f), new Vector3(.07f, .3f, .08f), legs * .8f), -25, 0, 0);      // 역관절 보조 다리
-            if (l.D[5].Id == 15) M.Box(knee, new Vector3(s * .085f, -.22f, 0), new Vector3(.05f, .26f, .2f), legs * .8f);               // 중장 다리 측면 장갑
+            if (legId == 14) Rot(M.Box(knee, new Vector3(0, -.1f, .13f), new Vector3(.07f, .3f, .08f), legs * .8f), -25, 0, 0);      // 역관절 보조 다리
+            if (legId == 15) M.Box(knee, new Vector3(s * .085f, -.22f, 0), new Vector3(.05f, .26f, .2f), legs * .8f);               // 중장 다리 측면 장갑
+            if (legId == 16)
+            {   // 롤러 레그: 발바닥에 바퀴 두 개와 바퀴 덮개
+                foreach (float z in new[] { -.14f, .07f }) Cyl(knee, new Vector3(0, -.47f, z), new Vector3(.05f, .07f, .05f), new Color(.12f, .12f, .14f), new Vector3(0, 0, 90));
+                M.Box(knee, new Vector3(0, -.44f, -.03f), new Vector3(.14f, .03f, .32f), legs * .7f);
+                M.Box(knee, new Vector3(s * .075f, -.3f, 0), new Vector3(.03f, .12f, .14f), new Color(1, .85f, .3f), true);
+            }
         }
         // ----- 몸(수트) -----
         M.Box(body, new Vector3(0, .9f, 0), new Vector3(.22f, .12f, .15f), Suit);
@@ -78,70 +87,110 @@ public static class MechModel
             M.Box(tail, new Vector3(0, 0, 0), new Vector3(.05f, .05f, .05f), core);                                   // 머리끈(코어 색)
         }
         // ----- 머리 장비: 헤드밴드, V자 안테나, 귀 센서 -----
-        var hp = Piv(g[0], "P", new Vector3(0, 1.33f, 0));
+        var hp = Piv(g0, "P", new Vector3(0, 1.33f, 0));
         M.Box(hp, new Vector3(0, .215f, -.01f), new Vector3(.275f, .045f, .25f), head);
         M.Box(hp, new Vector3(0, .215f, -.135f), new Vector3(.045f, .055f, .02f), new Color(1, .3f, .25f), true);
         foreach (int s in new[] { -1, 1 })
         {
             Rot(M.Box(hp, new Vector3(s * .07f, .3f, -.13f), new Vector3(.022f, .19f, .018f), new Color(1, .85f, .3f)), 0, 0, -s * 32);
-            M.Box(hp, new Vector3(s * .145f, .13f, 0), new Vector3(.04f, l.D[0].Id == 6 ? .2f : .12f, .1f), head);
+            M.Box(hp, new Vector3(s * .145f, .13f, 0), new Vector3(.04f, l.D[0].Id == 9 ? .2f : .12f, .1f), head);
             M.Box(hp, new Vector3(s * .165f, .13f, 0), new Vector3(.012f, .06f, .05f), new Color(.5f, 1, .9f), true);
         }
         // ----- 코어: 가슴 장갑, 칼라, 조종석 보석, 배낭 -----
-        float cs = l.D[1].Id == 7 ? 1.25f : l.D[1].Id == 8 ? .85f : 1f;
-        M.Box(g[1], new Vector3(0, 1.19f, -.085f), new Vector3(.2f * cs, .13f * cs, .05f), core);
-        M.Box(g[1], new Vector3(0, 1.275f, -.02f), new Vector3(.2f, .045f, .14f), White);
-        M.Box(g[1], new Vector3(0, 1.17f, -.115f), new Vector3(.07f, .05f, .02f), new Color(.4f, 1, .9f), true);
-        M.Box(g[1], new Vector3(0, 1.02f, -.065f), new Vector3(.09f, .1f, .025f), core * .8f);
-        M.Box(g[1], new Vector3(0, 1.15f, .105f), new Vector3(.19f * cs, .25f * cs, .08f), core * .7f);
-        // ----- 팔: 어깨 → 위팔 → 팔꿈치 → 아래팔 장갑 + 무기(아래팔에 달린다) -----
-        Node3D muzzle = null, tip = null, bbase = null;
+        float cs = l.D[1].Id == 10 ? 1.25f : l.D[1].Id == 11 ? .85f : 1f;
+        M.Box(g1, new Vector3(0, 1.19f, -.085f), new Vector3(.2f * cs, .13f * cs, .05f), core);
+        M.Box(g1, new Vector3(0, 1.275f, -.02f), new Vector3(.2f, .045f, .14f), White);
+        M.Box(g1, new Vector3(0, 1.17f, -.115f), new Vector3(.07f, .05f, .02f), new Color(.4f, 1, .9f), true);
+        M.Box(g1, new Vector3(0, 1.02f, -.065f), new Vector3(.09f, .1f, .025f), core * .8f);
+        M.Box(g1, new Vector3(0, 1.15f, .105f), new Vector3(.19f * cs, .25f * cs, .08f), core * .7f);
+        // ----- 팔: 어깨 → 위팔 → 팔꿈치 → 아래팔 장갑. 손 무기는 아래팔에 달린다(어느 손이든 총·칼 아무거나) -----
+        float ak = l.D[2].Id == 12 ? 1.3f : l.D[2].Id == 13 ? .85f : 1f;
+        var muz = new Node3D[2]; var tips = new Node3D[2]; var bases = new Node3D[2];
         foreach (int s in new[] { -1, 1 })
         {
-            var col = s > 0 ? ar : al;
-            var sh = Piv(g[s > 0 ? 2 : 3], "P", new Vector3(s * .185f, 1.27f, 0));
-            M.Box(sh, new Vector3(s * .035f, .0f, 0), new Vector3(.125f, .115f, .155f), White);
-            M.Box(sh, new Vector3(s * .04f, .068f, 0), new Vector3(.14f, .03f, .17f), col);
-            M.Box(sh, new Vector3(s * .02f, -.15f, 0), new Vector3(.062f, .2f, .062f), Skin);
+            int h = s > 0 ? 0 : 1;
+            var sh = Piv(upper, s > 0 ? "ArmR" : "ArmL", new Vector3(s * .185f, 1.27f, 0));
+            var ua = Piv(sh, "Slot2", Vector3.Zero);
+            M.Box(ua, new Vector3(s * .035f, .0f, 0), new Vector3(.125f * ak, .115f * ak, .155f * ak), White);
+            M.Box(ua, new Vector3(s * .04f, .068f, 0), new Vector3(.14f * ak, .03f, .17f * ak), arm);
+            M.Box(ua, new Vector3(s * .02f, -.15f, 0), new Vector3(.062f, .2f, .062f), Skin);
             var el = Piv(sh, "E", new Vector3(s * .02f, -.26f, 0));
-            M.Box(el, new Vector3(0, -.12f, 0), new Vector3(.098f, .2f, .108f), col);
-            M.Box(el, new Vector3(0, -.025f, 0), new Vector3(.11f, .045f, .12f), White);
-            M.Box(el, new Vector3(0, -.255f, 0), new Vector3(.058f, .07f, .058f), Joint);
-            if (s > 0)
-            {   // 총: 아래팔 바깥쪽에 총열이 손끝 방향(-Y)으로 뻗는다
-                float gl = l.WR == Wpn.Gatling ? .95f : l.WR == Wpn.Shotgun ? .5f : .72f, gw = l.WR == Wpn.Gatling ? .11f : l.WR == Wpn.Shotgun ? .095f : .06f;
-                M.Box(el, new Vector3(.075f, -.16f, 0), new Vector3(.07f, .26f, .09f), col * .55f);                   // 기관부
-                M.Box(el, new Vector3(.075f, -.16f - gl / 2, 0), new Vector3(gw, gl, gw), Joint);                      // 총열
-                if (l.WR == Wpn.Gatling) foreach (int k in new[] { -1, 1 }) M.Box(el, new Vector3(.075f + k * .035f, -.2f - gl / 2, 0), new Vector3(.03f, gl * .9f, .03f), Joint * .7f);
-                M.Box(el, new Vector3(.075f, -.06f, .07f), new Vector3(.05f, .14f, .07f), col * .7f);                  // 탄창
-                muzzle = Piv(el, "Muzzle", new Vector3(.075f, -.18f - gl, 0));
-            }
-            else
-            {   // 블레이드: 아래팔 바깥쪽 발생기에서 손끝 방향으로 날이 선다
-                float bl = l.WL == Wpn.HeavyBlade ? 1.25f : 1f; bool pile = false;
-                M.Box(el, new Vector3(-.075f, -.14f, 0), new Vector3(.06f, .22f, .1f), col * .55f);
-                if (pile) { M.Box(el, new Vector3(-.075f, -.4f, 0), new Vector3(.05f, .5f, .05f), new Color(.9f, .9f, .95f)); M.Box(el, new Vector3(-.075f, -.2f, 0), new Vector3(.1f, .2f, .12f), col * .7f); }
-                else M.Box(el, new Vector3(-.075f, -.25f - .42f * bl, 0), new Vector3(l.WL == Wpn.HeavyBlade ? .05f : .022f, .84f * bl, .1f), new Color(.4f, 1f, .9f), true);
-                bbase = Piv(el, "BladeBase", new Vector3(-.075f, -.25f, 0)); tip = Piv(el, "BladeTip", new Vector3(-.075f, -.25f - (pile ? .45f : .84f * bl), 0));
-            }
+            var fa = Piv(el, "Slot2", Vector3.Zero);
+            M.Box(fa, new Vector3(0, -.12f, 0), new Vector3(.098f * ak, .2f, .108f * ak), arm);
+            M.Box(fa, new Vector3(0, -.025f, 0), new Vector3(.11f * ak, .045f, .12f * ak), White);
+            M.Box(fa, new Vector3(0, -.255f, 0), new Vector3(.058f, .07f, .058f), Joint);
+            if (l.D[2].Id == 13) M.Box(fa, new Vector3(0, -.12f, -.058f), new Vector3(.02f, .16f, .01f), new Color(.4f, .8f, 1), true);
+            var wg = Piv(el, h == 0 ? "Slot5" : "Slot6", Vector3.Zero);
+            HandWeapon(wg, l.D[5 + h], s, out muz[h], out tips[h], out bases[h]);
         }
-        // ----- 등: 추진 배낭, 날개 바인더, 무장 -----
-        M.Box(g[4], new Vector3(0, 1.2f, .18f), new Vector3(.17f, .17f, .09f), back * .75f);
-        float wl = l.WB == Wpn.Missile8 ? .62f : l.WB == Wpn.Cannon ? .42f : .5f;
+        // ----- 부스터: 추진 배낭, 날개 바인더 -----
+        bool hiB = l.D[4].Id == 17;
+        M.Box(g4, new Vector3(0, 1.2f, .18f), new Vector3(.17f, .17f, .09f), back * .75f);
+        float wl = hiB ? .62f : .5f;
         foreach (int s in new[] { -1, 1 })
         {
-            var w = Piv(g[4], s > 0 ? "WingR" : "WingL", new Vector3(s * .09f, 1.27f, .21f));
+            var w = Piv(g4, s > 0 ? "WingR" : "WingL", new Vector3(s * .09f, 1.27f, .21f));
             M.Box(w, new Vector3(s * .11f, .14f, .08f), new Vector3(.05f, wl, .24f), back);
             M.Box(w, new Vector3(s * .11f, .14f + wl / 2, .08f), new Vector3(.055f, .1f, .2f), White);
-            M.Box(w, new Vector3(s * .11f, -.05f - wl / 4, .12f), new Vector3(.07f, .12f, .1f), Joint);                 // 노즐
-            if (l.WB == Wpn.Missile8 || l.WB == Wpn.Missile4) M.Box(w, new Vector3(s * .16f, .2f, .02f), new Vector3(.08f, .22f, .16f), back * .6f);   // 미사일 포드
+            M.Box(w, new Vector3(s * .11f, -.05f - wl / 4, .12f), new Vector3(hiB ? .1f : .07f, .12f, .1f), Joint);   // 노즐
             var f = new MeshInstance3D { Name = "Flame", Mesh = cone, MaterialOverride = M.Mat(new Color(.55f, .9f, 1f), true, .85f), Position = new Vector3(s * .11f, -.12f - wl / 4, .3f), Scale = new Vector3(.06f, .5f, .06f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             f.RotationDegrees = new Vector3(120, 0, 0); w.AddChild(f);
         }
-        if (l.WB == Wpn.Cannon) M.Box(g[4], new Vector3(.17f, 1.48f, -.12f), new Vector3(.09f, .09f, .85f), back * .6f);
-        r.Anim = new MechAnim(r) { Muzzle = muzzle, BladeTip = tip, BladeBase = bbase };
+        // ----- 어깨 무기: 어깨 위에 얹는다 -----
+        var sm = new Node3D[2];
+        foreach (int s in new[] { 1, -1 })
+        {
+            int k = s > 0 ? 0 : 1; var d = l.D[7 + k];
+            var sg = Piv(upper, k == 0 ? "Slot7" : "Slot8", new Vector3(s * .2f, 1.42f, .06f));
+            sm[k] = ShoulderWeapon(sg, d, s);
+        }
+        r.Anim = new MechAnim(r) { MuzzleR = muz[0], MuzzleL = muz[1], TipR = tips[0], TipL = tips[1], BaseR = bases[0], BaseL = bases[1], ShoulderR = sm[0], ShoulderL = sm[1] };
         r.Anim.Apply(1, new Pose { Ground = true, Swing = -1 });
         return r;
+    }
+
+    // 손 무기: s=+1 오른손, -1 왼손. 총은 아래팔 바깥쪽에 총열이 손끝 방향(-Y)으로, 칼은 발생기에서 날이 선다
+    static void HandWeapon(Node3D el, PartDef d, int s, out Node3D muzzle, out Node3D tip, out Node3D bbase)
+    {
+        muzzle = tip = bbase = null; var w = d.Wpn; var col = d.Price == 0 ? new Color(.55f, .57f, .62f) : d.Col; float x = s * .075f;
+        var wd = W.Get(w); if (wd == null) return;
+        if (!wd.Melee)
+        {
+            float gl = w == Wpn.Gatling ? .95f : w == Wpn.Shotgun ? .5f : .72f, gw = w == Wpn.Gatling ? .11f : w == Wpn.Shotgun ? .095f : .06f;
+            M.Box(el, new Vector3(x, -.16f, 0), new Vector3(.07f, .26f, .09f), col * .55f);                     // 기관부
+            M.Box(el, new Vector3(x, -.16f - gl / 2, 0), new Vector3(gw, gl, gw), Joint);                        // 총열
+            if (w == Wpn.Gatling) foreach (int k in new[] { -1, 1 }) M.Box(el, new Vector3(x + k * .035f, -.2f - gl / 2, 0), new Vector3(.03f, gl * .9f, .03f), Joint * .7f);
+            M.Box(el, new Vector3(x, -.06f, .07f), new Vector3(.05f, .14f, .07f), col * .8f);                   // 탄창
+            muzzle = Piv(el, "Muzzle", new Vector3(x, -.18f - gl, 0));
+        }
+        else
+        {
+            bool pile = w == Wpn.HeavyBlade; float bl = 1f;
+            M.Box(el, new Vector3(x, -.14f, 0), new Vector3(.06f, .22f, .1f), col * .55f);
+            if (pile) { M.Box(el, new Vector3(x, -.45f, 0), new Vector3(.05f, .5f, .05f), new Color(.9f, .9f, .95f)); M.Box(el, new Vector3(x, -.24f, 0), new Vector3(.11f, .2f, .13f), col * .8f); }
+            else M.Box(el, new Vector3(x, -.25f - .42f * bl, 0), new Vector3(.022f, .84f * bl, .1f), new Color(.4f, 1f, .9f), true);
+            bbase = Piv(el, "BladeBase", new Vector3(x, -.25f, 0)); tip = Piv(el, "BladeTip", new Vector3(x, -.25f - (pile ? .45f : .84f * bl), 0));
+        }
+    }
+    // 어깨 무기: 미사일 포드 또는 캐논. 발사 위치 노드를 돌려준다
+    static Node3D ShoulderWeapon(Node3D g, PartDef d, int s)
+    {
+        var col = d.Price == 0 ? new Color(.55f, .57f, .62f) : d.Col;
+        if (d.Wpn == Wpn.Missile4 || d.Wpn == Wpn.Missile8)
+        {
+            float h = d.Wpn == Wpn.Missile8 ? .2f : .14f;
+            M.Box(g, new Vector3(s * .03f, .05f, 0), new Vector3(.16f, h, .22f), col * .8f);
+            M.Box(g, new Vector3(s * .03f, .05f, -.115f), new Vector3(.14f, h * .8f, .01f), Joint);
+            for (int i = 0; i < (d.Wpn == Wpn.Missile8 ? 4 : 2); i++) M.Box(g, new Vector3(s * .03f + (i % 2 - .5f) * .06f, .05f + (i / 2 - .25f) * .07f, -.122f), new Vector3(.035f, .035f, .01f), new Color(1, .6f, .3f), true);
+        }
+        else if (d.Wpn == Wpn.Cannon)
+        {
+            M.Box(g, new Vector3(s * .02f, .06f, .05f), new Vector3(.14f, .14f, .26f), col * .8f);
+            M.Box(g, new Vector3(s * .02f, .08f, -.4f), new Vector3(.07f, .07f, .7f), Joint);
+            M.Box(g, new Vector3(s * .02f, .08f, -.76f), new Vector3(.09f, .09f, .06f), col);
+        }
+        else return Piv(g, "Muzzle", new Vector3(0, .05f, 0));
+        return Piv(g, "Muzzle", new Vector3(s * .02f, .08f, d.Wpn == Wpn.Cannon ? -.8f : -.13f));
     }
 }
 
@@ -149,13 +198,16 @@ public static class MechModel
 public class MechAnim
 {
     readonly Node3D upper, armR, elR, armL, elL, legR, knR, legL, knL, wR, wL, tR, tL; readonly Node3D[] heads; readonly List<MeshInstance3D> flames = new();
-    public Node3D Muzzle, BladeTip, BladeBase; public bool Stepped;   // Stepped: 이번 프레임에 발을 디뎠다(먼지용)
+    public Node3D MuzzleR, MuzzleL, TipR, TipL, BaseR, BaseL, ShoulderR, ShoulderL; public bool Stepped;
+    public Node3D Muzzle(int h) => h == 0 ? MuzzleR : MuzzleL;
+    public Node3D Tip(int h) => h == 0 ? TipR : TipL;
+    public Node3D Base(int h) => h == 0 ? BaseR : BaseL;   // Stepped: 이번 프레임에 발을 디뎠다(먼지용)
     readonly float[] v = new float[20]; float ph, t, open; int lastStep;
     public MechAnim(Node3D m)
     {
         Node3D F(string n) => (Node3D)m.FindChild(n, true, false);
         upper = F("Upper"); legR = F("LegR"); legL = F("LegL"); knR = legR.GetNode<Node3D>("Knee"); knL = legL.GetNode<Node3D>("Knee");
-        armR = F("Slot2").GetNode<Node3D>("P"); elR = armR.GetNode<Node3D>("E"); armL = F("Slot3").GetNode<Node3D>("P"); elL = armL.GetNode<Node3D>("E");
+        armR = F("ArmR"); elR = armR.GetNode<Node3D>("E"); armL = F("ArmL"); elL = armL.GetNode<Node3D>("E");
         wR = F("WingR"); wL = F("WingL"); tR = F("TailR"); tL = F("TailL"); heads = new[] { F("Head"), F("Slot0").GetNode<Node3D>("P") };
         foreach (var f in m.FindChildren("Flame", "MeshInstance3D", true, false)) flames.Add((MeshInstance3D)f);
     }
@@ -166,11 +218,11 @@ public class MechAnim
     {
         t += dt; float k = Mathf.Min(1, dt * 14), kf = Mathf.Min(1, dt * 30);
         float sp = new Vector2(p.LocalVel.X, p.LocalVel.Z).Length(); bool move = p.Ground && sp > .4f; float dirS = p.LocalVel.Z > .5f ? -1 : 1;
-        if (move) ph += dt * sp / (1.6f + .28f * sp) * Mathf.Tau;
+        if (move) ph += dt * sp / (1.6f + .28f * sp) * Mathf.Tau * (p.Roll ? .35f : 1);   // 롤러는 발을 덜 굴린다(미끄러지는 보폭)
         int step = Mathf.FloorToInt(ph / Mathf.Pi); Stepped = move && step != lastStep; lastStep = step;
         float amp = move ? .28f + Mathf.Clamp(sp / 7.5f, 0, 1) * .55f : 0, s = Mathf.Sin(ph) * dirS, c = Mathf.Cos(ph) * dirS;
         float thR, thL, kR, kL, lean, roll = Mathf.Clamp(-p.LocalVel.X * .02f, -.2f, .2f), yaw = 0;
-        float shR = .2f, eR = 1.15f, shL = .1f, eL = 1.0f, yR = 0, yL = 0; bool fastL = false;
+        float shR = .2f, eR = 1.15f, shL = .1f, eL = 1.0f, yR = 0, yL = 0; bool fastL = false, fastR = false;
 
         if (p.Downed) { thR = 1.3f; kR = -2.2f; thL = 1.0f; kL = -2.3f; lean = .9f; shR = .3f; eR = .4f; shL = .3f; eL = .4f; }
         else if (!p.Ground)
@@ -195,19 +247,24 @@ public class MechAnim
         if (p.Stagger) { lean = -.3f; shR = -.4f; shL = -.5f; eR = .6f; eL = .5f; }
         else
         {
-            if (p.Aim) { shR = 1.5f + p.Pitch + lean - p.Recoil * 2; eR = .08f; yR = .07f; shL = .7f; eL = 1.5f; yL = -.5f; }      // 조준: 총 든 팔을 조준선에 맞춘다
-            else if (p.Firing) { shR = 1.05f + p.Pitch + lean - p.Recoil * 2; eR = .45f; }                                           // 눈먼 사격·허리 사격
+            // 조준: 총 든 팔을 조준선에 맞춘다(양손 총이면 두 팔 다). 안 든 팔은 받쳐 든다
+            if (p.AimR) { shR = 1.5f + p.Pitch + lean - p.Recoil * 2; eR = .08f; yR = .07f; if (!p.AimL) { shL = .7f; eL = 1.5f; yL = -.5f; } }
+            else if (p.FireR) { shR = 1.05f + p.Pitch + lean - p.Recoil * 2; eR = .45f; }                                           // 눈먼 사격·허리 사격
+            if (p.AimL) { shL = 1.5f + p.Pitch + lean - p.Recoil * 2; eL = .08f; yL = -.07f; if (!p.AimR) { shR = .7f; eR = 1.5f; yR = .5f; } }
+            else if (p.FireL) { shL = 1.05f + p.Pitch + lean - p.Recoil * 2; eL = .45f; }
             if (p.Kit) { shL = .75f; eL = 2.1f; yL = -.6f; }
             if (p.Swing >= 0)
-            {
-                float e = p.Swing * p.Swing * (3 - 2 * p.Swing); fastL = true; shR = .1f; eR = 1.5f;
-                if (p.Thrust) { shL = 1.5f + lean; eL = Mathf.Lerp(1.7f, 0, Mathf.Min(1, e * 2.5f)); yaw = -.35f; lean = Mathf.Max(lean, .35f); }   // 찌르기
-                else if (p.Combo % 3 == 0) { shL = Mathf.Lerp(2.9f, .5f, e); eL = .15f; yL = -.25f; lean = Mathf.Max(lean, .3f * e); }            // 세 번째: 내려찍기
-                else { float d = p.Combo % 2 == 1 ? 1 : -1; shL = 1.4f; eL = .12f; yL = Mathf.Lerp(1.5f, -1.2f, e) * d; yaw = yL * .4f; lean = Mathf.Max(lean, .18f); }   // 가로 베기(좌우 번갈아)
+            {   // 베는 팔: 왼손 기준으로 계산하고, 오른손이면 좌우를 뒤집는다
+                float e = p.Swing * p.Swing * (3 - 2 * p.Swing), bs, be, by = 0, byaw = 0;
+                if (p.Thrust) { bs = 1.5f + lean; be = Mathf.Lerp(1.7f, 0, Mathf.Min(1, e * 2.5f)); byaw = -.35f; lean = Mathf.Max(lean, .35f); }   // 찌르기
+                else if (p.Combo % 3 == 0) { bs = Mathf.Lerp(2.9f, .5f, e); be = .15f; by = -.25f; lean = Mathf.Max(lean, .3f * e); }            // 세 번째: 내려찍기
+                else { float d = p.Combo % 2 == 1 ? 1 : -1; bs = 1.4f; be = .12f; by = Mathf.Lerp(1.5f, -1.2f, e) * d; byaw = by * .4f; lean = Mathf.Max(lean, .18f); }   // 가로 베기(좌우 번갈아)
+                if (p.SwingR) { fastR = true; shR = bs; eR = be; yR = -by; yaw = -byaw; if (!p.AimL) { shL = .1f; eL = 1.5f; } }
+                else { fastL = true; shL = bs; eL = be; yL = by; yaw = byaw; if (!p.AimR) { shR = .1f; eR = 1.5f; } }
             }
         }
         thR = S(0, thR, k); kR = S(1, kR, k); thL = S(2, thL, k); kL = S(3, kL, k); lean = S(4, lean, k); roll = S(5, roll, k); yaw = S(6, yaw, kf);
-        shR = S(7, shR, p.Aim || p.Firing ? kf : k); eR = S(8, eR, k); yR = S(9, yR, k); shL = S(10, shL, fastL ? kf : k); eL = S(11, eL, fastL ? kf : k); yL = S(12, yL, fastL ? kf : k);
+        shR = S(7, shR, p.AimR || p.FireR || fastR ? kf : k); eR = S(8, eR, fastR ? kf : k); yR = S(9, yR, fastR ? kf : k); shL = S(10, shL, fastL || p.AimL || p.FireL ? kf : k); eL = S(11, eL, fastL ? kf : k); yL = S(12, yL, fastL ? kf : k);
         // 발이 땅에 닿도록 엉덩이 높이를 다리 길이에서 계산한다(공중에서는 그대로)
         float drop = p.Ground ? .84f - Mathf.Max(Ext(thR, kR), Ext(thL, kL)) : 0; drop = S(13, drop, kf);
         legR.Rotation = new Vector3(thR, 0, 0); knR.Rotation = new Vector3(kR, 0, 0); legL.Rotation = new Vector3(thL, 0, 0); knL.Rotation = new Vector3(kL, 0, 0);

@@ -50,7 +50,7 @@ public partial class Raid : Node3D
         foreach (var pid in ids) if (pid != my)
             {
                 var a = new Avatar { Peer = pid, Position = spawn + new Vector3(ids.IndexOf(pid) * 2.5f, 0, 0) }; a.TPos = a.Position;
-                AddChild(a); a.Setup(new[] { 0, 1, 2, 3, 4, 5 }, Main.Net.Players[pid]); Avatars[pid] = a;
+                AddChild(a); a.Setup(Enumerable.Range(0, Db.NS).ToArray(), Main.Net.Players[pid]); Avatars[pid] = a;
             }
         var layer = new CanvasLayer(); AddChild(layer); Hud = new Hud { Raid = this }; layer.AddChild(Hud);
         if (Main.Net.Online) Main.Net.SendLoadout(Main.S.EquipDefs());
@@ -76,7 +76,7 @@ public partial class Raid : Node3D
         GD.Print($"[raid] seed={Seed} enemies={Enemies.Count} containers={Conts.Count}");
     }
 
-    static readonly int[][] PartPool = { new[] { 6, 9, 14 }, new[] { 6, 8, 9, 14 }, new[] { 7, 10, 11, 12, 13, 15 } };
+    static readonly int[][] PartPool = { new[] { 9, 18, 14, 13 }, new[] { 9, 11, 18, 14, 16, 12 }, new[] { 10, 19, 20, 21, 22, 15, 17 } };
     // 구역마다 나오는 것이 다르다: 타워=회로·렌즈·데이터, 옥상가=전선·고무·금괴, 수로=모터·에너지 셀
     static readonly int[][] ZCommon = { new[] { 0, 0, 1, 2 }, new[] { 0, 3 }, new[] { 1, 2, 1, 2, 0 }, new[] { 0, 0, 4 }, new[] { 0, 3, 4 } };
     static readonly int[][] ZUnc = { new[] { 3, 4, 5 }, new[] { 3, 5, 5 }, new[] { 1, 2, 4 }, new[] { 4, 4, 3 }, new[] { 3, 4, 5 } };
@@ -158,7 +158,7 @@ public partial class Raid : Node3D
     // 소음: 총성 60m, 폭발 120m 안의 적이 깨어난다
     public void HostAlert(Vector3 p, float r)
     {   // 층과 바닥이 소리를 막는다: 높이 차는 3배로 친다 → 한 층만 조용히 터는 플레이가 된다
-        foreach (var e in Enemies.Values) { if (e.Dead) continue; var d = e.Aim - p; d.Y *= 3; float dl = d.Length(); if (dl < r * .6f || (dl < r && !Blocked(p, e.Aim))) e.Alert(); }   // 벽 너머는 60%까지만 들린다
+        foreach (var e in Enemies.Values) { if (e.Dead) continue; var d = e.Aim - p; d.Y *= 3; float dl = d.Length(); if (dl < r * .4f || (dl < r && !Blocked(p, e.Aim))) e.Alert(); }   // 벽 너머는 40%까지만 들린다
     }
     public int ActiveCount => Math.Max(1, Main.Net.Players.Keys.Count(k => !Done.ContainsKey(k)));
     int HunterCount => Enemies.Values.Count(e => !e.Dead && e.Hunter);
@@ -205,8 +205,8 @@ public partial class Raid : Node3D
     {
         var p = new EProj { Kind = kind, Dir = dir, TargetPeer = target, Position = o }; AddChild(p); eprojs.Add(p);
         if (kind == 3) Hud.Msg("충격파! 뛰어올라라");
-        if ((kind == 1 || kind == 5) && target == Main.Net.MyId) Hud.Warn("미사일 접근: Shift로 회피");
-        if (kind == 6) Hud.Warn("주포 충전! 고정되는 순간 퀵 부스트");
+        if ((kind == 1 || kind == 5) && target == Main.Net.MyId) Hud.Warn("미사일 접근: 맞기 직전에 Ctrl로 회피");
+        if (kind == 6) Hud.Warn("주포 충전! 고정되는 순간 Ctrl 회피");
     }
     public void EnemyMelee(int target, float dmg, Vector3 at)
     { Fx.Boom(this, at, 2.5f, new Color(1, .3f, .2f)); if (target == Main.Net.MyId && Me != null && Me.Center.DistanceTo(at) < 5) Me.TakeDamage(dmg, false, 260, at); }
@@ -267,7 +267,7 @@ public partial class Raid : Node3D
         var st = c.Items[slot]; c.Items[slot] = null;
         if (peer == Main.Net.MyId && Me != null && !Me.Done)
         {
-            int left = Me.Bag.Add(st, 1); if (left > 0 && Me.Bag.S[0] == null && Items.SafeOk(st.Item)) { Me.Bag.S[0] = new Stack { Item = st.Item, N = left, Lv = st.Lv }; left = 0; }
+            int left = Me.Bag.Add(st); if (left > 0 && Items.SafeOk(st.Item)) left = Me.Safe.Add(new Stack { Item = st.Item, N = left, Lv = st.Lv });
             if (left > 0) { Main.Net.ReqDrop(Me.GlobalPosition, new[] { st.Item }, new[] { left }); Hud.Warn("가방이 가득 차 일부를 바닥에 두었다"); }   // 넘친 것은 사라지지 않고 바닥에 남는다
             Hud.Pickup(st);
         }
@@ -276,11 +276,11 @@ public partial class Raid : Node3D
     public void TryTake(Cont c, int slot)
     {
         var st = c.Items[slot]; if (st == null || c.Reveal[slot] > 0) return;
-        if (!Me.Bag.CanAdd(st, 1) && !(Me.Bag.S[0] == null && Items.SafeOk(st.Item))) { Hud.Warn("가방이 가득 찼다"); return; }
+        if (!Me.Bag.CanAdd(st) && !(Items.SafeOk(st.Item) && Me.Safe.CanAdd(st))) { Hud.Warn("가방에 자리가 없다"); return; }
         Main.Net.ReqTake(c.Id, slot);
     }
     public void HostDrop(Vector3 p, int[] items, int[] ns)
-    { var l = new List<Stack>(); for (int i = 0; i < items.Length && i < 40; i++) l.Add(new Stack { Item = items[i], N = ns[i] }); HostWreck(3, p + new Vector3(GD.Randf() - .5f, .5f, GD.Randf() - .5f), l); }
+    { var l = new List<Stack>(); for (int i = 0; i < items.Length && i < 60; i++) l.Add(new Stack { Item = items[i], N = ns[i] }); HostWreck(3, p + new Vector3(GD.Randf() - .5f, .5f, GD.Randf() - .5f), l); }
     public void SetPing(Vector3 p, int peer) { Ping = (p, Time, peer); if (peer != Main.Net.MyId) Hud.Msg($"{Main.Net.Players.GetValueOrDefault(peer, "동료")}: 핑"); }
 
     // ----- 탈출: 호출 → 패드를 지키는 동안만 수송기가 다가온다(45초) → 25초간 탑승 -----
@@ -374,28 +374,28 @@ public partial class Raid : Node3D
         if (Hud.Bag.Visible && Hud.Bag.Cont != null && Hud.Bag.Cont.Pos.DistanceTo(mp + Vector3.Up * .5f) > 6) Hud.Bag.Close();
         // 핑(V 또는 휠 클릭): 조준한 곳을 동료에게 알린다
         bool pv = In.Key(Key.V) || In.Btn(MouseButton.Middle); if (pv && !pV && !Hud.Bag.Visible) Main.Net.SendPing(Me.AimPoint(400, Me.AimDir).point); pV = pv;
-        // 상호작용(F). 상자와 탈출 호출이 겹치면: 짧게 = 수색, 길게 = 호출
-        bool f = In.Key(Key.F); bool fEdge = f && !pF, fUp = !f && pF; pF = f; string key = ""; Prompt = ""; float need = 1;
+        // 상호작용(C). 상자와 탈출 호출이 겹치면: 짧게 = 수색, 길게 = 호출
+        bool f = In.Key(Key.C); bool fEdge = f && !pF, fUp = !f && pF; pF = f; string key = ""; Prompt = ""; float need = 1;
         float held = fHeld; fHeld = f ? fHeld + dt : 0;
         Action act = null;
         if (Hud.Bag.Visible) { if (fEdge) Hud.Bag.TakeAll(); holdT = 0; Progress = 0; return; }
         var down = Avatars.Values.FirstOrDefault(a => a.Downed && !a.Done && a.GlobalPosition.DistanceTo(mp) < 3.5f);
-        if (down != null) { key = "rev" + down.Peer; Prompt = "F 길게: 동료 소생"; need = 3; act = () => Main.Net.SendRevive(down.Peer); }
+        if (down != null) { key = "rev" + down.Peer; Prompt = "C 길게: 동료 소생"; need = 3; act = () => Main.Net.SendRevive(down.Peer); }
         else
         {
             Cont best = null; float bd = 3.6f; foreach (var c in Conts.Values) { if (c.Empty) continue; float dd = c.Pos.DistanceTo(mp + Vector3.Up * .5f); if (dd < bd) { bd = dd; best = c; } }
             for (int i = 0; i < Exits.Count; i++)
             {
                 var ex = Exits[i]; if (ex.Pos.DistanceTo(mp) > 10) continue; int ii = i;
-                if (CanCall(ex)) { key = "x" + i; Prompt = "F 길게: 탈출 수송기 호출 (소음이 적을 부른다)"; need = 1; act = () => Main.Net.ReqCall(ii); }
+                if (CanCall(ex)) { key = "x" + i; Prompt = "C 길게: 탈출 수송기 호출 (소음이 적을 부른다)"; need = 1; act = () => Main.Net.ReqCall(ii); }
                 else if (ex.State == 0 && Time < ex.ReadyAt) Prompt = $"재호출까지 {ex.ReadyAt - Time:0}초";
                 else if (ex.State == 1) Prompt = $"수송기 유도 {ex.Prog:0}/{ArriveSec:0}초: 패드({PadR:0}m)를 지켜라";
                 else if (ex.State == 3) Prompt = "이 탈출 지점은 마감됐다";
             }
             if (best != null)
             {
-                if (act == null) { Prompt = $"F: {ContNames[best.Kind]} 수색"; if (fEdge) Hud.Bag.Open(best); }
-                else { Prompt = $"F 짧게: {ContNames[best.Kind]} 수색   /   F 길게: 수송기 호출"; if (fUp && held < .3f) { Hud.Bag.Open(best); holdT = 0; return; } }
+                if (act == null) { Prompt = $"C: {ContNames[best.Kind]} 수색"; if (fEdge) Hud.Bag.Open(best); }
+                else { Prompt = $"C 짧게: {ContNames[best.Kind]} 수색   /   C 길게: 수송기 호출"; if (fUp && held < .3f) { Hud.Bag.Open(best); holdT = 0; return; } }
             }
         }
         if (key != holdKey) { holdKey = key; holdT = 0; }

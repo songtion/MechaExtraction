@@ -4,20 +4,22 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 
-// ===== 조절 수치: 속도감은 여기서 맞춘다 (AC6 부스트를 소녀 크기로 옮긴 시작값) =====
+// ===== 조절 수치: 속도감은 여기서 맞춘다 =====
 public static class T
 {
-    // 평소에는 걷고 달리는 엄폐 사격전. 부스터는 EN을 쓰는 순간에만 빠르다 → 나중에 부품으로 빨라질 때 체감이 난다
+    // 평소에는 걷는 엄폐 사격전. 부스터는 EN을 쓰는 순간에만 빠르다
     public static float Walk = 4.2f;        // 걷기
-    public static float Run = 7.2f;         // 달리기(Shift 길게)
     public static float AirBoost = 7.5f;    // 공중 수평 이동
-    public static float QbSpeed = 20f;      // 퀵 부스트 순간 속도(약 3.5m 회피)
+    public static float QbSpeed = 10f;      // Ctrl 짧게: 회피 순간 속도(약 1.5m)
     public static float QbTime = 0.22f;
     public static float QbCd = 0.55f;
     public static float QbCost = 170f;
-    public static float AbSpeed = 24f;      // 어설트 부스트
-    public static float AbDrain = 320f;
-    public const float AbStart = 100f, AbMaxPitch = 25f, AbTurn = 90f;   // 시동 EN, 상향 한계(도), 선회(도/초)
+    public static float DodgeInv = 0.2f;    // 회피 직후 무적
+    public static float AbHold = 0.25f;     // Ctrl을 이만큼 넘게 누르고 있으면 부스트로 이어진다
+    public static float AbSpeed = 12.6f;    // Ctrl 길게: 360도 부스트
+    public static float AbDrain = 416f;
+    public const float AbStart = 130f, AbMaxPitch = 25f, AbTurn = 90f;   // 시동 EN, 상향 한계(도), 선회(도/초)
+    public static float RollerMul = 1.35f;  // 롤러 레그: 지상 이동 배율
     public static float Ascend = 10f;       // 점프 부스터 상승 속도
     public static float AscendDrain = 185f;
     public static float Jump = 7.5f;
@@ -29,53 +31,71 @@ public static class T
     public const uint LWorld = 1, LPlayer = 2, LEnemy = 4;
 }
 
-public enum Slot { Head, Core, ArmR, ArmL, Back, Legs }
+// 장착 자리 9개(AC6식): 프레임 5 + 무기 4. 손 무기는 어느 손에나, 어깨 무기는 어느 어깨에나
+public enum Slot { Head, Core, Arms, Legs, Booster, HandR, HandL, ShoulderR, ShoulderL }
+public enum Cat { Head, Core, Arms, Legs, Booster, Hand, Shoulder }
 public enum Wpn { None, Rifle, Shotgun, Gatling, Blade, HeavyBlade, Missile4, Missile8, Cannon }
 
 public class PartDef
 {
-    public int Id; public string Name; public Slot Slot; public float Weight, Ap; public int Price;
+    public int Id; public string Name; public Cat Cat; public float Weight, Ap; public int Price;
     public Wpn Wpn; public float A, B; public Color Col; public string Desc;
-    public PartDef(int id, string name, Slot slot, float w, float ap, int price, Wpn wpn, float a, float b, Color col, string desc)
-    { Id = id; Name = name; Slot = slot; Weight = w; Ap = ap; Price = price; Wpn = wpn; A = a; B = b; Col = col; Desc = desc; }
+    public PartDef(int id, string name, Cat cat, float w, float ap, int price, Wpn wpn, float a, float b, Color col, string desc)
+    { Id = id; Name = name; Cat = cat; Weight = w; Ap = ap; Price = price; Wpn = wpn; A = a; B = b; Col = col; Desc = desc; }
+    public Slot Slot => Db.HomeSlot(Cat);
 }
 
 public static class Db
 {
-    public static readonly string[] SlotNames = { "머리", "몸통 코어", "오른팔", "왼팔", "등 유닛", "다리" };
+    public const int NS = 9;
+    public static readonly string[] SlotNames = { "머리", "코어", "팔", "다리", "부스터", "오른손", "왼손", "오른어깨", "왼어깨" };
+    public static readonly string[] CatNames = { "머리", "코어", "팔", "다리", "부스터", "손 무기", "어깨 무기" };
+    public static readonly string[] SlotKeys = { "", "", "", "", "", "좌클릭", "F", "E", "Q" };
     static Color C(float r, float g, float b) => new Color(r, g, b);
-    // A/B 의미: 머리 A=유효 조준 거리 / 코어 A=EN 용량 B=EN 회복 / 팔 A=피해 배율 / 등 A=추력 배율 / 다리 A=적재 한계 B=속도 배율
+    // A/B 의미: 머리 A=유효 조준 거리 / 코어 A=EN 용량 B=EN 회복 / 팔 A=사격 피해 배율 B=근접 피해 배율 / 다리 A=적재 한계 B=속도 배율 / 부스터 A=추력 배율
+    // 0~8은 기본 부품(자리 번호와 같다): 잃지 않고 몇 번이든 끼울 수 있다
     public static readonly PartDef[] Parts =
     {
-        new(0, "기본 센서 헤드기어", Slot.Head, 2, 300, 0, Wpn.None, 140, 0, C(.6f,.6f,.65f), "유효 조준 140m"),
-        new(1, "기본 코어", Slot.Core, 8, 1400, 0, Wpn.None, 1000, 330, C(.6f,.6f,.65f), "EN 1000 / 회복 330, 가방 16칸"),
-        new(2, "기본 라이플 암", Slot.ArmR, 5, 400, 0, Wpn.Rifle, 1, 0, C(.6f,.6f,.65f), "연사 라이플"),
-        new(3, "기본 블레이드 암", Slot.ArmL, 5, 400, 0, Wpn.Blade, 1, 0, C(.6f,.6f,.65f), "돌진 베기"),
-        new(4, "기본 윙 부스터", Slot.Back, 6, 300, 0, Wpn.Missile4, 1, 0, C(.6f,.6f,.65f), "4연장 미사일"),
-        new(5, "기본 2족 레그", Slot.Legs, 9, 900, 0, Wpn.None, 60, 1, C(.6f,.6f,.65f), "적재 60"),
-        new(6, "장거리 스코프 헤드기어", Slot.Head, 3, 280, 900, Wpn.None, 220, 0, C(.3f,.8f,.9f), "유효 조준 220m"),
-        new(7, "대용량 제너레이터 코어", Slot.Core, 18, 1800, 1500, Wpn.None, 1500, 300, C(.9f,.6f,.2f), "EN 1500, 가방 20칸, 무거움"),
-        new(8, "경량 고회복 코어", Slot.Core, 6, 1100, 1300, Wpn.None, 850, 480, C(.4f,.9f,.5f), "EN 850 / 회복 480, 가방 14칸"),
-        new(9, "산탄 암", Slot.ArmR, 7, 500, 1100, Wpn.Shotgun, 1, 0, C(.9f,.5f,.2f), "근거리 충격 누적"),
-        new(10, "개틀링 암", Slot.ArmR, 16, 550, 1800, Wpn.Gatling, 1, 0, C(.8f,.8f,.2f), "초고속 연사, EN 회복 -40"),
-        new(11, "파일 블레이드 암", Slot.ArmL, 13, 520, 1600, Wpn.HeavyBlade, 1, 0, C(.9f,.2f,.3f), "느리고 치명적인 한 방"),
-        new(12, "다연장 미사일 윙", Slot.Back, 16, 350, 2000, Wpn.Missile8, .95f, 0, C(.5f,.4f,.9f), "8연장 미사일, 추력 -5%, EN 회복 -30"),
-        new(13, "캐논 스러스터 윙", Slot.Back, 14, 320, 2200, Wpn.Cannon, 1.12f, 0, C(.2f,.5f,.9f), "직사 캐논, 추력 +12%, EN 회복 -60"),
-        new(14, "역관절 레그", Slot.Legs, 7, 700, 1500, Wpn.None, 48, 1.08f, C(.3f,.9f,.7f), "높은 점프, 적재 48"),
-        new(15, "중장 레그", Slot.Legs, 14, 1500, 1700, Wpn.None, 90, .9f, C(.7f,.4f,.3f), "적재 90, 느림"),
+        new(0, "기본 센서 헤드기어", Cat.Head, 2, 300, 0, Wpn.None, 140, 0, C(.6f,.6f,.65f), "유효 조준 140m"),
+        new(1, "기본 코어", Cat.Core, 8, 1400, 0, Wpn.None, 2000, 330, C(.6f,.6f,.65f), "EN 2000 / 회복 330, 가방 5x4"),
+        new(2, "기본 프레임 팔", Cat.Arms, 5, 500, 0, Wpn.None, 1, 1, C(.6f,.6f,.65f), "사격 x1.0 / 근접 x1.0"),
+        new(3, "기본 2족 레그", Cat.Legs, 9, 900, 0, Wpn.None, 60, 1, C(.6f,.6f,.65f), "적재 60"),
+        new(4, "기본 윙 부스터", Cat.Booster, 6, 300, 0, Wpn.None, 1, 0, C(.6f,.6f,.65f), "추력 x1.0"),
+        new(5, "기본 라이플", Cat.Hand, 3, 100, 0, Wpn.Rifle, 0, 0, C(.6f,.6f,.65f), "연사 라이플"),
+        new(6, "기본 펄스 블레이드", Cat.Hand, 3, 100, 0, Wpn.Blade, 0, 0, C(.6f,.6f,.65f), "돌진 베기"),
+        new(7, "기본 4연장 미사일", Cat.Shoulder, 4, 50, 0, Wpn.Missile4, 0, 0, C(.6f,.6f,.65f), "4연장 미사일"),
+        new(8, "비어 있음", Cat.Shoulder, 0, 0, 0, Wpn.None, 0, 0, C(.35f,.35f,.38f), "무기 없음(가볍다)"),
+        new(9, "장거리 스코프 헤드기어", Cat.Head, 3, 280, 900, Wpn.None, 220, 0, C(.3f,.8f,.9f), "유효 조준 220m"),
+        new(10, "대용량 제너레이터 코어", Cat.Core, 18, 1800, 1500, Wpn.None, 3000, 300, C(.9f,.6f,.2f), "EN 3000, 가방 5x5, 무거움"),
+        new(11, "경량 고회복 코어", Cat.Core, 6, 1100, 1300, Wpn.None, 1700, 480, C(.4f,.9f,.5f), "EN 1700 / 회복 480, 가방 5x3"),
+        new(12, "중장갑 팔", Cat.Arms, 11, 800, 1400, Wpn.None, .95f, 1.2f, C(.8f,.35f,.3f), "근접 x1.2 / 사격 x0.95, 튼튼함"),
+        new(13, "정밀 사격 팔", Cat.Arms, 4, 380, 1300, Wpn.None, 1.15f, .9f, C(.3f,.6f,.95f), "사격 x1.15 / 근접 x0.9, 가벼움"),
+        new(14, "역관절 레그", Cat.Legs, 7, 700, 1500, Wpn.None, 48, 1.08f, C(.3f,.9f,.7f), "높은 점프, 적재 48"),
+        new(15, "중장 레그", Cat.Legs, 14, 1500, 1700, Wpn.None, 90, .9f, C(.7f,.4f,.3f), "적재 90, 느림"),
+        new(16, "롤러 레그", Cat.Legs, 8, 650, 1600, Wpn.None, 52, 1f, C(.95f,.8f,.25f), "지상에서 미끄러지듯 빠르다(x1.35), 점프 낮음, 자세 안정 낮음"),
+        new(17, "고출력 부스터", Cat.Booster, 10, 300, 1700, Wpn.None, 1.15f, 0, C(.9f,.45f,.9f), "추력 +15%, EN 회복 -50"),
+        new(18, "산탄포", Cat.Hand, 5, 150, 1100, Wpn.Shotgun, 0, 0, C(.9f,.5f,.2f), "근거리 충격 누적"),
+        new(19, "개틀링", Cat.Hand, 13, 200, 1800, Wpn.Gatling, 0, 0, C(.8f,.8f,.2f), "초고속 연사, EN 회복 -40"),
+        new(20, "파일 벙커", Cat.Hand, 10, 200, 1600, Wpn.HeavyBlade, 0, 0, C(.9f,.2f,.3f), "느리고 치명적인 한 방"),
+        new(21, "8연장 미사일", Cat.Shoulder, 12, 100, 2000, Wpn.Missile8, 0, 0, C(.5f,.4f,.9f), "8연장 미사일, EN 회복 -30"),
+        new(22, "직사 캐논", Cat.Shoulder, 11, 120, 2200, Wpn.Cannon, 0, 0, C(.2f,.5f,.9f), "직사 캐논, EN 회복 -60"),
     };
-    // 무기의 EN 부하: 무거운 화기는 제너레이터 회복을 깎는다
+    public static Slot HomeSlot(Cat c) => c == Cat.Hand ? Slot.HandR : c == Cat.Shoulder ? Slot.ShoulderR : (Slot)(int)c;
+    public static bool Fits(PartDef d, int slot) => slot < 5 ? (int)d.Cat == slot : slot <= 6 ? d.Cat == Cat.Hand : d.Cat == Cat.Shoulder;
+    // 무기·부스터의 EN 부하: 무거운 장비는 제너레이터 회복을 깎는다
     public static float EnLoad(Wpn w) => w == Wpn.Gatling ? 40 : w == Wpn.Cannon ? 60 : w == Wpn.Missile8 ? 30 : 0;
+    public static float EnLoad(PartDef d) => d.Id == 17 ? 50 : EnLoad(d.Wpn);
     // 상점 해금: 적에게서 뜯은 재료를 납품해야 살 수 있다
     public static readonly Dictionary<int, (int item, int n)> Unlock = new()
     {
-        { 6, (Items.Lens, 4) }, { 7, (Items.Cell, 3) }, { 8, (Items.WaspDrv, 4) }, { 10, (Items.SentinelCore, 2) }, { 11, (Items.LeaperJoint, 4) },
-        { 12, (Items.RocketCore, 2) }, { 13, (Items.BastionCell, 1) }, { 14, (Items.LeaperJoint, 2) }, { 15, (Items.BastionCell, 2) },
+        { 9, (Items.Lens, 4) }, { 10, (Items.Cell, 3) }, { 11, (Items.WaspDrv, 4) }, { 12, (Items.LeaperJoint, 3) }, { 13, (Items.Lens, 3) },
+        { 14, (Items.LeaperJoint, 2) }, { 15, (Items.BastionCell, 2) }, { 16, (Items.WaspDrv, 3) }, { 17, (Items.RocketCore, 1) },
+        { 19, (Items.SentinelCore, 2) }, { 20, (Items.LeaperJoint, 4) }, { 21, (Items.RocketCore, 2) }, { 22, (Items.BastionCell, 1) },
     };
     public static string WpnName(Wpn w) => w switch
     {
         Wpn.Rifle => "라이플", Wpn.Shotgun => "산탄", Wpn.Gatling => "개틀링", Wpn.Blade => "블레이드",
-        Wpn.HeavyBlade => "파일 블레이드", Wpn.Missile4 => "미사일x4", Wpn.Missile8 => "미사일x8", Wpn.Cannon => "캐논", _ => "-"
+        Wpn.HeavyBlade => "파일 벙커", Wpn.Missile4 => "미사일x4", Wpn.Missile8 => "미사일x8", Wpn.Cannon => "캐논", _ => "-"
     };
 }
 
@@ -101,23 +121,29 @@ public static class W
         new() { Id = Wpn.Cannon, Name = "직사 캐논", Back = true, Dmg = 300, Imp = 270, Direct = 1.8f, Salvo = 1, ProjSpeed = 160, Blast = 6f, Cd = 3.5f, Ideal = 400, Eff = 400 },
     };
     public static WDef Get(Wpn w) { foreach (var d in All) if (d.Id == w) return d; return null; }
-    public const float KickDmg = 240, KickImp = 320, KickDirect = 1.6f;   // 부스트 킥: 어설트 부스트 중 E
+    public const float KickDmg = 240, KickImp = 320, KickDirect = 1.6f;   // 부스트 킥: Ctrl 부스트 중 근접 무기 키
     public static string Info(Wpn w)
     {
         var d = Get(w); if (d == null) return "";
         if (d.Melee) return $"{d.Name}\n공격력 {d.Dmg:0}{(d.Combo > 1 ? " x" + d.Combo + "연격" : "")}   충격 {d.Imp:0}   직격 보정 x{d.Direct:0.0}\n베기당 전진 {d.Lunge:0.0}m(마지막 타 x1.4)   칼 범위 {d.Reach:0.0}m / {d.Arc:0}도   선딜 {d.Windup:0.00}초   재사용 {d.Cd:0.0}초\n길게 눌러 찌르기({d.ChargeTime:0.0}초): {d.ChargeLunge:0}m 돌진, 위력 x{d.ChargeMult:0.0}";
         if (d.Back) return $"{d.Name}\n공격력 {d.Dmg:0}{(d.Salvo > 1 ? " x" + d.Salvo + "발" : "")}   충격 {d.Imp:0}   직격 보정 x{d.Direct:0.0}\n탄속 {d.ProjSpeed:0}m/s   폭발 반경 {d.Blast:0.0}m   재장전 {d.Cd:0.0}초";
-        return $"{d.Name}\n공격력 {d.Dmg:0}{(d.Pellets > 1 ? " x" + d.Pellets + "발" : "")}   충격 {d.Imp:0}   직격 보정 x{d.Direct:0.00}\n이상 거리 {d.Ideal:0}m   유효 거리 {d.Eff:0}m(밖은 도탄)   연사 {1 / d.Rate:0.0}발/초\n" + (d.HeatPer > 0 ? $"과열식: 약 {100 / d.HeatPer * d.Rate:0.0}초 연사 후 냉각" : $"탄창 {d.Mag}발   장전 {d.Reload:0.0}초");
+        return $"{d.Name}\n공격력 {d.Dmg:0}{(d.Pellets > 1 ? " x" + d.Pellets + "발" : "")}   충격 {d.Imp:0}   직격 보정 x{d.Direct:0.00}\n이상 거리 {d.Ideal:0}m   유효 거리 {d.Eff:0}m(밖은 도탄)   연사 {1 / d.Rate:0.0}발/초\n" + (d.HeatPer > 0 ? $"과열식: 약 {100 / d.HeatPer * d.Rate:0.0}초 연사 후 냉각" : $"탄창 {d.Mag}발   장전 {d.Reload:0.0}초(R: 수동 장전)");
     }
 }
 
 public class ItemDef
 {
-    public int Id; public string Name; public int Rar, Max; public float W; public int Val; public Color Col; public string Desc;
-    public ItemDef(int id, string name, int rar, int max, float w, int val, Color col, string desc) { Id = id; Name = name; Rar = rar; Max = max; W = w; Val = val; Col = col; Desc = desc; }
+    public int Id; public string Name; public int Rar, Max; public float W; public int Val; public Color Col; public string Desc; public int GW = 1, GH = 1;
+    public ItemDef(int id, string name, int rar, int max, float w, int val, Color col, string desc, int gw = 1, int gh = 1) { Id = id; Name = name; Rar = rar; Max = max; W = w; Val = val; Col = col; Desc = desc; GW = gw; GH = gh; }
 }
 
-public class Stack { public int Item { get; set; } public int N { get; set; } = 1; public int Lv { get; set; } public Stack Clone() => new Stack { Item = Item, N = N, Lv = Lv }; }
+// 아이템 한 묶음. X·Y·Rot은 격자 안의 자리(가방·창고)
+public class Stack
+{
+    public int Item { get; set; } public int N { get; set; } = 1; public int Lv { get; set; }
+    public int X { get; set; } public int Y { get; set; } public bool Rot { get; set; }
+    public Stack Clone() => new Stack { Item = Item, N = N, Lv = Lv, X = X, Y = Y, Rot = Rot };
+}
 
 // 아이템: 0~ 재료·귀중품·소모품, 100+부품ID = 장착 부품
 public static class Items
@@ -132,18 +158,18 @@ public static class Items
         new(1, "전선 뭉치", 0, 20, .2f, 10, C(.8f,.5f,.2f), "판매용 잡동사니"),
         new(2, "고무 패킹", 0, 20, .2f, 9, C(.25f,.25f,.28f), "판매용 잡동사니"),
         new(3, "회로 기판", 1, 10, .3f, 35, C(.2f,.6f,.3f), "부품 강화 재료"),
-        new(4, "구동 모터", 1, 10, .8f, 45, C(.5f,.5f,.7f), "오른팔·다리 고급 강화 재료"),
+        new(4, "구동 모터", 1, 10, .8f, 45, C(.5f,.5f,.7f), "팔·다리 고급 강화 재료"),
         new(5, "센서 렌즈", 1, 10, .3f, 50, C(.3f,.8f,.9f), "머리 고급 강화 재료"),
-        new(6, "에너지 셀", 2, 5, 1f, 120, C(.3f,.9f,1f), "코어 고급 강화 재료"),
-        new(7, "와스프 드라이버", 1, 10, .5f, 60, C(.9f,.7f,.2f), "와스프 잔해. 등 유닛 고급 강화 재료"),
-        new(8, "로켓티어 추진핵", 2, 5, 1f, 140, C(.9f,.3f,.5f), "로켓티어의 부위를 부숴야 나온다. 다연장 미사일 해금 재료"),
-        new(9, "리퍼 관절", 1, 10, .7f, 55, C(.7f,.3f,.3f), "리퍼 잔해. 왼팔 고급 강화 재료"),
-        new(10, "센티넬 코어", 2, 5, 1f, 150, C(.9f,.2f,.2f), "센티넬의 실드 발생기를 부숴야 나온다. 개틀링 해금 재료"),
-        new(11, "바스티온 셀", 2, 5, 2f, 260, C(.9f,.5f,.2f), "바스티온의 부위를 부숴야 나온다. 중장 레그·캐논 해금, +4 강화 재료"),
-        new(12, "마더 코어", 4, 1, 5f, 3000, C(1f,.3f,.3f), "군체모함의 심장. +5 강화 재료"),
+        new(6, "에너지 셀", 2, 5, 1f, 120, C(.3f,.9f,1f), "코어 고급 강화 재료", 1, 2),
+        new(7, "와스프 드라이버", 1, 10, .5f, 60, C(.9f,.7f,.2f), "와스프 잔해. 부스터·어깨 무기 고급 강화 재료"),
+        new(8, "로켓티어 추진핵", 2, 5, 1f, 140, C(.9f,.3f,.5f), "로켓티어의 부위를 부숴야 나온다. 8연장 미사일·고출력 부스터 해금 재료", 2, 2),
+        new(9, "리퍼 관절", 1, 10, .7f, 55, C(.7f,.3f,.3f), "리퍼 잔해. 손 무기 고급 강화 재료"),
+        new(10, "센티넬 코어", 2, 5, 1f, 150, C(.9f,.2f,.2f), "센티넬의 실드 발생기를 부숴야 나온다. 개틀링 해금 재료", 2, 2),
+        new(11, "바스티온 셀", 2, 5, 2f, 260, C(.9f,.5f,.2f), "바스티온의 부위를 부숴야 나온다. 중장 레그·캐논 해금, +4 강화 재료", 2, 2),
+        new(12, "마더 코어", 4, 1, 5f, 3000, C(1f,.3f,.3f), "군체모함의 심장. +5 강화 재료", 3, 3),
         new(13, "데이터 드라이브", 2, 5, .2f, 300, C(.4f,.5f,1f), "귀중품. 가볍고 비싸다"),
-        new(14, "구시대 금괴", 3, 3, 2f, 800, C(1f,.8f,.2f), "귀중품. 무겁다"),
-        new(15, "수리 키트", 1, 3, 1f, 80, C(.3f,.9f,.5f), "R 또는 가방에서 우클릭: 2.5초 시전 후 AP 50% 회복"),
+        new(14, "구시대 금괴", 3, 3, 2f, 800, C(1f,.8f,.2f), "귀중품. 무겁다", 2, 1),
+        new(15, "수리 키트", 1, 3, 1f, 80, C(.3f,.9f,.5f), "T 또는 가방에서 우클릭: 2.5초 시전 후 AP 50% 회복", 1, 2),
     };
     public static bool IsPart(int item) => item >= 100;
     public static PartDef Part(int item) => Db.Parts[item - 100];
@@ -153,14 +179,27 @@ public static class Items
     public static float Wt(int item) => IsPart(item) ? Part(item).Weight : mats[item].W;
     public static int Val(Stack s) => IsPart(s.Item) ? Math.Max(120, Part(s.Item).Price / 2) + s.Lv * 150 : mats[s.Item].Val;
     public static Color Col(int item) => IsPart(item) ? Part(item).Col : mats[item].Col;
-    public static string Desc(int item) => IsPart(item) ? $"[{Db.SlotNames[(int)Part(item).Slot]}] {Part(item).Desc}" + (Part(item).Wpn != Wpn.None ? "\n" + W.Info(Part(item).Wpn) : "") : mats[item].Desc;
+    public static string Desc(int item) => IsPart(item) ? $"[{Db.CatNames[(int)Part(item).Cat]}] {Part(item).Desc}" + (Part(item).Wpn != Wpn.None ? "\n" + W.Info(Part(item).Wpn) : "") : mats[item].Desc;
+    // 격자 크기(가로x세로): 재료는 대부분 1x1, 부품은 부위마다 다르다
+    public static (int w, int h) Size(int item)
+    {
+        if (!IsPart(item)) return (mats[item].GW, mats[item].GH);
+        var d = Part(item);
+        return d.Cat switch
+        {
+            Cat.Head => (2, 2), Cat.Core => (3, 3), Cat.Arms => (2, 3), Cat.Booster => (3, 2),
+            Cat.Legs => d.Id == 15 ? (3, 4) : (2, 4),
+            Cat.Hand => d.Wpn == Wpn.Gatling || d.Wpn == Wpn.HeavyBlade ? (2, 4) : (2, 3),
+            _ => d.Wpn == Wpn.Cannon ? (2, 4) : (2, 3),
+        };
+    }
     // 부품 강화 비용: 고철 + 회로, +2부터는 부위별 적 재료
-    static readonly int[] slotMat = { Lens, Cell, Motor, LeaperJoint, WaspDrv, Motor };
+    static readonly int[] catMat = { Lens, Cell, Motor, Motor, WaspDrv, LeaperJoint, WaspDrv };
     public static List<(int item, int n)> UpgradeCost(Stack p)
     {
         var l = new List<(int, int)> { (Scrap, 5 + p.Lv * 3) };
         if (p.Lv >= 1) l.Add((Circuit, p.Lv));
-        if (p.Lv >= 2) l.Add((slotMat[(int)Part(p.Item).Slot], p.Lv - 1));
+        if (p.Lv >= 2) l.Add((catMat[(int)Part(p.Item).Cat], p.Lv - 1));
         if (p.Lv == 3) l.Add((BastionCell, 1));      // +4: 바스티온을 잡아야 한다
         if (p.Lv == 4) l.Add((MotherCore, 1));       // +5: 보스를 잡아야 한다
         return l;
@@ -170,76 +209,101 @@ public static class Items
     public static bool SafeOk(int item) => Rar(item) <= 2;   // 안전 주머니에는 희귀 등급까지만
 }
 
-// 칸 가방: 같은 재료는 한 칸에 쌓이고, 칸이 다 차면 못 줍는다
-public class Inv
+// 격자 가방(타르코프식): 아이템이 크기만큼 칸을 차지한다. 같은 재료는 한 묶음에 쌓인다
+public class Grid
 {
-    public Stack[] S;
-    public Inv(int n) { S = new Stack[n]; }
-    public float Weight { get { float w = 0; foreach (var s in S) if (s != null) w += Items.Wt(s.Item) * s.N; return w; } }
-    public int Count(int item) { int c = 0; foreach (var s in S) if (s != null && s.Item == item) c += s.N; return c; }
-    public bool CanAdd(Stack st, int from = 0)
+    public int W, H; public List<Stack> L;
+    public Grid(int w, int h, List<Stack> list = null) { W = w; H = h; L = list ?? new List<Stack>(); }
+    public static (int w, int h) Dim(Stack s) { var (w, h) = Items.Size(s.Item); return s.Rot ? (h, w) : (w, h); }
+    public static (int w, int h) Dim(int item, bool rot) { var (w, h) = Items.Size(item); return rot ? (h, w) : (w, h); }
+    public float Weight { get { float w = 0; foreach (var s in L) w += Items.Wt(s.Item) * s.N; return w; } }
+    public int Count(int item) { int c = 0; foreach (var s in L) if (s.Item == item) c += s.N; return c; }
+    public int Cells { get { int c = 0; foreach (var s in L) { var (w, h) = Dim(s); c += w * h; } return c; } }
+    public Stack At(int x, int y) { foreach (var s in L) { var (w, h) = Dim(s); if (x >= s.X && x < s.X + w && y >= s.Y && y < s.Y + h) return s; } return null; }
+    public bool Free(int x, int y, int w, int h, Stack ignore = null)
     {
-        int left = st.N; int max = Items.Max(st.Item);
-        for (int i = from; i < S.Length; i++) { if (S[i] == null) left -= max; else if (S[i].Item == st.Item && max > 1) left -= max - S[i].N; if (left <= 0) return true; }
-        return false;
+        if (x < 0 || y < 0 || x + w > W || y + h > H) return false;
+        foreach (var s in L) { if (s == ignore) continue; var (sw, sh) = Dim(s); if (x < s.X + sw && s.X < x + w && y < s.Y + sh && s.Y < y + h) return false; }
+        return true;
     }
-    // 남은 개수를 돌려준다(0이면 전부 들어감). from: 이 칸부터 채운다(안전 주머니 건너뛰기)
-    public int Add(Stack st, int from = 0)
+    // 빈 자리를 찾는다(위에서부터, 안 들어가면 돌려서)
+    public bool FindSpot(int item, out int fx, out int fy, out bool rot)
     {
-        int left = st.N; int max = Items.Max(st.Item);
-        if (max > 1) for (int i = from; i < S.Length && left > 0; i++) if (S[i] != null && S[i].Item == st.Item && S[i].N < max) { int k = Math.Min(left, max - S[i].N); S[i].N += k; left -= k; }
-        for (int i = from; i < S.Length && left > 0; i++) if (S[i] == null) { int k = Math.Min(left, max); S[i] = new Stack { Item = st.Item, N = k, Lv = st.Lv }; left -= k; }
+        foreach (bool r in new[] { false, true })
+        {
+            var (w, h) = Dim(item, r); if (r && w == h) continue;
+            for (int y = 0; y + h <= H; y++) for (int x = 0; x + w <= W; x++) if (Free(x, y, w, h)) { fx = x; fy = y; rot = r; return true; }
+        }
+        fx = fy = 0; rot = false; return false;
+    }
+    // 남은 개수를 돌려준다(0이면 전부 들어감)
+    public int Add(Stack st)
+    {
+        int left = st.N, max = Items.Max(st.Item);
+        if (max > 1) foreach (var s in L) { if (left <= 0) break; if (s.Item == st.Item && s.N < max) { int k = Math.Min(left, max - s.N); s.N += k; left -= k; } }
+        while (left > 0 && FindSpot(st.Item, out int x, out int y, out bool r)) { int k = Math.Min(left, max); L.Add(new Stack { Item = st.Item, N = k, Lv = st.Lv, X = x, Y = y, Rot = r }); left -= k; }
         return left;
     }
+    public bool CanAdd(Stack st) => Clone().Add(st.Clone()) == 0;
+    public Grid Clone() => new Grid(W, H, L.Select(s => s.Clone()).ToList());
     public bool Take(int item, int n)
     {
         if (Count(item) < n) return false;
-        for (int i = S.Length - 1; i >= 0 && n > 0; i--) if (S[i] != null && S[i].Item == item) { int k = Math.Min(n, S[i].N); S[i].N -= k; n -= k; if (S[i].N <= 0) S[i] = null; }
+        for (int i = L.Count - 1; i >= 0 && n > 0; i--) if (L[i].Item == item) { int k = Math.Min(n, L[i].N); L[i].N -= k; n -= k; if (L[i].N <= 0) L.RemoveAt(i); }
         return true;
+    }
+    public void Remove(Stack s) => L.Remove(s);
+    // 크기가 바뀌었을 때(코어 교체 등): 밖으로 삐져나온 것을 다시 넣는다. 못 넣은 것을 돌려준다
+    public List<Stack> Repack()
+    {
+        var all = L.OrderByDescending(s => { var (w, h) = Items.Size(s.Item); return w * h; }).ToList(); L.Clear(); var left = new List<Stack>();
+        foreach (var s in all) { if (FindSpot(s.Item, out int x, out int y, out bool r)) { s.X = x; s.Y = y; s.Rot = r; L.Add(s); } else left.Add(s); }
+        return left;
     }
 }
 
 public class Save
 {
-    public const int StashSize = 80;
+    public const int StashW = 10, StashH = 14;
     public string Name { get; set; } = "레이더";
     public int Credits { get; set; } = 800;
-    public Stack[] Stash { get; set; } = new Stack[StashSize];
+    public List<Stack> Stash { get; set; } = new();
     public Stack[] Equip { get; set; }
-    public int[] BasicLv { get; set; } = new int[6];
-    public int SafeSlot { get; set; } = 2;
+    public int[] BasicLv { get; set; } = new int[Db.NS];
+    public int SafeSlot { get; set; } = 1;
     public int Raids { get; set; }
     public bool InRaid { get; set; }          // 출격 중 강제 종료하면 다음 실행 때 사망 정산
     public int KitCarry { get; set; } = 3;     // 챙겨 나갈 수리 키트 수
     public bool Insured { get; set; }          // 이번 출격 보험: 죽어도 장착 부품을 잃지 않는다(1회)
-    public List<int> Unlocked { get; set; } = new() { 9 };
+    public List<int> Unlocked { get; set; } = new() { 18 };
     public int Extracts { get; set; }
 
-    static string Path => ProjectSettings.GlobalizePath("user://save2.json");
+    static string Path => ProjectSettings.GlobalizePath("user://save3.json");
     public static Save Load()
     {
         Save s = null;
         try { if (System.IO.File.Exists(Path)) s = JsonSerializer.Deserialize<Save>(System.IO.File.ReadAllText(Path)); } catch { }
-        if (s == null || s.Equip == null || s.Equip.Length != 6 || s.Stash == null || s.Stash.Length != StashSize)
+        if (s == null || s.Equip == null || s.Equip.Length != Db.NS || s.Stash == null)
         {
-            s = new Save(); s.Equip = new Stack[6]; for (int i = 0; i < 6; i++) s.Equip[i] = new Stack { Item = 100 + i };
-            s.Stash[0] = new Stack { Item = Items.Kit, N = 3 }; s.Stash[1] = new Stack { Item = Items.Kit, N = 2 };
+            s = new Save(); s.Equip = new Stack[Db.NS]; for (int i = 0; i < Db.NS; i++) s.Equip[i] = new Stack { Item = 100 + i };
+            s.StashGrid.Add(new Stack { Item = Items.Kit, N = 3 }); s.StashGrid.Add(new Stack { Item = Items.Kit, N = 2 });
         }
-        s.Unlocked ??= new() { 9 };
+        if (s.BasicLv == null || s.BasicLv.Length != Db.NS) s.BasicLv = new int[Db.NS];
+        s.Unlocked ??= new() { 18 };
         return s;
     }
     public void Write() { try { System.IO.File.WriteAllText(Path, JsonSerializer.Serialize(this)); } catch { } }
-    public Inv StashInv => new Inv(0) { S = Stash };
+    public Grid StashGrid => new Grid(StashW, StashH, Stash);
     public int[] EquipDefs() => Equip.Select(e => e.Item - 100).ToArray();
     public int[] EquipLvs() => Equip.Select(e => e.Lv).ToArray();
-    public bool IsBasic(int slot) => Equip[slot].Item == 100 + slot;
+    public bool IsBasic(int slot) => Items.Part(Equip[slot].Item).Price == 0;
     // 보험료: 출격하는 순간의 장착(강화 포함)으로 계산해 그때 낸다
-    public int InsCost() { int c = 150; for (int s = 0; s < 6; s++) if (s != SafeSlot && !IsBasic(s)) c += Items.Part(Equip[s].Item).Price / 5 + Equip[s].Lv * 150; return c; }
+    public int InsCost() { int c = 150; for (int s = 0; s < Db.NS; s++) if (s != SafeSlot && !IsBasic(s)) c += Items.Part(Equip[s].Item).Price / 5 + Equip[s].Lv * 150; return c; }
     // 사망: 안전 소켓을 뺀 장착 부품(기본 부품 제외)을 잃는다
     public List<string> LoseEquipped()
     {
         var lost = new List<string>();
-        for (int s = 0; s < 6; s++)
+        for (int s = 0; s < Db.NS; s++)
         {
             if (s == SafeSlot || IsBasic(s)) continue;
             lost.Add(Items.Name(Equip[s])); Equip[s] = new Stack { Item = 100 + s, Lv = BasicLv[s] };
@@ -250,32 +314,35 @@ public class Save
 
 public class Loadout
 {
-    public PartDef[] D = new PartDef[6]; public int[] Lv = new int[6];
+    public PartDef[] D = new PartDef[Db.NS]; public int[] Lv = new int[Db.NS];
     public static Loadout From(int[] defs, int[] lvs = null)
     {
         var l = new Loadout();
-        for (int i = 0; i < 6; i++) { l.D[i] = Db.Parts[defs[i]]; l.Lv[i] = lvs?[i] ?? 0; }
+        for (int i = 0; i < Db.NS; i++) { int id = defs != null && i < defs.Length ? defs[i] : i; if (id < 0 || id >= Db.Parts.Length || !Db.Fits(Db.Parts[id], i)) id = i; l.D[i] = Db.Parts[id]; l.Lv[i] = lvs != null && i < lvs.Length ? lvs[i] : 0; }
         return l;
     }
-    float K(int i) => 1 + .1f * Lv[i];
-    public float MaxAp { get { float a = 0; for (int i = 0; i < 6; i++) a += D[i].Ap * K(i); return a; } }
+    public float K(int i) => 1 + .1f * Lv[i];
+    public float MaxAp { get { float a = 0; for (int i = 0; i < Db.NS; i++) a += D[i].Ap * K(i); return a; } }
     public float EnMax => D[1].A * K(1);
-    public float EnRegen => D[1].B * K(1) - Db.EnLoad(WR) - Db.EnLoad(WB);
+    public float EnRegen { get { float r = D[1].B * K(1); for (int i = 4; i < Db.NS; i++) r -= Db.EnLoad(D[i]); return r; } }
     public int QbCount => (int)(EnMax / (T.QbCost * EnMult(0)));
-    // 지속 초당 피해: 장전·과열 냉각 시간을 포함한다
-    public float Dps { get { var w = W.Get(WR); float per = w.Dmg * w.Pellets * DmgR; if (w.HeatPer > 0) { float shots = 100 / w.HeatPer; return per * shots / (shots * w.Rate + 100 / w.Cool + .5f); } return per * w.Mag / (w.Mag * w.Rate + w.Reload); } }
+    // 무기 자리 w(0 오른손 1 왼손 2 오른어깨 3 왼어깨)
+    public Wpn Wp(int w) => D[5 + w].Wpn;
+    public float Dmg(int w) { var d = W.Get(Wp(w)); float k = K(5 + w); if (d == null) return k; return d.Back ? k : d.Melee ? D[2].B * K(2) * k : D[2].A * K(2) * k; }
+    // 지속 초당 피해(두 손의 총): 장전·과열 냉각 시간을 포함한다
+    public float Dps { get { float t = 0; for (int h = 0; h < 2; h++) { var w = W.Get(Wp(h)); if (w == null || w.Melee) continue; float per = w.Dmg * w.Pellets * Dmg(h); if (w.HeatPer > 0) { float shots = 100 / w.HeatPer; t += per * shots / (shots * w.Rate + 100 / w.Cool + .5f); } else t += per * w.Mag / (w.Mag * w.Rate + w.Reload); } return t; } }
     public bool Overweight => Weight > Load;
     public float Weight => D.Sum(d => d.Weight);
-    public float Load => D[5].A * K(5);
+    public float Load => D[3].A * K(3);
     public float AimRange => D[0].A * K(0);          // 머리: 유효 조준 거리(탄 퍼짐이 줄어든다)
-    public float DmgR => K(2); public float DmgL => K(3); public float DmgB => K(4);
-    public Wpn WR => D[2].Wpn; public Wpn WL => D[3].Wpn; public Wpn WB => D[4].Wpn;
-    public bool ReverseJoint => D[5].Id == 14;
-    public float Stability => (D[5].Id == 15 ? 1500 : D[5].Id == 14 ? 850 : 1100) * K(5);   // 자세 안정: 이만큼 충격이 쌓이면 스태거
-    public int BagSlots => D[1].Id == 7 ? 20 : D[1].Id == 8 ? 14 : 16;   // 코어가 가방 칸 수를 정한다(ARC의 증강기 자리)
+    public bool ReverseJoint => D[3].Id == 14;
+    public bool Roller => D[3].Id == 16;
+    public float Stability => (D[3].Id == 15 ? 1500 : D[3].Id == 14 ? 850 : D[3].Id == 16 ? 700 : 1100) * K(3);   // 자세 안정: 이만큼 충격이 쌓이면 스태거
+    public int BagRows => D[1].Id == 10 ? 5 : D[1].Id == 11 ? 3 : 4;   // 코어가 가방 줄 수를 정한다(가로 5칸)
+    public int BagSlots => BagRows * 5;
     public float Ratio(float bag) => (Weight + bag) / Load;
     public float EnMult(float bag) { float r = Ratio(bag); return 1 + r * r * .6f; }
-    public float SpeedMult(float bag) => Mathf.Clamp(1.2f - .35f * Ratio(bag), .5f, 1.1f) * D[4].A * D[5].B;
+    public float SpeedMult(float bag) => Mathf.Clamp(1.2f - .35f * Ratio(bag), .5f, 1.1f) * D[4].A * D[3].B;
 }
 
 public static class M

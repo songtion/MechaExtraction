@@ -62,7 +62,7 @@ public partial class Main : Node
             else if (c == "god" && me != null) me.Ap = 1e7f;
             else if (c.StartsWith("time=") && Raid != null) Raid.Time = float.Parse(c.Substring(5));
             else if (c == "exits" && Raid != null) GD.Print("[bot] exits " + string.Join(" | ", Raid.Exits.Select(e => $"{e.Name} st={e.State} prog={e.Prog:0} wave={e.Wave}")) + $" threat={Raid.Threat} hunters={Raid.Enemies.Values.Count(e => !e.Dead && e.Hunter)}");
-            else if (c == "info" && me != null) GD.Print($"[bot] t={botT:0.0} pos={me.GlobalPosition} speed={me.Speed:0.0} ap={me.Ap:0} en={me.En:0} target={(me.Target != null ? Enemy.Names[me.Target.Type] + " hp " + me.Target.Hp.ToString("0") : "-")} bag=[{string.Join(",", me.Bag.S.Where(x => x != null).Select(x => Items.Name(x) + "x" + x.N))}] zone={City.Zone(me.GlobalPosition)} done={me.Done} alive={Raid.Enemies.Values.Count(e => !e.Dead)}");
+            else if (c == "info" && me != null) GD.Print($"[bot] t={botT:0.0} pos={me.GlobalPosition} speed={me.Speed:0.0} ap={me.Ap:0} en={me.En:0} target={(me.Target != null ? Enemy.Names[me.Target.Type] + " hp " + me.Target.Hp.ToString("0") : "-")} bag=[{string.Join(",", me.Bag.L.Select(x => Items.Name(x) + "x" + x.N))}] en={me.En:0}/{me.L.EnMax:0} inv={me.InvT > 0} zone={City.Zone(me.GlobalPosition)} done={me.Done} alive={Raid.Enemies.Values.Count(e => !e.Dead)}");
             else if (c.StartsWith("tpenemy=") && me != null)
             {
                 int ty = int.Parse(c.Substring(8)); var e = Raid.Enemies.Values.Where(x => !x.Dead && x.Type == ty).OrderBy(x => x.Position.DistanceTo(me.GlobalPosition)).First();
@@ -73,7 +73,7 @@ public partial class Main : Node
             else if (c == "hubpop") Hub?.BotPop();
             else if (c.StartsWith("orbit=")) Player.DbgOrbit = float.Parse(c.Substring(6));
             else if (c.StartsWith("hubpage=")) { var v = c.Substring(8).Split(','); Hub?.BotSet(int.Parse(v[0]), int.Parse(v[1])); }
-            else if (c.StartsWith("give=")) { var v = c.Substring(5).Split(','); S.StashInv.Add(new Stack { Item = int.Parse(v[0]), N = int.Parse(v[1]) }); Hub?.Refresh(); }
+            else if (c.StartsWith("give=")) { var v = c.Substring(5).Split(','); S.StashGrid.Add(new Stack { Item = int.Parse(v[0]), N = int.Parse(v[1]) }); Hub?.Refresh(); }
             else if (c == "host") Net.Host();
             else if (c.StartsWith("join=")) Net.Join(c.Substring(5));
             else if (c == "start") Net.HostStartRaid();
@@ -96,10 +96,10 @@ public partial class Main : Node
         if (Hub != null) { Hub.QueueFree(); Hub = null; }
         if (Raid != null) Raid.QueueFree();
         // 과적이면 무거운 비기본 부품부터 기본 부품으로 되돌린다(협동 참가자도 같은 규칙)
-        for (int guard = 0; guard < 6 && Loadout.From(S.EquipDefs(), S.EquipLvs()).Overweight; guard++)
+        for (int guard = 0; guard < Db.NS && Loadout.From(S.EquipDefs(), S.EquipLvs()).Overweight; guard++)
         {
-            int hs = -1; for (int s = 0; s < 6; s++) if (!S.IsBasic(s) && (hs < 0 || Items.Part(S.Equip[s].Item).Weight > Items.Part(S.Equip[hs].Item).Weight)) hs = s;
-            if (hs < 0) break; S.StashInv.Add(S.Equip[hs]); S.Equip[hs] = new Stack { Item = 100 + hs, Lv = S.BasicLv[hs] };
+            int hs = -1; for (int s = 0; s < Db.NS; s++) if (!S.IsBasic(s) && (hs < 0 || Items.Part(S.Equip[s].Item).Weight > Items.Part(S.Equip[hs].Item).Weight)) hs = s;
+            if (hs < 0) break; var old = S.Equip[hs]; S.Equip[hs] = new Stack { Item = 100 + hs, Lv = S.BasicLv[hs] }; if (S.StashGrid.Add(old) > 0) S.Credits += Items.Val(old);
         }
         InsNote = ""; if (S.Insured) { int ic = S.InsCost(); if (S.Credits >= ic) { S.Credits -= ic; InsNote = $"출격 보험 적용: -{ic} 크레딧"; } else { S.Insured = false; InsNote = "크레딧 부족: 보험 미적용"; } }   // 보험료는 출격하는 순간의 장착으로 낸다
         S.Raids++; S.InRaid = true; S.Write();
@@ -111,20 +111,20 @@ public partial class Main : Node
     {
         var me = Raid?.Me; if (me == null || me.Done) return;
         if (me.Downed) { me.Die("쓰러진 채 연결이 끊김"); return; }   // 쓰러진 뒤 선을 뽑아도 사망 정산
-        var bag = me.Bag; if (bag.S[0] != null) S.StashInv.Add(bag.S[0]);
+        foreach (var st in me.Safe.L) if (S.StashGrid.Add(st) > 0) S.Credits += Items.Val(st) * st.N;
         S.InRaid = false; S.Write(); LastResult = "긴급 귀환: 호스트와 연결이 끊겼습니다.\n장착 부품과 안전 주머니는 지켰고, 가방의 전리품은 잃었습니다.";
     }
     // 탈출/사망 정산
-    public string Settle(bool extracted, Inv bag, string reason)
+    public string Settle(bool extracted, Grid bag, Grid safe, string reason)
     {
-        var sb = new System.Text.StringBuilder(); var stash = S.StashInv;
+        var sb = new System.Text.StringBuilder(); var stash = S.StashGrid;
         if (extracted)
         {
             S.Extracts++; int val = 0, sold = 0;
             sb.AppendLine("탈출 성공");
-            foreach (var st in bag.S)
+            foreach (var st in bag.L.Concat(safe.L).ToList())
             {
-                if (st == null) continue; val += Items.Val(st) * st.N;
+                val += Items.Val(st) * st.N;
                 sb.AppendLine($"  {Items.Name(st)} x{st.N}");
                 int left = stash.Add(st); if (left > 0) { sold += Items.Val(st) * left; S.Credits += Items.Val(st) * left; }
             }
@@ -135,8 +135,8 @@ public partial class Main : Node
         {
             sb.AppendLine("귀환 실패: " + reason);
             sb.AppendLine("가방의 전리품을 모두 잃었습니다.");
-            if (bag.S[0] != null) { stash.Add(bag.S[0]); sb.AppendLine($"안전 주머니: {Items.Name(bag.S[0])} x{bag.S[0].N} 은(는) 지켰습니다."); }
-            if (bag.S[0] != null) bag.S[0] = null;
+            foreach (var st in safe.L) { int left = stash.Add(st.Clone()); if (left > 0) S.Credits += Items.Val(st) * left; sb.AppendLine($"안전 주머니: {Items.Name(st)} x{st.N} 은(는) 지켰습니다."); }
+            safe.L.Clear();
             if (S.Insured) sb.AppendLine("보험 적용: 장착 부품을 회수했습니다.");
             else foreach (var l in S.LoseEquipped()) sb.AppendLine("잃은 장착 부품: " + l);
             sb.AppendLine($"안전 소켓({Db.SlotNames[S.SafeSlot]})과 기본 부품은 남았습니다.");

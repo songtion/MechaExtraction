@@ -7,7 +7,7 @@ using System.Linq;
 public partial class StatBars : Control
 {
     public Loadout Cur, Pre; Font font;
-    public override void _Ready() { font = ThemeDB.FallbackFont; CustomMinimumSize = new Vector2(0, 330); }
+    public override void _Ready() { font = ThemeDB.FallbackFont; CustomMinimumSize = new Vector2(0, 380); }
     public override void _Process(double d) => QueueRedraw();
     public static (string n, float a, float b, float max, bool lowGood)[] Rows(Loadout a, Loadout b)
     {
@@ -15,11 +15,11 @@ public partial class StatBars : Control
         {
             ("AP(내구)", a.MaxAp, b.MaxAp, 6500, false), ("EN 용량", a.EnMax, b.EnMax, 2000, false), ("EN 회복", a.EnRegen, b.EnRegen, 650, false),
             ("이동 속도", a.SpeedMult(0) * 100, b.SpeedMult(0) * 100, 130, false), ("부품 무게", a.Weight, b.Weight, 70, true), ("적재 한계", a.Load, b.Load, 120, false),
-            ("남는 적재", a.Load - a.Weight, b.Load - b.Weight, 60, false), ("가방 칸", a.BagSlots, b.BagSlots, 22, false), ("유효 조준", a.AimRange, b.AimRange, 260, false),
-            ("자세 안정", a.Stability, b.Stability, 2300, false), ("퀵 부스트 횟수", a.QbCount, b.QbCount, 10, false), ("오른팔 초당 피해", a.Dps, b.Dps, 400, false), ("EN 부하(무기)", Db.EnLoad(a.WR) + Db.EnLoad(a.WB), Db.EnLoad(b.WR) + Db.EnLoad(b.WB), 120, true),
+            ("남는 적재", a.Load - a.Weight, b.Load - b.Weight, 60, false), ("가방 칸", a.BagSlots, b.BagSlots, 25, false), ("유효 조준", a.AimRange, b.AimRange, 260, false),
+            ("자세 안정", a.Stability, b.Stability, 2300, false), ("회피 횟수", a.QbCount, b.QbCount, 20, false), ("총 초당 피해", a.Dps, b.Dps, 600, false), ("EN 부하", a.D[1].B * a.K(1) - a.EnRegen, b.D[1].B * b.K(1) - b.EnRegen, 150, true),
         };
-        // 무기 부위는 무기 자체의 수치도 견준다
-        foreach (var (nm, wa, wb) in new[] { ("오른팔", a.WR, b.WR), ("왼팔", a.WL, b.WL), ("등", a.WB, b.WB) })
+        // 무기 자리는 무기 자체의 수치도 견준다
+        foreach (var (nm, wa, wb) in new[] { ("오른손", a.Wp(0), b.Wp(0)), ("왼손", a.Wp(1), b.Wp(1)), ("오른어깨", a.Wp(2), b.Wp(2)), ("왼어깨", a.Wp(3), b.Wp(3)) })
         {
             if (wa == wb) continue; var x = W.Get(wa); var y = W.Get(wb); if (x == null && y == null) continue;
             l.Add((nm + " 공격력", x?.Dmg ?? 0, y?.Dmg ?? 0, 1000, false)); l.Add((nm + " 충격", x?.Imp ?? 0, y?.Imp ?? 0, 500, false));
@@ -30,7 +30,7 @@ public partial class StatBars : Control
     public override void _Draw()
     {
         if (Cur == null) return; var p = Pre ?? Cur; float w = Size.X;
-        var rows = Rows(Cur, p).Take(13).ToArray();
+        var rows = Rows(Cur, p).Take(15).ToArray();
         for (int i = 0; i < rows.Length; i++)
         {
             var r = rows[i]; float y = i * 24 + 4, bx = 110, bw = w - bx - 110;
@@ -48,21 +48,24 @@ public partial class StatBars : Control
 // 대기실: 정비대(누운 캐릭터에서 부위를 집어 갈아 끼운다) · 창고 · 상점 · 협동 · 출격
 public partial class Hub : Node
 {
-    Node3D stage, modelRoot, model; Camera3D cam; Control ui; int page, slot = -1, hoverSlot = -1, stashSel = -1; string ip = "127.0.0.1";
+    Node3D stage, modelRoot, model; Camera3D cam; Control ui; int page, slot = -1, hoverSlot = -1; Stack stashSel; string ip = "127.0.0.1";
     Stack preview; string shownKey = ""; Vector3 camPos, camLook, curLook; StatBars bars; Tip tip;
-    readonly MeshInstance3D[] hi = new MeshInstance3D[6]; readonly Label3D[] labels = new Label3D[6]; readonly List<Area3D> picks = new();
+    readonly MeshInstance3D[] hi = new MeshInstance3D[Db.NS]; readonly Label3D[] labels = new Label3D[Db.NS]; readonly List<Area3D> picks = new();
     static readonly (Vector3 c, Vector3 s)[][] PickBoxes =
     {
-        new[] { (new Vector3(0, 1.5f, 0), new Vector3(.4f, .42f, .36f)) },
-        new[] { (new Vector3(0, 1.17f, 0), new Vector3(.3f, .36f, .3f)) },
-        new[] { (new Vector3(.24f, 1.05f, -.35f), new Vector3(.24f, .5f, 1.1f)) },
-        new[] { (new Vector3(-.24f, 1.05f, -.45f), new Vector3(.24f, .5f, 1.3f)) },
-        new[] { (new Vector3(.32f, 1.48f, .24f), new Vector3(.24f, .85f, .4f)), (new Vector3(-.32f, 1.48f, .24f), new Vector3(.24f, .85f, .4f)) },
-        new[] { (new Vector3(0, .44f, 0), new Vector3(.46f, .9f, .42f)) },
+        new[] { (new Vector3(0, 1.5f, 0), new Vector3(.4f, .42f, .36f)) },                                                         // 머리
+        new[] { (new Vector3(0, 1.12f, 0), new Vector3(.3f, .4f, .3f)) },                                                          // 코어
+        new[] { (new Vector3(.25f, 1.15f, 0), new Vector3(.16f, .38f, .2f)), (new Vector3(-.25f, 1.15f, 0), new Vector3(.16f, .38f, .2f)) },   // 팔
+        new[] { (new Vector3(0, .44f, 0), new Vector3(.46f, .86f, .42f)) },                                                        // 다리
+        new[] { (new Vector3(.3f, 1.42f, .3f), new Vector3(.22f, .7f, .3f)), (new Vector3(-.3f, 1.42f, .3f), new Vector3(.22f, .7f, .3f)) },   // 부스터
+        new[] { (new Vector3(.28f, .66f, -.02f), new Vector3(.16f, .55f, .2f)) },                                                  // 오른손
+        new[] { (new Vector3(-.28f, .66f, -.02f), new Vector3(.16f, .55f, .2f)) },                                                 // 왼손
+        new[] { (new Vector3(.21f, 1.5f, -.05f), new Vector3(.2f, .2f, .4f)) },                                                    // 오른어깨
+        new[] { (new Vector3(-.21f, 1.5f, -.05f), new Vector3(.2f, .2f, .4f)) },                                                   // 왼어깨
     };
     const uint PickLayer = 8;
     static readonly Vector3 HomePos = new(0, 1.2f, -4.6f), HomeLook = new(0, .98f, 0);
-    static readonly Vector3[] LabelOff = { new(-.62f, .12f, 0), new(-.72f, .05f, 0), new(.6f, -.05f, .3f), new(-.52f, -.38f, .35f), new(.52f, .42f, -.24f), new(.68f, -.05f, 0) };
+    static readonly Vector3[] LabelOff = { new(-.55f, .2f, 0), new(-.7f, 0, 0), new(.5f, .05f, 0), new(.6f, -.1f, 0), new(.45f, .45f, 0), new(.45f, -.25f, 0), new(-.45f, -.25f, 0), new(.4f, .22f, 0), new(-.4f, .22f, 0) };
     float spin; bool dragging, dragged;
 
     public override void _Ready()
@@ -80,7 +83,7 @@ public partial class Hub : Node
         foreach (int sx in new[] { -1, 1 }) { M.Box(stage, new Vector3(sx * 1.25f, 1.1f, .5f), new Vector3(.1f, 2.2f, .1f), new Color(.28f, .3f, .35f)); M.Box(stage, new Vector3(sx * .95f, 2.15f, .5f), new Vector3(.7f, .08f, .08f), new Color(.28f, .3f, .35f)); }
         cam = new Camera3D { Fov = 40, HOffset = .75f }; stage.AddChild(cam); camPos = HomePos; camLook = curLook = HomeLook; cam.Position = camPos; cam.MakeCurrent();
         modelRoot = new Node3D { Position = new Vector3(0, .13f, 0) }; stage.AddChild(modelRoot);   // 받침대 위에 선 자세
-        for (int s = 0; s < 6; s++)
+        for (int s = 0; s < Db.NS; s++)
         {
             foreach (var (c, sz) in PickBoxes[s])
             {
@@ -98,14 +101,16 @@ public partial class Hub : Node
     Loadout Lo(Stack over = null)
     {
         var S = Main.S; var defs = S.EquipDefs(); var lvs = S.EquipLvs();
-        if (over != null) { int s = (int)Items.Part(over.Item).Slot; defs[s] = over.Item - 100; lvs[s] = over.Lv; }
+        if (over != null) { int s = SlotFor(over); defs[s] = over.Item - 100; lvs[s] = over.Lv; }
         return Loadout.From(defs, lvs);
     }
+    // 미리 보기할 자리: 지금 고른 자리에 맞으면 거기, 아니면 그 부품의 기본 자리
+    int SlotFor(Stack st) { var d = Items.Part(st.Item); return slot >= 0 && Db.Fits(d, slot) ? slot : (int)d.Slot; }
     void ShowModel(Stack over, bool pop = false)
     {
         var lo = Lo(over); string key = string.Join(",", lo.D.Select(d => d.Id)); if (key == shownKey && !pop) return; shownKey = key;
         model?.QueueFree(); model = MechModel.Build(modelRoot, lo);
-        int ps = over != null ? (int)Items.Part(over.Item).Slot : slot;
+        int ps = over != null ? SlotFor(over) : slot;
         if (pop && ps >= 0)
         {   // 갈아 끼우는 연출: 부품이 위에서 내려와 끼워진다
             var g = MechModel.SlotNode(model, ps); g.Position = new Vector3(0, 0, -.6f);   // 앞에서 밀려 들어와 끼워진다
@@ -122,7 +127,7 @@ public partial class Hub : Node
         cam.Position = cam.Position.Lerp(camPos, k); curLook = curLook.Lerp(camLook, k);
         // 화면 오른쪽은 UI가 덮으므로, 보는 지점을 옮겨 캐릭터가 왼쪽에 오게 한다
         cam.LookAt(curLook, Vector3.Up); cam.HOffset = cam.Position.DistanceTo(curLook) * .17f;
-        for (int s = 0; s < 6; s++)
+        for (int s = 0; s < Db.NS; s++)
         {
             bool on = page == 0 && (s == slot || s == hoverSlot);
             foreach (var a in picks) if (a.GetMeta("slot").AsInt32() == s) a.GetChild<MeshInstance3D>(1).Visible = on;
@@ -155,19 +160,20 @@ public partial class Hub : Node
     static Label L(Node p, string t, int size = 16, Color? c = null) { var l = new Label { Text = t, AutowrapMode = TextServer.AutowrapMode.WordSmart }; l.AddThemeFontSizeOverride("font_size", size); if (c.HasValue) l.AddThemeColorOverride("font_color", c.Value); p.AddChild(l); return l; }
     static Button B(Node p, string t, Action a, bool disabled = false) { var b = new Button { Text = t, Disabled = disabled }; b.Pressed += a; p.AddChild(b); return b; }
     void Changed() { Main.S.Write(); Refresh(); }
-    string CostText(List<(int item, int n)> cost, int credits = 0) => (credits > 0 ? $"{credits} 크레딧, " : "") + string.Join(", ", cost.Select(c => $"{Items.Name(new Stack { Item = c.item })} {Main.S.StashInv.Count(c.item)}/{c.n}"));
-    bool CanPay(List<(int item, int n)> cost, int credits = 0) => Main.S.Credits >= credits && cost.All(c => Main.S.StashInv.Count(c.item) >= c.n);
-    void Upgrade(Stack p, int basicSlot = -1) { Main.S.Credits -= Items.UpgradeCredits(p); foreach (var c in Items.UpgradeCost(p)) Main.S.StashInv.Take(c.item, c.n); p.Lv++; if (basicSlot >= 0) Main.S.BasicLv[basicSlot] = p.Lv; shownKey = ""; Changed(); }
+    string CostText(List<(int item, int n)> cost, int credits = 0) => (credits > 0 ? $"{credits} 크레딧, " : "") + string.Join(", ", cost.Select(c => $"{Items.Name(new Stack { Item = c.item })} {Main.S.StashGrid.Count(c.item)}/{c.n}"));
+    bool CanPay(List<(int item, int n)> cost, int credits = 0) => Main.S.Credits >= credits && cost.All(c => Main.S.StashGrid.Count(c.item) >= c.n);
+    void Upgrade(Stack p, int basicSlot = -1) { Main.S.Credits -= Items.UpgradeCredits(p); var sg = Main.S.StashGrid; foreach (var c in Items.UpgradeCost(p)) sg.Take(c.item, c.n); p.Lv++; if (basicSlot >= 0) Main.S.BasicLv[basicSlot] = p.Lv; shownKey = ""; Changed(); }
 
-    void Equip(int s, int stashIdx)
+    // 장착: 창고의 부품(fromStash) 또는 기본 부품(basicId)을 자리 s에 끼운다. 빼낸 부품은 창고로
+    void Equip(int s, Stack fromStash, int basicId = -1)
     {
-        var S = Main.S; var cur = S.Equip[s];
-        Stack nw = stashIdx < 0 ? new Stack { Item = 100 + s, Lv = S.BasicLv[s] } : S.Stash[stashIdx];
-        if (stashIdx >= 0) S.Stash[stashIdx] = null;
-        if (!S.IsBasic(s)) { if (stashIdx >= 0) S.Stash[stashIdx] = cur; else if (S.StashInv.Add(cur) > 0) { if (stashIdx >= 0) S.Stash[stashIdx] = nw; return; } }
+        var S = Main.S; var cur = S.Equip[s]; var stash = S.StashGrid;
+        var nw = fromStash != null ? new Stack { Item = fromStash.Item, Lv = fromStash.Lv } : new Stack { Item = 100 + basicId, Lv = S.BasicLv[s] };
+        if (fromStash != null) stash.Remove(fromStash);
+        if (!S.IsBasic(s) && stash.Add(new Stack { Item = cur.Item, Lv = cur.Lv }) > 0) { if (fromStash != null) stash.L.Add(fromStash); popupMsg = "창고에 빼낸 부품을 둘 자리가 없습니다"; Refresh(); return; }
         S.Equip[s] = nw; preview = null; S.Write(); ShowModel(null, true); Refresh();
     }
-
+    string popupMsg = "";
 
     // ----- 부품 그림 -----
     // 부품 하나만 따로 찍은 그림(only=true) 또는 몸 전체를 어둡게 두고 그 부위만 밝힌 그림(붙는 자리)
@@ -199,7 +205,7 @@ public partial class Hub : Node
         var d = Items.Part(st.Item); var rc = Items.RarCol[Items.Rar(st.Item)];
         var b = new Button { CustomMinimumSize = new Vector2(172, 178), ClipContents = true }; b.Pressed += click; parent.AddChild(b);
         var bg = new ColorRect { Color = new Color(rc.R * .16f, rc.G * .16f, rc.B * .2f, .9f), MouseFilter = Control.MouseFilterEnum.Ignore }; bg.SetAnchorsPreset(Control.LayoutPreset.FullRect); bg.OffsetLeft = 3; bg.OffsetTop = 3; bg.OffsetRight = -3; bg.OffsetBottom = -3; b.AddChild(bg);
-        var img = Thumb(Lo(st), s, 128, true); img.Position = new Vector2(22, 20); b.AddChild(img);
+        var img = new IconRect { Part = st.Item - 100, CustomMinimumSize = new Vector2(128, 128), Size = new Vector2(128, 128), Position = new Vector2(22, 20) }; b.AddChild(img);
         var bar = new ColorRect { Color = equipped ? new Color(1, .85f, .3f) : rc, MouseFilter = Control.MouseFilterEnum.Ignore, Position = new Vector2(3, 3), Size = new Vector2(166, equipped ? 5 : 3) }; b.AddChild(bar);
         var tl = new Label { Text = top, Position = new Vector2(8, 8), MouseFilter = Control.MouseFilterEnum.Ignore }; tl.AddThemeFontSizeOverride("font_size", 12); tl.AddThemeColorOverride("font_color", equipped ? new Color(1, .9f, .4f) : new Color(.8f, .8f, .8f)); b.AddChild(tl);
         var nl = new Label { Text = Items.Name(st), Position = new Vector2(4, 150), Size = new Vector2(164, 22), HorizontalAlignment = HorizontalAlignment.Center, ClipText = true, MouseFilter = Control.MouseFilterEnum.Ignore }; nl.AddThemeFontSizeOverride("font_size", 14); nl.AddThemeColorOverride("font_color", rc); b.AddChild(nl);
@@ -219,7 +225,7 @@ public partial class Hub : Node
         var h = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; v.AddChild(h);
         h.AddChild(Thumb(Lo(st), s, 150, false));
         var hv = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }; h.AddChild(hv);
-        L(hv, "붙는 자리", 12, new Color(.65f, .7f, .8f)); L(hv, Db.SlotNames[s], 19, new Color(1, .9f, .4f));
+        L(hv, "붙는 자리", 12, new Color(.65f, .7f, .8f)); L(hv, d.Cat == Cat.Hand ? "오른손·왼손 어디든" : d.Cat == Cat.Shoulder ? "오른어깨·왼어깨 어디든" : Db.SlotNames[s], 19, new Color(1, .9f, .4f));
         L(hv, "능력", 12, new Color(.65f, .7f, .8f)); L(hv, d.Desc, 14);
         L(hv, $"무게 {d.Weight:0.#}   내구 {d.Ap:0}" + (st.Lv > 0 ? $"   강화 +{st.Lv}" : ""), 13, new Color(.8f, .8f, .8f));
         if (d.Wpn != Wpn.None) L(v, W.Info(d.Wpn), 12, new Color(.75f, .9f, 1f));
@@ -244,19 +250,19 @@ public partial class Hub : Node
         b.MouseExited += () => { if (preview == st) { preview = null; if (bars != null) bars.Pre = null; } HidePopup(); };
     }
 
-    public void BotPop() { var st = Main.S.Stash.FirstOrDefault(x => x != null && Items.IsPart(x.Item) && (int)Items.Part(x.Item).Slot == slot); if (st != null) { preview = st; if (bars != null) bars.Pre = Lo(st); ShowPopup(st, slot, true); } }
+    public void BotPop() { var st = Main.S.Stash.FirstOrDefault(x => x != null && Items.IsPart(x.Item) && slot >= 0 && Db.Fits(Items.Part(x.Item), slot)); if (st != null) { preview = st; if (bars != null) bars.Pre = Lo(st); ShowPopup(st, slot, true); } }
     public void BotSet(int pg, int sl) { page = pg; slot = sl; Refresh(); }
     public void Refresh()
     {
         if (ui == null) { CallDeferred(MethodName.Refresh); return; }
         var S = Main.S; var net = Main.Net; var lo = Lo();
         foreach (var c in ui.GetChildren()) c.QueueFree(); popup = null;
-        for (int s = 0; s < 6; s++) labels[s].Text = $"{Db.SlotNames[s]}\n{Items.Name(S.Equip[s])}";
+        for (int s = 0; s < Db.NS; s++) labels[s].Text = $"{Db.SlotNames[s]}{(Db.SlotKeys[s] != "" ? " (" + Db.SlotKeys[s] + ")" : "")}\n{Items.Name(S.Equip[s])}";
         if (page != 0) { preview = null; ShowModel(null); }
         // 위쪽 메뉴
         var top = new HBoxContainer { Position = new Vector2(24, 16) }; ui.AddChild(top); top.MouseFilter = Control.MouseFilterEnum.Pass;
         string[] pages = { "정비대", "창고", "상점", "협동" };
-        for (int i = 0; i < 4; i++) { int pi = i; var b = B(top, pages[i], () => { page = pi; slot = -1; stashSel = -1; Refresh(); }); b.CustomMinimumSize = new Vector2(120, 44); b.AddThemeFontSizeOverride("font_size", 20); if (i == page) b.Modulate = new Color(1, .9f, .4f); }
+        for (int i = 0; i < 4; i++) { int pi = i; var b = B(top, pages[i], () => { page = pi; slot = -1; stashSel = null; Refresh(); }); b.CustomMinimumSize = new Vector2(120, 44); b.AddThemeFontSizeOverride("font_size", 20); if (i == page) b.Modulate = new Color(1, .9f, .4f); }
         L(top, $"     크레딧 {S.Credits}     출격 {S.Raids} / 탈출 {S.Extracts}", 18).AutowrapMode = TextServer.AutowrapMode.Off;
         var panel = new PanelContainer(); ui.AddChild(panel);
         panel.AnchorLeft = page == 0 ? .62f : .3f; panel.AnchorRight = 1; panel.AnchorTop = 0; panel.AnchorBottom = 1; panel.OffsetLeft = 0; panel.OffsetRight = -20; panel.OffsetTop = 76; panel.OffsetBottom = -100;
@@ -270,14 +276,14 @@ public partial class Hub : Node
             {
                 L(v, "정비대", 26); L(v, "서 있는 기체의 부위나 아래 그림을 클릭해서 부품을 갈아 끼웁니다. 우클릭으로 끌면 기체가 돌아갑니다.", 14, new Color(.8f, .8f, .8f));
                 var og = new GridContainer { Columns = 3 }; v.AddChild(og);
-                for (int s = 0; s < 6; s++) { int ss = s; var b = Card(og, S.Equip[s], s, Db.SlotNames[s], false, () => { slot = ss; Refresh(); }); Hover(b, S.Equip[s], s, false); }
+                for (int s = 0; s < Db.NS; s++) { int ss = s; var b = Card(og, S.Equip[s], s, Db.SlotNames[s] + (Db.SlotKeys[s] != "" ? $" ({Db.SlotKeys[s]})" : ""), false, () => { slot = ss; Refresh(); }); Hover(b, S.Equip[s], s, false); }
                 var hs = new HBoxContainer(); v.AddChild(hs); L(hs, "안전 소켓(죽어도 남는 부위) ", 14).AutowrapMode = TextServer.AutowrapMode.Off;
                 var so = new OptionButton(); hs.AddChild(so); foreach (var n in Db.SlotNames) so.AddItem(n); so.Selected = S.SafeSlot; so.ItemSelected += k => { S.SafeSlot = (int)k; Changed(); };
-                var hkit = new HBoxContainer(); v.AddChild(hkit); L(hkit, $"챙겨 갈 수리 키트 (창고 {S.StashInv.Count(Items.Kit)}개) ", 14).AutowrapMode = TextServer.AutowrapMode.Off;
+                var hkit = new HBoxContainer(); v.AddChild(hkit); L(hkit, $"챙겨 갈 수리 키트 (창고 {S.StashGrid.Count(Items.Kit)}개) ", 14).AutowrapMode = TextServer.AutowrapMode.Off;
                 for (int k = 0; k <= 3; k++) { int kk = k; var kb = B(hkit, $" {k} ", () => { S.KitCarry = kk; Changed(); }); if (S.KitCarry == k) kb.Modulate = new Color(1, .9f, .4f); }
                 int insCost = S.InsCost();
                 B(v, S.Insured ? $"출격 보험 켜짐: 출격할 때 {insCost} 크레딧 (끄려면 클릭)" : $"출격 보험 꺼짐: 켜면 출격할 때 {insCost} 크레딧, 죽어도 장착 부품 회수", () => { S.Insured = !S.Insured; Changed(); }, !S.Insured && S.Credits < insCost);
-                L(v, $"좌클릭: {W.Info(lo.WR)}\n\nE: {W.Info(lo.WL)}\n\nQ: {W.Info(lo.WB)}", 13, new Color(.75f, .9f, 1f));
+                L(v, string.Join("\n\n", Enumerable.Range(0, 4).Where(w => lo.Wp(w) != Wpn.None).Select(w => $"{Db.SlotKeys[5 + w]} ({Db.SlotNames[5 + w]}): {W.Info(lo.Wp(w))}")), 13, new Color(.75f, .9f, 1f));
             }
             else
             {
@@ -287,12 +293,15 @@ public partial class Hub : Node
                 var cost = Items.UpgradeCost(cur);
                 B(v, cur.Lv >= 5 ? "강화 최대" : $"강화 +{cur.Lv + 1} (성능 +10%)   {CostText(cost, Items.UpgradeCredits(cur))}", () => Upgrade(cur, S.IsBasic(s) ? s : -1), cur.Lv >= 5 || !CanPay(cost, Items.UpgradeCredits(cur)));
                 L(v, "갈아 끼울 부품 (올려 보면 비교, 클릭하면 장착)", 14, new Color(1, .9f, .5f));
-                var cands = new List<(int idx, Stack st)>(); if (!S.IsBasic(s)) cands.Add((-1, new Stack { Item = 100 + s, Lv = S.BasicLv[s] }));
-                for (int i = 0; i < S.Stash.Length; i++) if (S.Stash[i] != null && Items.IsPart(S.Stash[i].Item) && (int)Items.Part(S.Stash[i].Item).Slot == s) cands.Add((i, S.Stash[i]));
+                // 후보: 이 자리에 맞는 기본 부품(몇 번이든) + 창고 부품. 손에는 총이든 칼이든, 어깨에는 어깨 무기 아무거나
+                var cands = new List<(int basic, Stack st)>();
+                foreach (var d in Db.Parts) if (d.Price == 0 && Db.Fits(d, s) && cur.Item != 100 + d.Id) cands.Add((d.Id, new Stack { Item = 100 + d.Id, Lv = S.BasicLv[s] }));
+                foreach (var x in S.Stash) if (Items.IsPart(x.Item) && Db.Fits(Items.Part(x.Item), s)) cands.Add((-1, x));
                 if (cands.Count == 0) L(v, "창고에 이 부위의 부품이 없습니다. 상점에서 사거나 출격해서 적에게서 뜯어 오세요.", 14, new Color(.7f, .7f, .7f));
                 var cg = new GridContainer { Columns = 3 }; v.AddChild(cg);
                 Hover(Card(cg, cur, s, "장착 중", true, () => { }), cur, s, false);
-                foreach (var (idx, st) in cands) { var b = Card(cg, st, s, idx < 0 ? "기본 부품" : "창고", false, () => Equip(s, idx)); Hover(b, st, s, true); }
+                foreach (var (basic, st) in cands) { var b = Card(cg, st, s, basic >= 0 ? "기본 부품" : "창고", false, () => Equip(s, basic >= 0 ? null : st, basic)); Hover(b, st, s, true); }
+                if (popupMsg != "") { L(v, popupMsg, 14, new Color(1, .45f, .4f)); popupMsg = ""; }
             }
             v.AddChild(new HSeparator());
             bars = new StatBars { Cur = lo }; v.AddChild(bars);
@@ -300,31 +309,37 @@ public partial class Hub : Node
         else if (page == 1)
         {
             L(v, "창고", 26); L(v, "탈출해서 가져온 전리품이 쌓입니다. 칸을 고르면 팔거나 강화할 수 있습니다. 수리 키트는 출격 때 3개까지 자동으로 챙깁니다.", 14, new Color(.8f, .8f, .8f));
-            var grid = new InvGrid { Src = () => S.Stash, Cols = 10, Cell = 62, Title = "", Tip = tip, Selected = stashSel, Clicked = (i, b) => { stashSel = S.Stash[i] != null ? i : -1; Refresh(); } }; v.AddChild(grid);
+            var grid = new GridView { Src = () => S.StashGrid, Cell = 50, Title = "", Tip = tip, Selected = stashSel, Changed = () => { S.Write(); }, Clicked = (st, b) => { stashSel = b == MouseButton.Left ? st : stashSel; Refresh(); } }; v.AddChild(grid);
+            L(v, "끌어서 옮기기, 끄는 중 R: 돌리기, 같은 재료 위에 놓으면 쌓입니다.", 13, new Color(.7f, .7f, .7f));
             var h = new HBoxContainer(); v.AddChild(h);
-            if (stashSel >= 0 && S.Stash[stashSel] != null)
+            var st = stashSel != null && S.Stash.Contains(stashSel) ? stashSel : null;
+            if (st != null)
             {
-                var st = S.Stash[stashSel]; L(h, $"{Items.Name(st)} x{st.N}   ", 17, Items.RarCol[Items.Rar(st.Item)]).AutowrapMode = TextServer.AutowrapMode.Off;
-                B(h, $"1개 판매 +{Items.Val(st)}", () => { S.Credits += Items.Val(st); st.N--; if (st.N <= 0) { S.Stash[stashSel] = null; stashSel = -1; } Changed(); });
-                if (st.N > 1) B(h, $"전부 판매 +{Items.Val(st) * st.N}", () => { S.Credits += Items.Val(st) * st.N; S.Stash[stashSel] = null; stashSel = -1; Changed(); });
+                L(h, $"{Items.Name(st)} x{st.N}   ", 17, Items.RarCol[Items.Rar(st.Item)]).AutowrapMode = TextServer.AutowrapMode.Off;
+                B(h, $"1개 판매 +{Items.Val(st)}", () => { S.Credits += Items.Val(st); st.N--; if (st.N <= 0) { S.Stash.Remove(st); stashSel = null; } Changed(); });
+                if (st.N > 1) B(h, $"전부 판매 +{Items.Val(st) * st.N}", () => { S.Credits += Items.Val(st) * st.N; S.Stash.Remove(st); stashSel = null; Changed(); });
                 if (Items.IsPart(st.Item)) { var cost = Items.UpgradeCost(st); B(h, st.Lv >= 5 ? "강화 최대" : $"강화 +{st.Lv + 1}  ({CostText(cost, Items.UpgradeCredits(st))})", () => Upgrade(st), st.Lv >= 5 || !CanPay(cost, Items.UpgradeCredits(st))); }
             }
-            int junk = S.Stash.Where(x => x != null && (x.Item == Items.Wire || x.Item == Items.Rubber || x.Item == Items.Drive || x.Item == Items.Gold)).Sum(x => Items.Val(x) * x.N);
-            B(v, $"판매 전용 전리품 모두 팔기 +{junk}", () => { for (int i = 0; i < S.Stash.Length; i++) { var x = S.Stash[i]; if (x != null && (x.Item == Items.Wire || x.Item == Items.Rubber || x.Item == Items.Drive || x.Item == Items.Gold)) { S.Credits += Items.Val(x) * x.N; S.Stash[i] = null; } } stashSel = -1; Changed(); }, junk == 0);
+            bool Junk(Stack x) => x.Item == Items.Wire || x.Item == Items.Rubber || x.Item == Items.Drive || x.Item == Items.Gold;
+            int junk = S.Stash.Where(Junk).Sum(x => Items.Val(x) * x.N);
+            B(v, $"판매 전용 전리품 모두 팔기 +{junk}", () => { foreach (var x in S.Stash.Where(Junk).ToList()) { S.Credits += Items.Val(x) * x.N; S.Stash.Remove(x); } stashSel = null; Changed(); }, junk == 0);
         }
         else if (page == 2)
         {
             L(v, "상점", 26);
-            var hk = new HBoxContainer(); v.AddChild(hk); L(hk, "수리 키트: 출격 중 R로 AP 50% 회복").SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            B(hk, "구매 150", () => { if (S.StashInv.Add(new Stack { Item = Items.Kit }) == 0) S.Credits -= 150; Changed(); }, S.Credits < 150);
+            var hk = new HBoxContainer(); v.AddChild(hk); L(hk, "수리 키트: 출격 중 T로 AP 50% 회복").SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            B(hk, "구매 150", () => { if (S.StashGrid.Add(new Stack { Item = Items.Kit }) == 0) S.Credits -= 150; else popupMsg = "창고에 자리가 없습니다"; Changed(); }, S.Credits < 150);
             L(v, "부품은 적에게서 뜯은 재료를 납품해야 판매가 열립니다. 어디서 무엇을 잡아야 하는지가 다음 출격의 목표가 됩니다.", 14, new Color(.8f, .8f, .8f));
+            if (popupMsg != "") { L(v, popupMsg, 14, new Color(1, .45f, .4f)); popupMsg = ""; }
+            var sg = new GridContainer { Columns = 3 }; v.AddChild(sg);
             foreach (var d in Db.Parts.Where(p => p.Price > 0))
             {
-                var h = new HBoxContainer(); v.AddChild(h); bool open = S.Unlocked.Contains(d.Id) || !Db.Unlock.ContainsKey(d.Id);
-                h.AddChild(new ColorRect { Color = open ? d.Col : d.Col * .4f, CustomMinimumSize = new Vector2(14, 30) });
-                L(h, $" [{Db.SlotNames[(int)d.Slot]}] {d.Name}: {d.Desc}, 무게 {d.Weight}, AP {d.Ap}", 15, open ? Items.RarCol[Items.Rar(100 + d.Id)] : new Color(.55f, .55f, .55f)).SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                if (open) B(h, $"구매 {d.Price}", () => { if (S.StashInv.Add(new Stack { Item = 100 + d.Id }) == 0) S.Credits -= d.Price; Changed(); }, S.Credits < d.Price);
-                else { var (it, n) = Db.Unlock[d.Id]; int have = S.StashInv.Count(it); B(h, $"납품: {Items.Name(new Stack { Item = it })} {have}/{n}", () => { S.StashInv.Take(it, n); S.Unlocked.Add(d.Id); Changed(); }, have < n); }
+                bool open = S.Unlocked.Contains(d.Id) || !Db.Unlock.ContainsKey(d.Id); var st = new Stack { Item = 100 + d.Id };
+                var col = new VBoxContainer(); sg.AddChild(col);
+                var card = Card(col, st, (int)d.Slot, Db.CatNames[(int)d.Cat] + $"  {Items.Size(st.Item).w}x{Items.Size(st.Item).h}", false, () => { }); Hover(card, st, (int)d.Slot, true);
+                if (!open) { card.Modulate = new Color(.45f, .45f, .5f); var lk = new Label { Text = "잠김", Position = new Vector2(120, 6), MouseFilter = Control.MouseFilterEnum.Ignore }; lk.AddThemeColorOverride("font_color", new Color(1, .5f, .4f)); card.AddChild(lk); }
+                if (open) B(col, $"구매 {d.Price}", () => { if (S.StashGrid.Add(new Stack { Item = 100 + d.Id }) == 0) S.Credits -= d.Price; else popupMsg = "창고에 자리가 없습니다"; Changed(); }, S.Credits < d.Price);
+                else { var (it, n) = Db.Unlock[d.Id]; int have = S.StashGrid.Count(it); B(col, $"납품 {Items.Name(new Stack { Item = it })} {have}/{n}", () => { S.StashGrid.Take(it, n); S.Unlocked.Add(d.Id); Changed(); }, have < n); }
             }
         }
         else
@@ -349,4 +364,12 @@ public partial class Hub : Node
         go.AddThemeFontSizeOverride("font_size", over ? 16 : 26); go.Pressed += () => net.HostStartRaid(); ui.AddChild(go);
         ui.AddChild(tip); tip.SetAnchorsPreset(Control.LayoutPreset.FullRect);
     }
+}
+
+// 부품 3D 그림 칸: 그림이 준비되면 채운다
+public partial class IconRect : TextureRect
+{
+    public int Part;
+    public override void _Ready() { MouseFilter = MouseFilterEnum.Ignore; StretchMode = StretchModeEnum.KeepAspectCentered; ExpandMode = ExpandModeEnum.IgnoreSize; }
+    public override void _Process(double d) { if (Texture == null) Texture = IconCache.Get(Part); }
 }
