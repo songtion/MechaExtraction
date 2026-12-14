@@ -121,9 +121,53 @@ public partial class Player : CharacterBody3D
     public Vector3 AimDir => -CamBasis.Z;
     float JumpV => L.ReverseJoint ? T.Jump * 1.6f : L.Roller ? T.Jump * .7f : T.Jump;
 
+    // ===== 출격 연출: 땅의 해치가 열리고 지하 리프트가 기체를 밀어 올린다 =====
+    bool introOn, introHit; float introAge; Vector3 introBase; Node3D introRoot, doorA, doorB, plat; MeshInstance3D hole;
+    const float IntroOpen = .7f, IntroRise0 = .85f, IntroRise1 = 1.5f, IntroLen = 2.2f, IntroDepth = 6;
+    public bool InIntro => introOn;
+    public void StartIntro()
+    {
+        if (In.Bot && !OS.GetCmdlineUserArgs().Contains("--intro")) return;
+        introOn = true; introAge = -.8f; introHit = false;   // 처음 0.8초는 닫힌 해치를 보여 준다
+        introBase = new Vector3(Position.X, 0, Position.Z);
+        introRoot = new Node3D { Name = "LiftHatch" }; raid.AddChild(introRoot); introRoot.GlobalPosition = introBase; introRoot.Rotation = new Vector3(0, Yaw, 0);
+        var steel = new Color(.24f, .25f, .27f); var amber = new Color(1, .62f, .15f);
+        hole = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(3.6f, .02f, 3.6f) }, Position = new Vector3(0, .015f, 0), MaterialOverride = M.Mat(new Color(.01f, .01f, .015f)), Visible = false }; introRoot.AddChild(hole);
+        foreach (var (pos, size) in new[] { (new Vector3(0, .03f, 1.95f), new Vector3(4.3f, .06f, .35f)), (new Vector3(0, .03f, -1.95f), new Vector3(4.3f, .06f, .35f)), (new Vector3(1.95f, .03f, 0), new Vector3(.35f, .06f, 4.3f)), (new Vector3(-1.95f, .03f, 0), new Vector3(.35f, .06f, 4.3f)) })
+            introRoot.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, Position = pos, MaterialOverride = M.Mat(steel * .8f) });   // 해치 테두리
+        for (int i = 0; i < 4; i++) { float a = i * Mathf.Pi / 2 + Mathf.Pi / 4; introRoot.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(.25f, .12f, .25f) }, Position = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 2.75f + Vector3.Up * .06f, MaterialOverride = M.Mat(amber, true) }); }   // 모서리 경고등
+        Node3D Door(float sx)
+        {
+            var d = new Node3D { Position = new Vector3(sx * .9f, .05f, 0) }; introRoot.AddChild(d);
+            d.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.8f, .1f, 3.6f) }, MaterialOverride = M.Mat(steel) });
+            for (int k = 0; k < 4; k++) d.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.4f, .02f, .22f) }, Position = new Vector3(0, .06f, -1.35f + k * .9f), MaterialOverride = M.Mat(k % 2 == 0 ? amber * .9f : new Color(.08f, .08f, .08f)) });   // 줄무늬
+            return d;
+        }
+        doorA = Door(-1); doorB = Door(1);
+        plat = new Node3D(); introRoot.AddChild(plat);
+        plat.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(3.5f, .3f, 3.5f) }, Position = new Vector3(0, -.15f, 0), MaterialOverride = M.Mat(new Color(.3f, .31f, .33f)) });
+        plat.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.4f, .02f, 2.4f) }, Position = new Vector3(0, .01f, 0), MaterialOverride = M.Mat(new Color(.4f, .8f, 1f), true, .5f) });
+        plat.Position = new Vector3(0, -IntroDepth, 0);
+        GlobalPosition = introBase + Vector3.Up * -IntroDepth; Velocity = Vector3.Zero;
+    }
+    void IntroStep(float dt)
+    {
+        introAge += dt;
+        float o = Mathf.Clamp(introAge / IntroOpen, 0, 1); o = o * o * (3 - 2 * o);
+        hole.Visible = introAge > .05f && introAge < IntroRise1;
+        doorA.Position = new Vector3(-.9f - 1.9f * o, .05f - .2f * o, 0); doorB.Position = new Vector3(.9f + 1.9f * o, .05f - .2f * o, 0);   // 문이 옆으로 밀려 땅속으로 들어간다
+        float r = Mathf.Clamp((introAge - IntroRise0) / (IntroRise1 - IntroRise0), 0, 1);
+        float y = -IntroDepth * (1 - r * r * r);   // 점점 빨라지다가 맨 위에서 '탁' 멈춘다
+        plat.Position = new Vector3(0, y, 0);
+        GlobalPosition = introBase + Vector3.Up * y; Velocity = Vector3.Zero;
+        if (r >= 1 && !introHit) { introHit = true; raid.Hud.Kick(.9f); Vfx.Dust(raid, introBase + Vector3.Up * .2f, 1.4f); }
+        ((MechRig)model).Anim.Apply(dt, new Pose { Ground = true, Crouch = introAge < IntroRise1 + .18f, Swing = -1, Roll = L.Roller });
+        if (introAge >= IntroLen) { introOn = false; GlobalPosition = introBase + Vector3.Up * .05f; }
+    }
     public override void _PhysicsProcess(double d)
     {
         float dt = (float)d;
+        if (introOn && !Done) { IntroStep(dt); Send(dt); return; }
         HurtT -= dt; TargetT -= dt; recoil = Mathf.MoveToward(recoil, 0, dt * .25f); StaggerT -= dt; BrakeT -= dt; InvT -= dt;
         impDelay -= dt; if (impDelay <= 0) Imp = Mathf.Max(0, Imp - L.Stability * .35f * dt);
         CdK -= dt; noiseT -= dt;
@@ -464,6 +508,16 @@ public partial class Player : CharacterBody3D
         {   // 관전: 아직 싸우는 동료를 따라간다
             Spectating = raid?.Avatars.Values.FirstOrDefault(a => !a.Done);
             if (Spectating != null) { var sp = Spectating.GlobalPosition + new Vector3(0, 1.5f, 0); var sb = Basis.FromEuler(new Vector3(-.25f, Spectating.Rotation.Y, 0)); Cam.GlobalPosition = Cam.GlobalPosition.Lerp(sp + sb * new Vector3(0, .6f, 6), Mathf.Min(1, (float)d * 8)); Cam.LookAt(sp, Vector3.Up); Cam.Fov = 78; }
+            return;
+        }
+        if (introOn)
+        {   // 해치 옆에서 올려다보다가, 기체가 솟으면 평소 시점으로 넘어간다
+            float f = Mathf.Clamp((introAge - IntroRise1 - .25f) / .5f, 0, 1); f = f * f * (3 - 2 * f);
+            var ib = Basis.FromEuler(new Vector3(-.12f, Yaw + .5f, 0)); var ipos = introBase + ib * new Vector3(0, 1.4f, 7.5f);
+            var nb = CamBasis; var npos = introBase + new Vector3(0, 1.45f, 0) + nb * new Vector3(.8f, .3f, 3.4f);
+            Cam.GlobalPosition = ipos.Lerp(npos, f);
+            var lookB = Basis.LookingAt((introBase + Vector3.Up * 1.3f - ipos).Normalized(), Vector3.Up);
+            Cam.GlobalBasis = new Basis(lookB.GetRotationQuaternion().Slerp(nb.GetRotationQuaternion(), f)); Cam.Fov = 70;
             return;
         }
         var b = CamBasis; camPivotY = Mathf.Lerp(camPivotY, Crouched ? 1.25f : 1.45f, Mathf.Min(1, (float)d * 10)); var pivot = GlobalPosition + new Vector3(0, camPivotY, 0);

@@ -294,6 +294,11 @@ public static class Vfx
     static Gradient fade;
     static Gradient Fade() { if (fade == null) { fade = new Gradient(); fade.SetColor(0, Colors.White); fade.SetColor(1, new Color(1, 1, 1, 0)); } return fade; }
 
+    public static void Dust(Node3D parent, Vector3 pos, float size)
+    {
+        Burst(parent, pos, Vector3.Up, 14, new Color(.72f, .69f, .62f, .8f), 6 * size, .7f * size, .9f, 80, .4f, false, true);
+        Burst(parent, pos, Vector3.Up, 8, new Color(1, .75f, .35f), 9 * size, .05f, .3f, 60, -18, true);
+    }
     static Puff Burst(Node parent, Vector3 pos, Vector3 dir, int n, Color c, float speed, float size, float life, float spread, float gravity, bool glow, bool round = false)
     {
         var mat = new StandardMaterial3D { AlbedoColor = c, VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = glow ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel };

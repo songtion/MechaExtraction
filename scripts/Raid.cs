@@ -45,7 +45,7 @@ public partial class Raid : Node3D
 
         var ids = Main.Net.Players.Keys.OrderBy(x => x).ToList();
         int my = Main.Net.MyId; int idx = Math.Max(0, ids.IndexOf(my));
-        Me = new Player { Name = "Me", Position = spawn + new Vector3(idx * 2.5f, 0, 0) }; AddChild(Me);
+        Me = new Player { Name = "Me", Position = spawn + new Vector3(idx * 2.5f, 0, 0) }; AddChild(Me); Me.StartIntro();
         var toC = -spawn; Me.Yaw = Mathf.Atan2(-toC.X, -toC.Z);
         foreach (var pid in ids) if (pid != my)
             {
