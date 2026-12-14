@@ -349,13 +349,14 @@ public partial class Hud : Control
         {
             var hs = me.Hands[h]; int pid = Array.IndexOf(Db.Parts, me.L.D[5 + h]);
             if (hs.W == null) { slots.Add((hk[h], "없음", -1, "", 0, true)); continue; }
-            string sub = hs.Gun ? (hs.W.HeatPer > 0 ? (hs.Overheat ? "과열" : $"열 {hs.Heat:0}%") : hs.ReloadT > 0 ? "장전 중" : $"{hs.Mag}/{hs.W.Mag}") : "근접";
+            string sub = hs.Charge > 0 ? $"충전 {hs.Charge / hs.W.ChargeTime * 100:0}%" : hs.Gun || hs.W.Saw ? (hs.W.HeatPer > 0 ? (hs.Overheat ? "과열" : $"열 {hs.Heat:0}%") : hs.ReloadT > 0 ? "장전 중" : $"{hs.Mag}/{hs.W.Mag}") : "근접";
             slots.Add((hk[h], hs.W.Name, pid, sub, hs.Gun ? (hs.ReloadT > 0 ? hs.ReloadT : 0) : hs.Cd, hs.Overheat));
         }
         string[] sk = { "E", "Q" };
-        for (int k = 0; k < 2; k++) { var w = me.Shoulder(k); int pid = Array.IndexOf(Db.Parts, me.L.D[7 + k]); slots.Add((sk[k], w != null ? w.Name : "없음", w != null ? pid : -1, "", w != null ? me.CdS[k] : 0, w == null)); }
+        for (int k = 0; k < 2; k++) { var w = me.Shoulder(k); int pid = Array.IndexOf(Db.Parts, me.L.D[7 + k]); string ss = me.LcT[k] >= 0 ? "충전" : me.ShieldT[k] > 0 ? $"방어 {me.ShieldT[k]:0.0}" : me.DroneT[k] > 0 ? $"드론 {me.DroneT[k]:0}" : ""; slots.Add((sk[k], w != null ? w.Name : "없음", w != null ? pid : -1, ss, w != null ? me.CdS[k] : 0, w == null)); }
         int kits = me.Bag.Count(Items.Kit) + me.Safe.Count(Items.Kit);
-        slots.Add(("G", "어설트 펄스", -2, $"x{me.PulseLeft}", me.CdG, me.PulseLeft <= 0));
+        bool passive = me.L.Expansion == 40;
+        slots.Add(("G", Db.Parts[me.L.Expansion].Name, -2, passive ? (me.PulseLeft > 0 ? "대기" : "사용됨") : $"x{me.PulseLeft}", passive ? 0 : me.CdG, me.PulseLeft <= 0));
         slots.Add(("T", "수리 키트", -3, $"x{kits}", 0, kits <= 0));
         float total = slots.Count * sz + (slots.Count - 1) * gap + 14, x = cx - total / 2, y = H - top;
         DrawRect(new Rect2(x - 8, y - 22, total + 16, sz + 30), new Color(0, 0, 0, .45f));
@@ -484,6 +485,10 @@ public partial class Hud : Control
             Bar(cx - 220, H - 88, 440, 5, me.StaggerT > 0 ? 1 : me.Imp / me.L.Stability, me.StaggerT > 0 ? white : new Color(1, .7f, .1f));
             if (me.StaggerT > 0) Txt("스태거", cx - 100, H - 222, 18, white, HorizontalAlignment.Center, 200);
             Bar(cx - 220, H - 74, 440, 16, me.Ap / me.L.MaxAp, new Color(.3f, .85f, .5f)); Txt($"AP {me.Ap:0}", cx - 216, H - 61, 14, white);
+            // 재생 쉴드: AP 막대 위에 겹쳐 그린다(맞으면 번쩍, 다 깎이면 빈 테두리)
+            if (me.Shield > 0) DrawRect(new Rect2(cx - 220, H - 74, 440 * me.Shield / me.L.ShieldMax, 16), me.ShieldHit > 0 ? new Color(1, 1, 1, .75f) : new Color(.35f, .8f, 1, .55f));
+            else DrawRect(new Rect2(cx - 220, H - 74, 440, 16), new Color(.35f, .8f, 1, .25f + .2f * Mathf.Sin(age * 10)), false, 2);
+            Txt($"쉴드 {me.Shield:0}" + (me.BarrierHp > 0 ? $"   장막 {me.BarrierHp:0}" : ""), cx + 60, H - 61, 14, new Color(.6f, .9f, 1), HorizontalAlignment.Right, 156);
             Bar(cx - 220, H - 50, 440, 10, me.En / me.L.EnMax, me.Exhausted ? new Color(.9f, .2f, .2f) : new Color(.3f, .7f, 1f));
             if (me.Exhausted) Txt("EN 고갈: 착지해서 회복", cx - 100, H - 222, 16, new Color(1, .4f, .3f), HorizontalAlignment.Center, 200);
             if (me.Aiming) { var wd = me.Hands[0].Gun ? me.Hands[0].W : me.Hands[1].Gun ? me.Hands[1].W : null; float dist = me.Target != null && me.TargetT > 2.3f ? me.Target.Aim.DistanceTo(me.Center) : -1; if (dist > 0 && wd != null) { float k = me.L.AimRange / 140f; Txt(dist <= wd.Ideal * k ? $"{dist:0}m 이상 거리" : dist <= wd.Eff * k ? $"{dist:0}m 유효" : $"{dist:0}m 도탄", cx - 60, cy - 30, 14, dist <= wd.Ideal * k ? new Color(.5f, 1, .6f) : dist <= wd.Eff * k ? new Color(1, .9f, .4f) : new Color(.6f, .6f, .6f), HorizontalAlignment.Center, 120); } }
@@ -528,7 +533,7 @@ public partial class Hud : Control
             if (bannerT > 0 && !Bag.Visible) { float a = Mathf.Min(1, bannerT); Txt(banner, cx - 400, H * .22f, 36, new Color(1, 1, 1, a), HorizontalAlignment.Center, 800); Txt(bannerSub, cx - 400, H * .22f + 30, 17, new Color(1, .9f, .6f, a), HorizontalAlignment.Center, 800); }
             if (age < 25 && !Bag.Visible)
             {
-                string[] help = { "WASD 걷기 / Ctrl 짧게: 회피(누른 직후 0.2초 무적) / Ctrl 길게: 360도 부스트", "엄폐물 쪽으로 가며 Ctrl: 엄폐 (A·D 이동, S 나가기, W+Ctrl 넘기)", "엄폐 중 우클릭: 몸을 내밀어 조준 / 쏘기만 하면: 눈먼 사격", "Space 점프, 계속 누르면 상승", "좌클릭 오른손 / F 왼손 / E 오른어깨 / Q 왼어깨 (칼: 이어 누르면 연속, 길게: 찌르기)", "R 장전 / T 수리 / G 펄스 / C 수색·탈출 호출 / Tab 가방 / M 지도 / V 핑" };
+                string[] help = { "WASD 걷기 / Ctrl 짧게: 회피(누른 직후 0.2초 무적) / Ctrl 길게: 360도 부스트", "엄폐물 쪽으로 가며 Ctrl: 엄폐 (A·D 이동, S 나가기, W+Ctrl 넘기)", "엄폐 중 우클릭: 몸을 내밀어 조준 / 쏘기만 하면: 눈먼 사격", "Space 점프, 계속 누르면 상승 (4족: 공중에서 길게 = 호버) / Shift 그라운드 부스트 / X 퀵 턴", "좌클릭 오른손 / F 왼손 / E 오른어깨 / Q 왼어깨 (칼: 이어 누르면 연속, 길게: 찌르기)", "R 장전 / T 수리 / G 확장 기능 / C 수색·탈출 호출 / Tab 가방 / M 지도 / V 핑" };
                 for (int i = 0; i < help.Length; i++) Txt(help[i], 24, 150 + i * 22, 15, new Color(.8f, .9f, 1));
             }
         }

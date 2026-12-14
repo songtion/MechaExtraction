@@ -29,7 +29,7 @@ public static class MechModel
     static MeshInstance3D Rot(MeshInstance3D m, float x, float y, float z) { m.RotationDegrees = new Vector3(x, y, z); return m; }
 
     // 자리별로 묶는다: Slot0 머리 장비, Slot1 코어, Slot2 팔(어깨·아래팔 두 묶음), Slot3 다리, Slot4 부스터, Slot5 오른손 무기, Slot6 왼손 무기, Slot7 오른어깨 무기, Slot8 왼어깨 무기. Body는 맨몸.
-    public static IEnumerable<Node3D> Groups(Node3D model) { foreach (var n in model.FindChildren("Slot?", "Node3D", true, false)) yield return (Node3D)n; yield return (Node3D)model.FindChild("Body", true, false); }
+    public static IEnumerable<Node3D> Groups(Node3D model) { foreach (var n in model.FindChildren("Slot*", "Node3D", true, false)) yield return (Node3D)n; yield return (Node3D)model.FindChild("Body", true, false); }
     public static Node3D SlotNode(Node3D model, int s) => (Node3D)model.FindChild("Slot" + s, true, false);
 
     public static Node3D Build(Node3D parent, Loadout l)
@@ -58,12 +58,29 @@ public static class MechModel
             M.Box(knee, new Vector3(0, -.415f, .09f), new Vector3(.05f, .09f, .05f), Joint);                            // 굽
             if (legId == 14) Rot(M.Box(knee, new Vector3(0, -.1f, .13f), new Vector3(.07f, .3f, .08f), legs * .8f), -25, 0, 0);      // 역관절 보조 다리
             if (legId == 15) M.Box(knee, new Vector3(s * .085f, -.22f, 0), new Vector3(.05f, .26f, .2f), legs * .8f);               // 중장 다리 측면 장갑
+            if (legId == 29)
+            {   // 탱크 레그: 발 밑에 무한궤도
+                M.Box(knee, new Vector3(s * .02f, -.43f, 0), new Vector3(.16f, .12f, .46f), new Color(.15f, .15f, .16f));
+                M.Box(knee, new Vector3(s * .02f, -.36f, 0), new Vector3(.17f, .04f, .4f), legs);
+                foreach (float z in new[] { -.17f, 0f, .17f }) Cyl(knee, new Vector3(s * .02f, -.43f, z), new Vector3(.055f, .09f, .055f), Joint, new Vector3(0, 0, 90));
+            }
             if (legId == 16)
             {   // 롤러 레그: 발바닥에 바퀴 두 개와 바퀴 덮개
                 foreach (float z in new[] { -.14f, .07f }) Cyl(knee, new Vector3(0, -.47f, z), new Vector3(.05f, .07f, .05f), new Color(.12f, .12f, .14f), new Vector3(0, 0, 90));
                 M.Box(knee, new Vector3(0, -.44f, -.03f), new Vector3(.14f, .03f, .32f), legs * .7f);
                 M.Box(knee, new Vector3(s * .075f, -.3f, 0), new Vector3(.03f, .12f, .14f), new Color(1, .85f, .3f), true);
             }
+        }
+        if (legId == 30)
+        {   // 4족 레그: 엉덩이 뒤로 다리 한 쌍을 더 단다
+            foreach (int s in new[] { -1, 1 })
+            {
+                var rh = Piv(g3, s > 0 ? "RearR" : "RearL", new Vector3(s * .14f, .8f, .22f));
+                Rot(M.Box(rh, new Vector3(s * .05f, -.12f, .12f), new Vector3(.09f, .3f, .1f), legs), 40, 0, 0);
+                Rot(M.Box(rh, new Vector3(s * .08f, -.48f, .26f), new Vector3(.08f, .52f, .09f), White), -12, 0, 0);
+                M.Box(rh, new Vector3(s * .08f, -.75f, .2f), new Vector3(.11f, .06f, .2f), legs);
+            }
+            M.Box(g3, new Vector3(0, .82f, .15f), new Vector3(.26f, .1f, .2f), legs * .8f);
         }
         // ----- 몸(수트) -----
         M.Box(body, new Vector3(0, .9f, 0), new Vector3(.22f, .12f, .15f), Suit);
@@ -144,6 +161,13 @@ public static class MechModel
             var sg = Piv(upper, k == 0 ? "Slot7" : "Slot8", new Vector3(s * .2f, 1.42f, .06f));
             sm[k] = ShoulderWeapon(sg, d, s);
         }
+        // ----- 내장·확장: FCS는 머리 옆 안테나, 제너레이터는 등 배터리, 확장 기능은 가슴 발광 문양 -----
+        var g9 = Piv(upper, "Slot9", Vector3.Zero); var g10 = Piv(upper, "Slot10", Vector3.Zero); var g11 = Piv(upper, "Slot11", Vector3.Zero);
+        M.Box(g9, new Vector3(-.13f, 1.6f, .03f), new Vector3(.025f, .2f, .025f), l.D[9].Col);
+        M.Box(g9, new Vector3(-.13f, 1.71f, .03f), new Vector3(.04f, .04f, .04f), l.D[9].Col, true);
+        M.Box(g10, new Vector3(0, 1.08f, .19f), new Vector3(.15f, .13f, .08f), l.D[10].Col * .8f);
+        M.Box(g10, new Vector3(0, 1.08f, .235f), new Vector3(.11f, .03f, .01f), l.D[10].Col, true);
+        M.Box(g11, new Vector3(0, 1.235f, -.115f), new Vector3(.05f, .05f, .02f), l.D[11].Col, true);
         r.Anim = new MechAnim(r) { MuzzleR = muz[0], MuzzleL = muz[1], TipR = tips[0], TipL = tips[1], BaseR = bases[0], BaseL = bases[1], ShoulderR = sm[0], ShoulderL = sm[1] };
         r.Anim.Apply(1, new Pose { Ground = true, Swing = -1 });
         return r;
@@ -156,11 +180,13 @@ public static class MechModel
         var wd = W.Get(w); if (wd == null) return;
         if (!wd.Melee)
         {
-            float gl = w == Wpn.Gatling ? .95f : w == Wpn.Shotgun ? .5f : .72f, gw = w == Wpn.Gatling ? .11f : w == Wpn.Shotgun ? .095f : .06f;
+            float gl = w switch { Wpn.Gatling => .95f, Wpn.Shotgun or Wpn.Flamer => .5f, Wpn.Handgun or Wpn.LaserPistol => .36f, Wpn.Smg => .45f, Wpn.Bazooka => 1.05f, Wpn.Coil or Wpn.Laser => .9f, Wpn.Needle => .8f, _ => .72f };
+            float gw = w switch { Wpn.Gatling => .11f, Wpn.Shotgun => .095f, Wpn.Bazooka or Wpn.Grenade => .14f, Wpn.HandMissile => .16f, Wpn.Flamer => .1f, _ => .06f };
             M.Box(el, new Vector3(x, -.16f, 0), new Vector3(.07f, .26f, .09f), col * .55f);                     // 기관부
             M.Box(el, new Vector3(x, -.16f - gl / 2, 0), new Vector3(gw, gl, gw), Joint);                        // 총열
             if (w == Wpn.Gatling) foreach (int k in new[] { -1, 1 }) M.Box(el, new Vector3(x + k * .035f, -.2f - gl / 2, 0), new Vector3(.03f, gl * .9f, .03f), Joint * .7f);
             M.Box(el, new Vector3(x, -.06f, .07f), new Vector3(.05f, .14f, .07f), col * .8f);                   // 탄창
+            if (wd.Energy || wd.Beam) M.Box(el, new Vector3(x + s * .036f, -.16f - gl / 2, 0), new Vector3(.012f, gl * .8f, .03f), wd.Tint, true);   // 에너지 무기: 빛나는 코일
             muzzle = Piv(el, "Muzzle", new Vector3(x, -.18f - gl, 0));
         }
         else
@@ -168,20 +194,49 @@ public static class MechModel
             bool pile = w == Wpn.HeavyBlade; float bl = 1f;
             M.Box(el, new Vector3(x, -.14f, 0), new Vector3(.06f, .22f, .1f), col * .55f);
             if (pile) { M.Box(el, new Vector3(x, -.45f, 0), new Vector3(.05f, .5f, .05f), new Color(.9f, .9f, .95f)); M.Box(el, new Vector3(x, -.24f, 0), new Vector3(.11f, .2f, .13f), col * .8f); }
-            else M.Box(el, new Vector3(x, -.25f - .42f * bl, 0), new Vector3(.022f, .84f * bl, .1f), new Color(.4f, 1f, .9f), true);
+            else if (w == Wpn.Saw) { M.Box(el, new Vector3(x, -.6f, 0), new Vector3(.05f, .7f, .14f), new Color(.75f, .75f, .8f)); M.Box(el, new Vector3(x, -.6f, -.075f), new Vector3(.03f, .7f, .02f), new Color(.3f, .3f, .3f)); bl = .85f; }
+            else if (w == Wpn.Baton) { M.Box(el, new Vector3(x, -.5f, 0), new Vector3(.045f, .5f, .045f), new Color(.2f, .2f, .22f)); M.Box(el, new Vector3(x, -.75f, 0), new Vector3(.07f, .08f, .07f), new Color(1, .95f, .4f), true); bl = .6f; }
+            else if (w == Wpn.Lance) { M.Box(el, new Vector3(x, -.75f, 0), new Vector3(.035f, 1.1f, .035f), new Color(.4f, 1, .6f), true); M.Box(el, new Vector3(x, -.3f, 0), new Vector3(.09f, .12f, .12f), col * .8f); bl = 1.35f; }
+            else
+            {
+                bl = w == Wpn.WaveBlade ? 1.3f : w == Wpn.Slicer ? .55f : 1f; var bc = w == Wpn.Slicer ? new Color(.9f, .4f, 1) : w == Wpn.WaveBlade ? new Color(.6f, .85f, 1) : new Color(.4f, 1f, .9f);
+                M.Box(el, new Vector3(x, -.25f - .42f * bl, 0), new Vector3(w == Wpn.WaveBlade ? .04f : .022f, .84f * bl, w == Wpn.WaveBlade ? .16f : .1f), bc, true);
+                if (w == Wpn.Slicer) M.Box(el, new Vector3(x, -.25f - .42f * bl, 0), new Vector3(.022f, .1f, .84f * bl), bc, true);   // 십자 날
+            }
             bbase = Piv(el, "BladeBase", new Vector3(x, -.25f, 0)); tip = Piv(el, "BladeTip", new Vector3(x, -.25f - (pile ? .45f : .84f * bl), 0));
+            if (w == Wpn.Saw || w == Wpn.Baton || w == Wpn.Lance) muzzle = tip;
         }
     }
     // 어깨 무기: 미사일 포드 또는 캐논. 발사 위치 노드를 돌려준다
     static Node3D ShoulderWeapon(Node3D g, PartDef d, int s)
     {
         var col = d.Price == 0 ? new Color(.55f, .57f, .62f) : d.Col;
-        if (d.Wpn == Wpn.Missile4 || d.Wpn == Wpn.Missile8)
+        var wd = W.Get(d.Wpn);
+        if (wd != null && wd.SKind == 5)
+        {   // 방패: 어깨 앞으로 내린 판
+            M.Box(g, new Vector3(s * .06f, -.02f, -.12f), new Vector3(.04f, .3f, .26f), col * .8f);
+            M.Box(g, new Vector3(s * .085f, -.02f, -.12f), new Vector3(.01f, .22f, .2f), new Color(.4f, .8f, 1), true);
+            return Piv(g, "Muzzle", new Vector3(s * .06f, .0f, -.2f));
+        }
+        if (wd != null && wd.SKind == 6)
+        {   // 드론 거치대: 작은 원반 둘
+            foreach (float z in new[] { -.05f, .1f }) { Cyl(g, new Vector3(s * .03f, .1f, z), new Vector3(.09f, .03f, .09f), col * .8f, Vector3.Zero); M.Box(g, new Vector3(s * .03f, .12f, z), new Vector3(.04f, .02f, .04f), wd.Tint, true); }
+            return Piv(g, "Muzzle", new Vector3(s * .03f, .2f, 0));
+        }
+        if (wd != null && (wd.SKind == 4 || wd.SKind == 7))
+        {   // 광선 캐논·유탄 캐논: 굵고 긴 포신
+            bool las = wd.SKind == 4;
+            M.Box(g, new Vector3(s * .02f, .06f, .05f), new Vector3(.16f, .16f, .3f), col * .8f);
+            M.Box(g, new Vector3(s * .02f, .08f, -.4f), new Vector3(las ? .09f : .12f, las ? .09f : .12f, las ? .8f : .6f), Joint);
+            if (las) M.Box(g, new Vector3(s * .02f, .135f, -.4f), new Vector3(.03f, .01f, .7f), wd.Tint, true);
+            return Piv(g, "Muzzle", new Vector3(s * .02f, .08f, las ? -.82f : -.72f));
+        }
+        if (wd != null && wd.SKind is 0 or 2 or 3)
         {
-            float h = d.Wpn == Wpn.Missile8 ? .2f : .14f;
+            bool big = d.Wpn == Wpn.Missile8 || d.Wpn == Wpn.VMissile; float h = big ? .2f : .14f;
             M.Box(g, new Vector3(s * .03f, .05f, 0), new Vector3(.16f, h, .22f), col * .8f);
             M.Box(g, new Vector3(s * .03f, .05f, -.115f), new Vector3(.14f, h * .8f, .01f), Joint);
-            for (int i = 0; i < (d.Wpn == Wpn.Missile8 ? 4 : 2); i++) M.Box(g, new Vector3(s * .03f + (i % 2 - .5f) * .06f, .05f + (i / 2 - .25f) * .07f, -.122f), new Vector3(.035f, .035f, .01f), new Color(1, .6f, .3f), true);
+            for (int i = 0; i < (big ? 4 : 2); i++) M.Box(g, new Vector3(s * .03f + (i % 2 - .5f) * .06f, .05f + (i / 2 - .25f) * .07f, -.122f), new Vector3(.035f, .035f, .01f), wd.Energy ? wd.Tint : new Color(1, .6f, .3f), true);
         }
         else if (d.Wpn == Wpn.Cannon)
         {

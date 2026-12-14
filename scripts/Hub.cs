@@ -16,7 +16,7 @@ public partial class StatBars : Control
             ("AP(내구)", a.MaxAp, b.MaxAp, 6500, false), ("EN 용량", a.EnMax, b.EnMax, 2000, false), ("EN 회복", a.EnRegen, b.EnRegen, 650, false),
             ("이동 속도", a.SpeedMult(0) * 100, b.SpeedMult(0) * 100, 130, false), ("부품 무게", a.Weight, b.Weight, 70, true), ("적재 한계", a.Load, b.Load, 120, false),
             ("남는 적재", a.Load - a.Weight, b.Load - b.Weight, 60, false), ("가방 칸", a.BagSlots, b.BagSlots, 25, false), ("유효 조준", a.AimRange, b.AimRange, 260, false),
-            ("자세 안정", a.Stability, b.Stability, 2300, false), ("회피 횟수", a.QbCount, b.QbCount, 20, false), ("총 초당 피해", a.Dps, b.Dps, 600, false), ("EN 부하", a.D[1].B * a.K(1) - a.EnRegen, b.D[1].B * b.K(1) - b.EnRegen, 150, true),
+            ("자세 안정", a.Stability, b.Stability, 2300, false), ("회피 횟수", a.QbCount, b.QbCount, 20, false), ("총 초당 피해", a.Dps, b.Dps, 600, false), ("EN 부하", a.D[1].B * a.K(1) * a.D[10].B * a.K(10) - a.EnRegen, b.D[1].B * b.K(1) * b.D[10].B * b.K(10) - b.EnRegen, 150, true), ("재생 쉴드", a.ShieldMax, b.ShieldMax, 800, false),
         };
         // 무기 자리는 무기 자체의 수치도 견준다
         foreach (var (nm, wa, wb) in new[] { ("오른손", a.Wp(0), b.Wp(0)), ("왼손", a.Wp(1), b.Wp(1)), ("오른어깨", a.Wp(2), b.Wp(2)), ("왼어깨", a.Wp(3), b.Wp(3)) })
@@ -62,10 +62,13 @@ public partial class Hub : Node
         new[] { (new Vector3(-.28f, .66f, -.02f), new Vector3(.16f, .55f, .2f)) },                                                 // 왼손
         new[] { (new Vector3(.21f, 1.5f, -.05f), new Vector3(.2f, .2f, .4f)) },                                                    // 오른어깨
         new[] { (new Vector3(-.21f, 1.5f, -.05f), new Vector3(.2f, .2f, .4f)) },                                                   // 왼어깨
+        new[] { (new Vector3(-.13f, 1.82f, .03f), new Vector3(.14f, .14f, .14f)) },                                                // FCS(머리 위 안테나)
+        new[] { (new Vector3(0, 1.0f, .26f), new Vector3(.2f, .16f, .12f)) },                                                      // 제너레이터(등)
+        new[] { (new Vector3(0, 1.32f, -.2f), new Vector3(.12f, .1f, .08f)) },                                                     // 확장 기능(가슴)
     };
     const uint PickLayer = 8;
     static readonly Vector3 HomePos = new(0, 1.2f, -4.6f), HomeLook = new(0, .98f, 0);
-    static readonly Vector3[] LabelOff = { new(-.55f, .2f, 0), new(-.7f, 0, 0), new(.5f, .05f, 0), new(.6f, -.1f, 0), new(.45f, .45f, 0), new(.45f, -.25f, 0), new(-.45f, -.25f, 0), new(.4f, .22f, 0), new(-.4f, .22f, 0) };
+    static readonly Vector3[] LabelOff = { new(-.55f, .2f, 0), new(-.7f, 0, 0), new(.5f, .05f, 0), new(.6f, -.1f, 0), new(.45f, .45f, 0), new(.45f, -.25f, 0), new(-.45f, -.25f, 0), new(.4f, .22f, 0), new(-.4f, .22f, 0), new(-.35f, .12f, 0), new(.45f, -.2f, 0), new(-.65f, .12f, 0) };
     float spin; bool dragging, dragged;
 
     public override void _Ready()

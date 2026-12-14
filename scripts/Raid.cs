@@ -212,14 +212,18 @@ public partial class Raid : Node3D
     public void EnemyMelee(int target, float dmg, Vector3 at)
     { Fx.Boom(this, at, 2.5f, new Color(1, .3f, .2f)); if (target == Main.Net.MyId && Me != null && Me.Center.DistanceTo(at) < 5) Me.TakeDamage(dmg, false, 260, at); }
     public void ClearEProj(Vector3 c, float r) { foreach (var p in eprojs) if (IsInstanceValid(p) && p.Kind != 3 && p.Kind != 2 && p.Kind != 6 && p.GlobalPosition.DistanceTo(c) < r) p.Pop(); }
-    public void SpawnPProj(bool mine, int kind, Vector3 pos, Vector3 vel, Vector3 aim, float dmg, float imp, float direct, float blast)
-    { var p = new PProj { Mine = mine, Kind = kind, Vel = vel, AimPoint = aim, Dmg = dmg, Imp = imp, Direct = direct, Blast = blast, Position = pos }; AddChild(p); }
+    public void SpawnPProj(bool mine, int kind, Vector3 pos, Vector3 vel, Vector3 aim, float dmg, float imp, float direct, float blast, float steer = .7f, float delay = 0, bool split = false, Color? tint = null)
+    { var p = new PProj { Mine = mine, Kind = kind, Vel = vel, AimPoint = aim, Dmg = dmg, Imp = imp, Direct = direct, Blast = blast, Position = pos, Steer = steer, Delay = delay, Split = split, Tint = tint ?? new Color(1, .8f, .3f) }; AddChild(p); }
     public void RemoteFx(int kind, Vector3 a, Vector3 b)
     {
         if (kind == 0) { Fx.Tracer(this, a, b, new Color(.7f, 1, .8f)); Vfx.MuzzleFlash(this, a, (b - a).Normalized(), new Color(1, .8f, .4f)); Vfx.Impact(this, a, b); }
         else if (kind == 1 || kind == 2) { var p = new PProj { Kind = kind - 1, Vel = (b - a).Normalized() * (kind == 1 ? 34 : 160), AimPoint = b, Position = a }; AddChild(p); }
         else if (kind == 3) Fx.Boom(this, a, 3.2f, new Color(.4f, 1, .9f), .15f);
         else if (kind == 4) Fx.Boom(this, a, 15, new Color(.5f, .9f, 1), .35f);
+        else if (kind == 5) Fx.Tracer(this, a, b, new Color(.4f, .95f, 1), .09f, .1f);                     // 광선·드론
+        else if (kind == 6) { var dm = new Fade { Mesh = new SphereMesh { Radius = 8, Height = 16 }, MaterialOverride = M.Mat(new Color(.4f, 1, .8f), true, .12f), Life = 8 }; AddChild(dm); dm.GlobalPosition = a; }   // 보호 펄스
+        else if (kind == 7) { Fx.Tracer(this, a, b, new Color(.4f, .95f, 1), .4f, .3f); Fx.Boom(this, b, 1.5f, new Color(.4f, .95f, 1), .15f); }   // 관통 광선
+        else if (kind >= 10 && kind <= 14) { int pk = kind - 10; var p = new PProj { Kind = pk, Vel = pk == 2 ? (b - a) / 1.5f + Vector3.Up * 15 : (b - a).Normalized() * (pk == 0 ? 30 : 80), AimPoint = b, Position = a }; AddChild(p); }
     }
     public void SetAvatarLoadout(int peer, int[] defs) { if (Avatars.TryGetValue(peer, out var a)) a.Setup(defs, Main.Net.Players.GetValueOrDefault(peer, "?")); }
     public void AvatarState(int peer, Vector3 p, float yaw, int flags) { if (Avatars.TryGetValue(peer, out var a)) { float gap = Mathf.Max(.02f, Time - a.LastT); a.Vel = a.Vel.Lerp((p - a.TPos) / gap, .6f); a.LastT = Time; a.TPos = p; a.TYaw = yaw; a.Flags = flags; } }

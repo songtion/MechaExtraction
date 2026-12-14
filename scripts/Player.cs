@@ -30,14 +30,32 @@ public partial class Avatar : Node3D
 // 플레이어 미사일·캐논. 락온 없이 조준한 지점으로 날아간다. Mine 인 것만 피해를 준다.
 public partial class PProj : Node3D
 {
-    public bool Mine; public int Kind; public Vector3 AimPoint, Vel; public float Dmg, Imp, Direct = 1.2f, Blast = 3.5f, Life = 5, Steer = .7f;
-    public override void _Ready() { M.Box(this, Vector3.Zero, Kind == 0 ? new Vector3(.12f, .12f, .5f) : new Vector3(.3f, .3f, .6f), Kind == 0 ? new Color(1, .8f, .3f) : new Color(.4f, .8f, 1), true); }
+    // Kind: 0 유도 미사일 / 1 직사 포탄 / 2 포물선 유탄 / 3 플라스마 탄 / 4 바늘
+    public bool Mine, Split; public int Kind; public Vector3 AimPoint, Vel; public float Dmg, Imp, Direct = 1.2f, Blast = 3.5f, Life = 5, Steer = .7f, Delay; public Color Tint = new(1, .8f, .3f);
+    public override void _Ready()
+    {
+        var (size, col) = Kind switch
+        {
+            0 => (new Vector3(.12f, .12f, .5f), Tint), 2 => (new Vector3(.28f, .28f, .28f), new Color(.6f, .65f, .3f)), 3 => (new Vector3(.35f, .35f, .35f), new Color(.75f, .45f, 1)),
+            4 => (new Vector3(.06f, .06f, .9f), new Color(1, .95f, .4f)), _ => (new Vector3(.3f, .3f, .6f), new Color(.4f, .8f, 1)),
+        };
+        M.Box(this, Vector3.Zero, size, col, true);
+        if (Kind == 2) Life = 8;
+    }
     public override void _PhysicsProcess(double d)
     {
         float dt = (float)d; Life -= dt; Steer -= dt;
         var raid = Main.I.Raid; if (raid == null) { QueueFree(); return; }
         if (Life <= 0) { Explode(GlobalPosition, null, 0); return; }
-        if (Kind == 0)
+        if (Kind == 2) Vel += Vector3.Down * 20 * dt;   // 유탄은 포물선
+        if (Delay > 0) { Delay -= dt; Steer += dt; }  // 수직 미사일: 먼저 솟구친다
+        else if (Kind == 0 && Split && GlobalPosition.DistanceTo(AimPoint) < 32)
+        {   // 분열 미사일: 표적 근처에서 셋으로 갈라진다
+            var raid0 = Main.I.Raid;
+            for (int i = 0; i < 3; i++) { var side = Vel.Normalized().Cross(Vector3.Up).Normalized(); var v = (Vel.Normalized() + side * (i - 1) * .45f + Vector3.Up * .15f).Normalized() * Vel.Length(); raid0.AddChild(new PProj { Mine = Mine, Kind = 0, Vel = v, AimPoint = AimPoint + side * (i - 1) * 2.5f, Dmg = Dmg, Imp = Imp, Direct = Direct, Blast = Blast, Steer = .6f, Position = GlobalPosition, Tint = Tint }); }
+            Fx.Boom(raid0, GlobalPosition, 1.2f, Tint, .1f); QueueFree(); return;
+        }
+        else if (Kind == 0)
         {
             float sp = Mathf.Min(Vel.Length() + 120 * dt, 85);
             if (Steer > 0 && GlobalPosition.DistanceTo(AimPoint) > 4) Vel = Vel.Normalized().Slerp((AimPoint - GlobalPosition).Normalized(), Mathf.Min(1, 10 * dt)).Normalized() * sp; else Vel = Vel.Normalized() * sp;
@@ -55,7 +73,7 @@ public partial class PProj : Node3D
         if (raid != null)
         {
             float rad = Blast; if (Mine) Main.Net.Noise(p, 45);
-            Fx.Boom(raid, p, rad, new Color(1, .6f, .2f));
+            Fx.Boom(raid, p, rad, Kind == 3 ? new Color(.75f, .45f, 1) : Kind == 4 ? new Color(1, .95f, .4f) : Tint.R < .8f ? Tint : new Color(1, .6f, .2f));
             if (Mine)
             {
                 if (e != null) raid.PlayerHit(e, part, Dmg, Imp, Direct, p);
@@ -67,7 +85,7 @@ public partial class PProj : Node3D
 }
 
 // 손 무기 하나의 상태(탄창·장전·과열·재사용)
-public class HandSt { public WDef W; public int Mag; public float ReloadT, ReloadMax = 1, ArZone, Heat, HeatLock, Cd; public bool Overheat; public int ArState;   // ArState 0 = 아직 안 누름, 1 = 성공, 2 = 실패(걸림)
+public class HandSt { public WDef W; public int Mag, BurstLeft; public float ReloadT, ReloadMax = 1, ArZone, Heat, HeatLock, Cd, Charge, BurstT, SawT; public bool Overheat; public int ArState;   // ArState 0 = 아직 안 누름, 1 = 성공, 2 = 실패(걸림)
     public float ReloadP => 1 - ReloadT / ReloadMax;
     public const float ArWidth = .14f;
     public void StartReload(float t) { ReloadT = ReloadMax = t; ArState = 0; ArZone = .38f + GD.Randf() * .22f; } public bool Gun => W != null && !W.Melee; public bool Blade => W != null && W.Melee; }
@@ -84,7 +102,13 @@ public partial class Player : CharacterBody3D
     Node3D model; bool wasGround = true, trailOn; float lastVy; Vector3 trailTip, trailBase; float qbT, qbCd, enDelay, sendT, lungeT, recoil; Vector3 qbDir, lungeDir;
     public static float DbgOrbit;   // 점검용: 카메라만 옆으로 돌려 자세를 본다
     bool pSpace, pG, pR, pT, pQ, pE, pF, pL; float fov = 70, camDist = 3.4f, noiseT; int downs; bool fireR, fireL;
-    public int PulseLeft = 3;   // 어설트 펄스는 출격당 3회
+    public int PulseLeft = 3;   // 확장 기능 남은 횟수(어설트 펄스 3, 장막·보호 펄스 2, 최후 장갑 1)
+    // 재생 쉴드(헤일로식): AP 앞에서 먼저 깎이고, 4초 동안 안 맞으면 2초에 걸쳐 다시 찬다
+    public float Shield, ShieldWait, ShieldHit;
+    public float BarrierHp, BarrierT, DomeT; Vector3 domePos; bool terminalUsed; Node3D domeMesh;
+    // 어깨: 펄스 방패 지속, 광선 캐논 충전, 드론 지속
+    public readonly float[] ShieldT = new float[2], LcT = { -1, -1 }, DroneT = new float[2]; readonly float[] droneFire = new float[2]; readonly List<MeshInstance3D>[] drones = { new(), new() };
+    float turnLeft, airT; bool pShift, pX; public bool GroundBoost;
     public float CdK, KitT = -1;   // 부스트 킥 재사용, 수리 키트 시전
     Raid raid => Main.I.Raid;
     public float Speed => Velocity.Length();
@@ -95,7 +119,7 @@ public partial class Player : CharacterBody3D
     {
         var S = Main.S;
         L = Loadout.From(S.EquipDefs(), S.EquipLvs());
-        Ap = L.MaxAp; En = L.EnMax;
+        Ap = L.MaxAp; En = L.EnMax; Shield = L.ShieldMax; PulseLeft = L.Expansion == 25 ? 3 : L.Expansion == 40 ? 1 : 2;
         for (int h = 0; h < 2; h++) { Hands[h].W = W.Get(L.Wp(h)); Hands[h].Mag = Hands[h].W?.Mag ?? 0; }
         Bag = new Grid(5, L.BagRows); Safe = new Grid(2, 2);                 // 안전 주머니(2x2)는 따로
         var stash = S.StashGrid;
@@ -123,7 +147,7 @@ public partial class Player : CharacterBody3D
     static bool Edge(ref bool prev, bool now) { bool r = now && !prev; prev = now; return r; }
     Basis CamBasis => Basis.FromEuler(new Vector3(Pitch + recoil, Yaw, 0));
     public Vector3 AimDir => -CamBasis.Z;
-    float JumpV => L.ReverseJoint ? T.Jump * 1.6f : L.Roller ? T.Jump * .7f : T.Jump;
+    float JumpV => L.ReverseJoint ? T.Jump * 1.6f : L.Roller ? T.Jump * .7f : L.Tank ? T.Jump * .5f : L.Quad ? T.Jump * 1.25f : T.Jump;
 
     // ===== 출격 연출: 땅의 해치가 열리고 지하 리프트가 기체를 밀어 올린다 =====
     bool introOn, introHit; float introAge; Vector3 introBase; Node3D introRoot, doorA, doorB, plat; MeshInstance3D hole;
@@ -213,6 +237,11 @@ public partial class Player : CharacterBody3D
         Aiming = cap && In.Btn(MouseButton.Right);
         bool space = cap && In.Key(Key.Space), spaceE = space && !pSpace; pSpace = space;
         bool ctrl = cap && In.Key(Key.Ctrl), ctrlE = ctrl && !pCtrl; pCtrl = ctrl; ctrlHeld = ctrl ? ctrlHeld + dt : 0;
+        bool shift = cap && In.Key(Key.Shift);
+        if (ground) airT = 0; else airT += dt;
+        // X: 퀵 턴. EN을 써서 0.25초 만에 뒤로 돈다
+        if (Edge(ref pX, cap && In.Key(Key.X)) && turnLeft <= 0 && !Exhausted && StaggerT <= 0 && !InCover) { turnLeft = Mathf.Pi; En -= 200 * mul; consuming = true; Vfx.BoostBurst(raid, Center, -fwd); }
+        if (turnLeft > 0) { float st = Mathf.Min(turnLeft, 12.5f * dt); Yaw += st; turnLeft -= st; }
 
         // ----- 엄폐: 엄폐물 쪽으로 움직이며 Ctrl -----
         var space3 = GetWorld3D().DirectSpaceState;
@@ -259,7 +288,7 @@ public partial class Player : CharacterBody3D
         }
         // ----- Ctrl 짧게: 타이밍 회피(누른 직후 0.2초 무적). 길게: 회피에서 이어서 360도 부스트 -----
         if (ctrlE && qbCd <= 0 && !Exhausted && StaggerT <= 0 && lungeT <= 0)
-        { qbDir = wish.LengthSquared() > 0 ? wish : -fwd; qbT = T.QbTime; qbCd = T.QbCd; InvT = T.DodgeInv; En -= T.QbCost * mul; consuming = true; raid.Hud.Kick(.4f); CancelKit(); Vfx.BoostBurst(raid, Center - qbDir * .3f, qbDir); if (ground) Vfx.Dust(raid, GlobalPosition, 1.1f, 5); }
+        { qbDir = wish.LengthSquared() > 0 ? wish : -fwd; qbT = T.QbTime; qbCd = T.QbCd; InvT = T.DodgeInv; En -= T.QbCost * L.QbCostMul * mul; consuming = true; raid.Hud.Kick(.4f); CancelKit(); Vfx.BoostBurst(raid, Center - qbDir * .3f, qbDir); if (ground) Vfx.Dust(raid, GlobalPosition, 1.1f, 5); }
         bool abWas = Ab; Ab = ctrl && ctrlHeld >= T.AbHold && !Exhausted && StaggerT <= 0 && BrakeT <= 0 && !InCover;
         if (Ab && !abWas) { if (En < T.AbStart) { Ab = false; ctrlHeld = -99; } else { En -= T.AbStart; abDir = AbWant(wish); qbT = 0; LeaveCover(); } }   // 시동 비용
         if (Ab) { CancelKit(); var want = AbWant(wish); float ang = abDir.AngleTo(want); float rate = wish.LengthSquared() > 0 ? 420 : T.AbTurn; if (ang > 2.6f) abDir = want; else if (ang > .001f) abDir = abDir.Slerp(want, Mathf.Min(1, Mathf.DegToRad(rate) * dt / ang)).Normalized(); }   // 선회 제한
@@ -284,23 +313,32 @@ public partial class Player : CharacterBody3D
         }
         else if (Ab)
         {   // Ctrl 부스트: WASD 방향으로 계속 난다
-            var v = abDir * T.AbSpeed * sp; hv = hv.MoveToward(new Vector3(v.X, 0, v.Z), 90 * dt);
+            var v = abDir * T.AbSpeed * sp * (L.Tank ? 1.15f : 1); hv = hv.MoveToward(new Vector3(v.X, 0, v.Z), 90 * dt);
             if (space) { vy = ground && spaceE ? Mathf.Max(vy, JumpV) : Mathf.MoveToward(vy, Mathf.Max(T.Ascend, v.Y), 60 * dt); En -= T.AscendDrain * mul * dt; ascending = true; }   // 부스트 중 Space: 앞으로 날면서 위로 오른다
             else vy = Mathf.MoveToward(vy, v.Y, 90 * dt);
             En -= T.AbDrain * mul * dt; consuming = true;
         }
         else if (!InCover)
         {
-            bool roll = L.Roller && ground;
-            float top = (ground ? (Aiming ? T.Walk * .6f : T.Walk) * (roll ? T.RollerMul : 1) : T.AirBoost) * sp;
-            hv = hv.MoveToward(wish * top, (ground ? (roll ? 12 : 45) : 22) * dt);   // 롤러는 천천히 붙고 천천히 선다(미끄러짐)
-            if (qbT > 0) { qbT -= dt; hv = qbDir * Mathf.Lerp(T.Walk * sp, T.QbSpeed * sp, qbT / T.QbTime); }
+            bool roll = (L.Roller || L.Tank) && ground;
+            // Shift: 그라운드 부스트. 땅에서 EN을 조금씩 쓰며 빠르게 미끄러진다
+            GroundBoost = shift && ground && wish.LengthSquared() > 0 && !Exhausted && !Aiming;
+            bool hover = L.Quad && !ground && space && airT > .9f && !Exhausted;
+            float top = (ground ? (Aiming ? T.Walk * .6f : T.Walk) * (roll ? T.RollerMul : 1) * (GroundBoost ? (L.Tank ? 2.2f : 1.9f) : 1) : T.AirBoost * (hover ? 1.15f : 1)) * sp;
+            hv = hv.MoveToward(wish * top, (ground ? (roll ? 12 : 45) : 22) * dt);   // 롤러·탱크는 천천히 붙고 천천히 선다(미끄러짐)
+            if (GroundBoost) { En -= 75 * mul * dt; consuming = true; }
+            if (qbT > 0) { qbT -= dt; hv = qbDir * Mathf.Lerp(T.Walk * sp, T.QbSpeed * sp * L.QbSpeedMul * (L.Tank ? .85f : 1), qbT / T.QbTime); }
             if (ground && spaceE) vy = JumpV;
-            else if (space && !ground && !Exhausted) { vy = Mathf.MoveToward(vy, T.Ascend, 45 * dt); En -= T.AscendDrain * mul * dt; consuming = true; ascending = true; }   // 점프 부스터: 공중에서 Space를 누르고 있으면 떠오른다
+            else if (hover) { vy = Mathf.MoveToward(vy, 0, 40 * dt); En -= 70 * mul * dt; consuming = true; ascending = true; }   // 4족: 공중에서 Space를 계속 누르면 제자리에 떠 있는다
+            else if (space && !ground && !Exhausted) { vy = Mathf.MoveToward(vy, T.Ascend * (L.Tank ? .7f : 1), 45 * dt); En -= T.AscendDrain * mul * dt; consuming = true; ascending = true; }   // 점프 부스터: 공중에서 Space를 누르고 있으면 떠오른다
             else if (!ground) vy = Mathf.Max(vy - T.Gravity * dt, -40);
         }
         else if (!ground) vy = Mathf.Max(vy - T.Gravity * dt, -40);
-        Boosting = ascending || Ab || qbT > 0;
+        Boosting = ascending || Ab || qbT > 0 || GroundBoost;
+        // 재생 쉴드
+        ShieldWait -= dt; ShieldHit -= dt; if (ShieldWait <= 0 && Shield < L.ShieldMax) Shield = Mathf.Min(L.ShieldMax, Shield + L.ShieldMax * .5f * dt);
+        BarrierT -= dt; if (BarrierT <= 0) BarrierHp = 0;
+        if (DomeT > 0) { DomeT -= dt; raid.ClearEProj(domePos, 8); if (DomeT <= 0 && IsInstanceValid(domeMesh)) domeMesh.QueueFree(); }
         if (consuming) enDelay = T.EnDelay; else { enDelay -= dt; if (enDelay <= 0) En = Mathf.Min(L.EnMax, En + L.EnRegen * (ground ? 1.6f : .6f) * dt); }
         if (En <= 0) { En = 0; Exhausted = true; }
         if (Exhausted && En >= L.EnMax * .3f) Exhausted = false;
@@ -375,11 +413,38 @@ public partial class Player : CharacterBody3D
         {
             var hs = Hands[h]; if (hs.W == null) continue; var w = hs.W;
             bool down = HandDown(h), edge = h == 0 ? Edge(ref pL, down) : Edge(ref pF, down);
+            if (w.HeatPer > 0) { hs.HeatLock -= dt; if (hs.HeatLock <= 0) hs.Heat = Mathf.Max(0, hs.Heat - w.Cool * dt); if (hs.Overheat && hs.Heat <= 0) hs.Overheat = false; }
             if (hs.Gun)
             {
                 if (hs.ReloadT > 0) { hs.ReloadT -= dt; if (hs.ReloadT <= 0) hs.Mag = w.Mag; }
-                if (w.HeatPer > 0) { hs.HeatLock -= dt; if (hs.HeatLock <= 0) hs.Heat = Mathf.Max(0, hs.Heat - w.Cool * dt); if (hs.Overheat && hs.Heat <= 0) hs.Overheat = false; }
-                if (down && hs.Cd <= 0 && hs.ReloadT <= 0 && !hs.Overheat && StaggerT <= 0) Fire(h, dir, rangeK);
+                bool can = hs.Cd <= 0 && hs.ReloadT <= 0 && !hs.Overheat && StaggerT <= 0;
+                if (hs.BurstLeft > 0)
+                {   // 점사: 정해진 발수를 짧은 간격으로 이어 쏜다
+                    hs.BurstT -= dt;
+                    if (hs.ReloadT > 0 || StaggerT > 0) hs.BurstLeft = 0;
+                    else if (hs.BurstT <= 0) { hs.BurstLeft--; hs.BurstT = w.BurstGap; Fire(h, dir, rangeK); }
+                }
+                else if (w.Mode == 1 || w.Mode == 2) { if (edge && can) { if (w.Mode == 2) { hs.BurstLeft = w.Burst; hs.BurstT = 0; } else Fire(h, dir, rangeK); } }
+                else if (w.Mode == 3)
+                {   // 충전식: 누르고 있으면 차오르고, 놓으면 쏜다(가득 차면 강한 한 발)
+                    if (down && can) hs.Charge = Mathf.Min(w.ChargeTime, hs.Charge + dt);
+                    else if (!down && hs.Charge > 0) { bool full = hs.Charge >= w.ChargeTime; hs.Charge = 0; if (can) Fire(h, dir, rangeK, full ? w.ChargeMult : 1, full); }
+                }
+                else if (down && can) Fire(h, dir, rangeK);
+            }
+            else if (w.Saw)
+            {   // 체인톱: 누르는 동안 앞의 적을 계속 갈아 낸다(과열식)
+                if (down && !hs.Overheat && StaggerT <= 0)
+                {
+                    hs.SawT -= dt; CancelKit(); if (h == 0) fireR = true; else fireL = true;
+                    if (hs.SawT <= 0)
+                    {
+                        hs.SawT = w.Rate; hs.Heat += w.HeatPer; hs.HeatLock = .4f; if (hs.Heat >= 100) { hs.Overheat = true; raid.Hud.Warn("체인톱 과열"); }
+                        var c = Center + dir * 2.4f; Fx.Boom(raid, c, .3f, new Color(1, .75f, .3f), .05f);
+                        foreach (var e in raid.Enemies.Values) { if (e.Dead) continue; var to = e.Aim - Center; if (to.Length() > w.Reach + e.Radius || to.Normalized().Dot(dir) < .3f) continue; raid.PlayerHit(e, e.NearestPart(c), w.Dmg * L.Dmg(h), w.Imp, w.Direct, c); raid.Hud.Kick(.2f); }
+                        if (noiseT <= 0) { noiseT = .5f; Main.Net.Noise(Center, 25); }
+                    }
+                }
             }
             else if (edge && StaggerT <= 0 && kickT < 0)
             {
@@ -435,16 +500,45 @@ public partial class Player : CharacterBody3D
         {
             var wb = Shoulder(k); bool press = k == 0 ? Edge(ref pE, In.Key(Key.E)) : Edge(ref pQ, In.Key(Key.Q));
             if (wb == null) continue;
+            float sk = L.Dmg(2 + k) * L.EnergyK(wb);
             if (press && CdS[k] <= 0 && StaggerT <= 0)
             {
-                CdS[k] = wb.Cd; CancelKit(); Main.Net.Noise(Center, 35);
-                if (wb.Id == Wpn.Cannon)
+                CdS[k] = wb.Cd; CancelKit(); if (wb.SKind != 5) Main.Net.Noise(Center, 35);
+                switch (wb.SKind)
                 {
-                    var mz = ShoulderPos(k); var v = (look.point - mz).Normalized() * wb.ProjSpeed;
-                    raid.SpawnPProj(true, 1, mz, v, look.point, wb.Dmg * L.Dmg(2 + k), wb.Imp, wb.Direct, wb.Blast); Main.Net.SendFx(2, mz, look.point); recoil += .03f;
-                    if (IsOnFloor()) BrakeT = .35f;
+                    case 1: case 7:
+                    {   // 직사 캐논 / 유탄 캐논(포물선). 탱크·4족이 아니면 땅에서 쏠 때 반동으로 잠깐 멈춘다
+                        var mz = ShoulderPos(k); bool arc = wb.SKind == 7;
+                        var v = arc ? Lob(mz, look.point, wb.ProjSpeed) : (look.point - mz).Normalized() * wb.ProjSpeed;
+                        raid.SpawnPProj(true, arc ? 2 : 1, mz, v, look.point, wb.Dmg * sk, wb.Imp, wb.Direct, wb.Blast); Main.Net.SendFx(arc ? 12 : 2, mz, look.point); recoil += .03f;
+                        if (IsOnFloor() && !L.HeavyOk) BrakeT = .35f;
+                        break;
+                    }
+                    case 4: LcT[k] = wb.ChargeTime; raid.Hud.Msg("광선 캐논 충전..."); if (!L.HeavyOk && IsOnFloor()) BrakeT = wb.ChargeTime + .25f; break;   // 긴 레이저: 충전 뒤 발사
+                    case 5: ShieldT[k] = wb.ChargeTime; break;
+                    case 6: DroneT[k] = wb.ChargeTime; droneFire[k] = .5f; SpawnDrones(k); break;
+                    default: missLeft[k] = wb.Salvo; missT[k] = 0; break;
                 }
-                else { missLeft[k] = wb.Salvo; missT[k] = 0; }
+            }
+            if (LcT[k] >= 0)
+            {
+                LcT[k] -= dt; var mz = ShoulderPos(k);
+                if (GD.Randf() < .5f) Fx.Boom(raid, mz, .35f + (1 - LcT[k] / wb.ChargeTime) * .4f, wb.Tint, .05f);
+                if (LcT[k] < 0) { PierceBeam(mz, AimDir, 420, wb.Dmg * sk, wb.Imp, wb.Direct, wb.Tint, .3f); recoil += .05f; raid.Hud.Kick(.9f); }
+            }
+            if (ShieldT[k] > 0) { ShieldT[k] -= dt; if (GD.Randf() < .3f) Fx.Boom(raid, Center + new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw)) * 1.1f, .9f, new Color(.4f, .8f, 1, .5f), .06f); }
+            if (DroneT[k] > 0)
+            {   // 드론: 내 양옆 위에 떠서 표적(없으면 조준한 적)을 쏜다
+                DroneT[k] -= dt; droneFire[k] -= dt; float t0 = (float)Time.GetTicksMsec() / 1000f;
+                for (int i = 0; i < drones[k].Count; i++) { var dn = drones[k][i]; if (!IsInstanceValid(dn)) continue; float a = t0 * 2.2f + i * Mathf.Pi + k * 1.3f; dn.GlobalPosition = dn.GlobalPosition.Lerp(Center + new Vector3(Mathf.Cos(a) * 1.6f, 1.4f + Mathf.Sin(t0 * 3 + i) * .2f, Mathf.Sin(a) * 1.6f), Mathf.Min(1, dt * 8)); }
+                var tg = Target != null && !Target.Dead && TargetT > 0 ? Target : lastLook;
+                if (droneFire[k] <= 0 && tg != null && !tg.Dead)
+                {
+                    droneFire[k] = wb.Rate;
+                    foreach (var dn in drones[k]) if (IsInstanceValid(dn) && dn.GlobalPosition.DistanceTo(tg.Aim) < wb.Eff && !raid.Blocked(dn.GlobalPosition, tg.Aim))
+                    { Fx.Tracer(raid, dn.GlobalPosition, tg.Aim, wb.Tint, .07f, .08f); raid.PlayerHit(tg, tg.NearestPart(dn.GlobalPosition), wb.Dmg * sk, wb.Imp, wb.Direct, tg.Aim); Main.Net.SendFx(5, dn.GlobalPosition, tg.Aim); }
+                }
+                if (DroneT[k] <= 0) { foreach (var dn in drones[k]) if (IsInstanceValid(dn)) dn.QueueFree(); drones[k].Clear(); }
             }
             if (missLeft[k] > 0)
             {
@@ -452,19 +546,33 @@ public partial class Player : CharacterBody3D
                 if (missT[k] <= 0)
                 {
                     missT[k] = .07f; missLeft[k]--;
+                    missT[k] = wb.SKind == 2 ? .1f : .07f;
                     var mz = ShoulderPos(k) + new Vector3(GD.Randf() - .5f, GD.Randf() - .5f, 0) * .15f;
-                    var v = (Vector3.Up * .8f + new Vector3(GD.Randf() - .5f, 0, GD.Randf() - .5f) * 1.2f + dir).Normalized() * 34;
+                    bool vert = wb.SKind == 2;
+                    var v = vert ? (Vector3.Up + new Vector3(GD.Randf() - .5f, 0, GD.Randf() - .5f) * .25f).Normalized() * 45 : (Vector3.Up * .8f + new Vector3(GD.Randf() - .5f, 0, GD.Randf() - .5f) * 1.2f + dir).Normalized() * (wb.ProjSpeed < 70 ? 26 : 34);
                     var pt = AimPoint(300, AimDir).point;
-                    raid.SpawnPProj(true, 0, mz, v, pt, wb.Dmg * L.Dmg(2 + k), wb.Imp, wb.Direct, wb.Blast); Main.Net.SendFx(1, mz, pt);
+                    raid.SpawnPProj(true, 0, mz, v, pt, wb.Dmg * sk, wb.Imp, wb.Direct, wb.Blast, .7f * L.MissileHoming * (vert ? 2 : 1), vert ? .55f : 0, wb.SKind == 3, wb.Energy ? wb.Tint : new Color(1, .8f, .3f)); Main.Net.SendFx(1, mz, pt);
                 }
             }
         }
         // ----- G: 코어 확장 어설트 펄스. 주변 탄을 지우고 큰 충격을 준다 -----
-        if (Edge(ref pG, In.Key(Key.G)) && CdG <= 0 && StaggerT <= 0 && PulseLeft > 0)
+        if (Edge(ref pG, In.Key(Key.G)) && CdG <= 0 && StaggerT <= 0 && PulseLeft > 0 && L.Expansion != 40)
         {
-            CdG = 35; PulseLeft--; Fx.Boom(raid, Center, 15, new Color(.5f, .9f, 1), .35f); Main.Net.SendFx(4, Center, Center); raid.Hud.Kick(1);
-            foreach (var e in raid.Enemies.Values) if (!e.Dead && e.Aim.DistanceTo(Center) < 15 + e.Radius) raid.PlayerHit(e, 0, 350, 600, 1.2f, e.Aim);
-            raid.ClearEProj(Center, 16); Imp = 0;
+            PulseLeft--;
+            if (L.Expansion == 38) { CdG = 15; BarrierHp = 1500; BarrierT = 10; raid.Hud.Msg("펄스 장막: 10초간 피해 1500 흡수"); Fx.Boom(raid, Center, 3, new Color(.4f, .7f, 1), .3f); }
+            else if (L.Expansion == 39)
+            {   // 보호 펄스: 제자리에 탄을 지우는 반구
+                CdG = 20; DomeT = 8; domePos = GlobalPosition; raid.Hud.Msg("보호 펄스: 8초간 반구 안의 탄을 막는다");
+                if (IsInstanceValid(domeMesh)) domeMesh.QueueFree();
+                domeMesh = new MeshInstance3D { Mesh = new SphereMesh { Radius = 8, Height = 16, RadialSegments = 24, Rings = 12 }, MaterialOverride = M.Mat(new Color(.4f, 1, .8f), true, .12f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                raid.AddChild(domeMesh); domeMesh.GlobalPosition = domePos; Main.Net.SendFx(6, domePos, domePos);
+            }
+            else
+            {
+                CdG = 35; Fx.Boom(raid, Center, 15, new Color(.5f, .9f, 1), .35f); Main.Net.SendFx(4, Center, Center); raid.Hud.Kick(1);
+                foreach (var e in raid.Enemies.Values) if (!e.Dead && e.Aim.DistanceTo(Center) < 15 + e.Radius) raid.PlayerHit(e, 0, 350, 600, 1.2f, e.Aim);
+                raid.ClearEProj(Center, 16); Imp = 0;
+            }
         }
         if (Edge(ref pR, In.Key(Key.R))) Reload();
         if (Edge(ref pT, In.Key(Key.T))) UseKit();
@@ -485,28 +593,75 @@ public partial class Player : CharacterBody3D
         foreach (var hs in Hands) if (hs.Gun && hs.W.HeatPer <= 0 && hs.ReloadT <= 0 && hs.Mag < hs.W.Mag) { hs.StartReload(hs.W.Reload); any = true; }
         if (any) CancelKit();
     }
-    void Fire(int h, Vector3 dir, float rangeK)
+    // 포물선으로 aim에 떨어지도록 쏘는 속도(중력 20)
+    static Vector3 Lob(Vector3 from, Vector3 aim, float speed)
+    {
+        var d = aim - from; var flat = new Vector3(d.X, 0, d.Z); float dist = Mathf.Max(1, flat.Length()), t = Mathf.Clamp(dist / speed, .3f, 3.5f);
+        return flat / t + Vector3.Up * ((d.Y + .5f * 20 * t * t) / t);
+    }
+    // 관통 광선: 벽까지 뻗으며 지나는 적을 모두 맞힌다
+    void PierceBeam(Vector3 from, Vector3 dir, float range, float dmg, float imp, float direct, Color c, float width)
+    {
+        var start = Cam.GlobalPosition + dir * 1.5f; var (end, _, _, _) = raid.Scan(start, start + dir * range, T.LWorld); float len = start.DistanceTo(end);
+        foreach (var e in raid.Enemies.Values)
+        {
+            if (e.Dead) continue; float t = (e.Aim - start).Dot(dir); if (t < 0 || t > len) continue;
+            if ((start + dir * t).DistanceTo(e.Aim) > e.Radius + .9f) continue;
+            raid.PlayerHit(e, e.NearestPart(start + dir * t), dmg, imp, direct, e.Aim);
+        }
+        var vis = from + (end - from).Normalized() * Mathf.Min(1.2f, from.DistanceTo(end) * .5f);   // 내 화면을 덮지 않게 총구 조금 앞에서부터 그린다
+        Fx.Tracer(raid, vis, end, c, width, .3f); Fx.Tracer(raid, vis, end, Colors.White, width * .35f, .3f); Fx.Boom(raid, end, width * 4, c, .15f);
+        Main.Net.SendFx(7, from, end); Main.Net.Noise(from, 40);
+    }
+    void SpawnDrones(int k)
+    {
+        foreach (var dn in drones[k]) if (IsInstanceValid(dn)) dn.QueueFree(); drones[k].Clear();
+        var c = Shoulder(k)?.Tint ?? new Color(.5f, 1, .8f);
+        for (int i = 0; i < 2; i++) { var dn = new MeshInstance3D { Mesh = new SphereMesh { Radius = .18f, Height = .25f }, MaterialOverride = M.Mat(c, true) }; raid.AddChild(dn); dn.GlobalPosition = ShoulderPos(k); drones[k].Add(dn); }
+    }
+    void Fire(int h, Vector3 dir, float rangeK, float mult = 1, bool full = false)
     {
         var hs = Hands[h]; var w = hs.W;
-        float spread = w.Spread * (Aiming ? .3f : Crouched ? 3f : 1);   // 웅크린 채 쏘면 눈먼 사격(크게 퍼진다)
+        float spread = w.Spread * L.SpreadMul * (Aiming ? .3f : Crouched ? 3f : 1);   // 웅크린 채 쏘면 눈먼 사격(크게 퍼진다)
         CancelKit(); if (noiseT <= 0) { noiseT = .5f; Main.Net.Noise(Center, 30); }
         if (h == 0) fireR = true; else fireL = true;
         hs.Cd = w.Rate; var mz = Muzzle(h); recoil = Mathf.Min(recoil + w.Recoil * (Aiming ? .6f : 1), .12f); raid.Hud.Kick(.15f);
-        if (w.HeatPer > 0) { hs.Heat += w.HeatPer; hs.HeatLock = .5f; if (hs.Heat >= 100) { hs.Overheat = true; raid.Hud.Warn("과열! 냉각 중"); } }
-        else { hs.Mag--; if (hs.Mag <= 0) hs.StartReload(w.Reload); }
+        if (w.HeatPer > 0) { hs.Heat += w.HeatPer * (full ? 3 : 1); hs.HeatLock = .5f; if (hs.Heat >= 100) { hs.Overheat = true; raid.Hud.Warn("과열! 냉각 중"); } }
+        else { hs.Mag--; if (hs.Mag <= 0) { hs.BurstLeft = 0; hs.StartReload(w.Reload); } }
+        float dk = L.Dmg(h) * mult * L.EnergyK(w);
+        if (w.Proj >= 0)
+        {   // 실체탄: 유도 미사일·포탄·유탄·플라스마·바늘
+            var pt = AimPoint(400, dir).point;
+            for (int i = 0; i < Math.Max(1, w.Salvo); i++)
+            {
+                var dd = (dir + new Vector3(GD.Randf() - .5f, GD.Randf() - .5f, GD.Randf() - .5f) * 2 * spread).Normalized();
+                var v = w.Proj switch
+                {
+                    0 => (Vector3.Up * .45f + dd + new Vector3(GD.Randf() - .5f, GD.Randf() * .3f, GD.Randf() - .5f) * .7f).Normalized() * 30,
+                    2 => Lob(mz, pt, w.ProjSpeed),
+                    _ => (pt + (dd - dir) * pt.DistanceTo(mz) - mz).Normalized() * w.ProjSpeed,
+                };
+                raid.SpawnPProj(true, w.Proj, mz, v, pt, w.Dmg * dk, w.Imp, w.Direct, w.Blast, .7f * L.MissileHoming, 0, false, new Color(1, .8f, .3f));
+                Main.Net.SendFx(10 + w.Proj, mz, pt);
+            }
+            Vfx.MuzzleFlash(raid, mz, dir, w.Proj == 3 ? w.Tint : new Color(1, .8f, .4f), 1.3f);
+            return;
+        }
+        if (w.Beam && full) { PierceBeam(mz, dir, w.Eff * rangeK * 1.6f, w.Dmg * dk, w.Imp * 2, w.Direct, w.Tint, .28f); Vfx.MuzzleFlash(raid, mz, dir, w.Tint, 1.6f); return; }   // 가득 충전한 광선은 관통
         for (int i = 0; i < w.Pellets; i++)
         {
             var dd = (dir + new Vector3(GD.Randf() - .5f, GD.Randf() - .5f, GD.Randf() - .5f) * 2 * spread).Normalized();
             var (end, e, part) = AimPoint(w.Eff * rangeK * 1.6f, dd);
-            Fx.Tracer(raid, mz, end, new Color(1, .9f, .5f));
-            if (i == 0) { Main.Net.SendFx(0, mz, end); Vfx.MuzzleFlash(raid, mz, dir, new Color(1, .8f, .4f), w.Pellets > 1 ? 1.5f : 1); }
+            if (w.Mode == 4) { end = mz + (end - mz).LimitLength(w.Eff * 1.1f); if (e != null && e.Aim.DistanceTo(mz) > w.Eff * 1.1f + e.Radius) e = null; Fx.Boom(raid, mz.Lerp(end, GD.Randf()), .5f + GD.Randf() * .6f, w.Tint, .12f); }   // 화염: 짧은 원뿔
+            Fx.Tracer(raid, mz, end, w.Tint, w.Beam ? .09f : w.Mode == 4 ? .25f : .06f, w.Beam ? .1f : .07f);
+            if (i == 0) { Main.Net.SendFx(w.Beam ? 5 : 0, mz, end); Vfx.MuzzleFlash(raid, mz, dir, w.Beam || w.Mode == 4 ? w.Tint : new Color(1, .8f, .4f), w.Pellets > 1 ? 1.5f : 1); }
             if (e != null)
             {   // 이상 거리까지 100%, 유효 거리에서 70%, 그 밖은 도탄
                 float dist = e.Aim.DistanceTo(Center), ideal = w.Ideal * rangeK, eff = w.Eff * rangeK; bool rico = dist > eff;
                 float k = dist <= ideal ? 1 : rico ? .35f : Mathf.Lerp(1, .7f, (dist - ideal) / (eff - ideal));
-                raid.PlayerHit(e, part, w.Dmg * L.Dmg(h) * k, w.Imp * (rico ? .3f : 1), w.Direct, end, rico);
+                raid.PlayerHit(e, part, w.Dmg * dk * k, w.Imp * (rico ? .3f : 1) * (full ? 1.6f : 1), w.Direct, end, rico);
             }
-            else Vfx.Impact(raid, mz, end, w.Pellets > 1 ? .8f : 1);
+            else if (w.Mode != 4) Vfx.Impact(raid, mz, end, w.Pellets > 1 ? .8f : 1);
         }
     }
     // 한 번 휘두르기 시작: 조준 방향(표적이 가까우면 표적 쪽)으로 전진하면서 벤다
@@ -524,6 +679,10 @@ public partial class Player : CharacterBody3D
         lungeDir = d; lungeSpeed = spd; lungeT = swingT = adv / spd + wl.Windup;
         bladeDmgMul = full ? wl.ChargeMult : last ? 1.5f : 1;
         Main.Net.Noise(Center, 15);
+        if (full && wl.Wave)
+        {   // 광파 대검: 가득 충전해 베면 빛의 파동이 앞으로 날아간다(관통)
+            var from = Center + d * 1.2f; PierceBeam(from, AimDir, 60, wl.Dmg * L.Dmg(h) * L.EnergyK(wl) * .8f, wl.Imp, wl.Direct, new Color(.6f, .85f, 1), .7f);
+        }
     }
     // 수리 키트: 2.5초 시전. 사격·근접·회피·부스트를 하면 취소된다 → 엄폐하고 써야 한다
     public bool UseKit()
@@ -575,11 +734,25 @@ public partial class Player : CharacterBody3D
         if (Done || Downed || boardOn || introOn) return;   // 출격·탑승 연출 중엔 맞지 않는다
         if (InvT > 0 && !silent) { raid.Hud.Dodged(); return; }   // 타이밍 회피 성공: 맞기 직전에 Ctrl
         if (from.HasValue) raid.Hud.HurtFrom(from.Value);
+        if (from.HasValue && (ShieldT[0] > 0 || ShieldT[1] > 0))
+        {   // 펄스 방패: 앞쪽에서 온 공격을 줄인다
+            var to = from.Value - Center; to.Y = 0;
+            if (to.LengthSquared() > .01f && to.Normalized().Dot(new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw))) > .2f) { dmg *= .2f; imp *= .3f; Fx.Boom(raid, Center + to.Normalized() * 1.1f, 1.1f, new Color(.4f, .8f, 1), .1f); }
+        }
+        if (BarrierHp > 0) { float a = Mathf.Min(dmg, BarrierHp); BarrierHp -= a; dmg -= a; if (BarrierHp <= 0) raid.Hud.Warn("펄스 장막 소멸"); }
+        ShieldWait = 4;
+        if (Shield > 0)
+        {   // 재생 쉴드가 먼저 받는다
+            float a = Mathf.Min(dmg, Shield); Shield -= a; dmg -= a; ShieldHit = .25f;
+            if (Shield <= 0) { raid.Hud.Warn("쉴드 붕괴"); Fx.Boom(raid, Center, 2.2f, new Color(.4f, .85f, 1), .2f); }
+            if (dmg <= 0) { HurtT = .1f; return; }
+        }
         if (StaggerT > 0) dmg *= 1.4f;
-        else if (imp > 0) { Imp += imp; impDelay = 3.5f; if (Imp >= L.Stability) { Imp = 0; StaggerT = 1.3f; CancelKit(); lungeT = 0; swingT = 0; queuedHand = -1; kickT = -1; ChargeHand = -1; ChargeT = 0; missLeft[0] = missLeft[1] = 0; combo = 0;   // 스태거는 하던 공격을 모두 끊는다
+        else if (imp > 0) { Imp += imp; impDelay = 3.5f; if (Imp >= L.Stability) { Imp = 0; StaggerT = 1.3f; CancelKit(); lungeT = 0; swingT = 0; queuedHand = -1; kickT = -1; ChargeHand = -1; ChargeT = 0; missLeft[0] = missLeft[1] = 0; combo = 0; LcT[0] = LcT[1] = -1; Hands[0].Charge = Hands[1].Charge = 0; Hands[0].BurstLeft = Hands[1].BurstLeft = 0;   // 스태거는 하던 공격을 모두 끊는다
             raid.Hud.Warn("스태거! 자세 붕괴"); raid.Hud.Kick(1); } }
         Ap -= dmg; HurtT = .3f; if (!silent) raid.Hud.Kick(.4f);
         if (Ap > 0) return;
+        if (L.Expansion == 40 && !terminalUsed) { terminalUsed = true; PulseLeft = 0; Ap = 1; InvT = 3; raid.Hud.Warn("최후 장갑 발동! 3초 무적"); Fx.Boom(raid, Center, 4, new Color(1, .4f, .3f), .3f); return; }
         Ap = 0; KitT = -1;
         // 쓰러질 때마다 구조를 기다릴 수 있는 시간이 줄어든다: 45 → 30 → 15초
         if (raid.AnyoneElseActive()) { Downed = true; DownT = Math.Max(15, 45 - 15 * downs); downs++; raid.Hud.Msg("쓰러짐! 동료의 소생을 기다리는 중"); }

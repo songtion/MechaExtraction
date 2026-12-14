@@ -17,6 +17,8 @@ public partial class Main : Node
 		Net = new Net { Name = "Net" }; AddChild(Net);
 		ShowHub();
 		var args = OS.GetCmdlineUserArgs();
+		foreach (var a in args) if (a.StartsWith("--equip="))   // 시험용: --equip=자리:부품,자리:부품
+			foreach (var kv in a.Substring(8).Split(',')) { var v = kv.Split(':'); S.Equip[int.Parse(v[0])] = new Stack { Item = 100 + int.Parse(v[1]) }; }
 		if (args.Contains("--autoraid")) Net.HostStartRaid();
 		foreach (var a in args) if (a.StartsWith("--bot=")) { In.Bot = true; bot = a.Substring(6).Split(';'); }
 	}
@@ -73,6 +75,9 @@ public partial class Main : Node
 			else if (c.StartsWith("exnow=")) { var ex = Raid.Exits[int.Parse(c.Substring(6))]; ex.State = 2; ex.OpenLeft = 25; }
 			else if (c == "rivals" && Raid != null) GD.Print("[bot] rivals " + string.Join(" | ", Raid.Enemies.Values.Where(e => e.Type == 7).Select(e => $"{e.GlobalPosition} hp={e.Hp:0} dead={e.Dead} awake={e.Awake}")));
 			else if (c == "net" && Raid != null) GD.Print($"[bot] net host={Net.IsHost} me={Multiplayer.GetUniqueId()} players={Net.Players.Count} avatars=[{string.Join(" ", Raid.Avatars.Select(a => a.Key + "@" + a.Value.GlobalPosition.ToString("0")))}] alive={Raid.Enemies.Values.Count(e => !e.Dead)} e0={Raid.Enemies.Values.OrderBy(e => e.Id).First().GlobalPosition.ToString("0")} exits={string.Join(",", Raid.Exits.Select(e => e.State))}");
+			else if (c == "wpn" && me != null) GD.Print($"[bot] wpn t={botT:0.0} ap={me.Ap:0} shield={me.Shield:0} en={me.En:0} y={me.GlobalPosition.Y:0.0} L={me.Hands[0].W?.Name} mag={me.Hands[0].Mag} heat={me.Hands[0].Heat:0} chg={me.Hands[0].Charge:0.00} F={me.Hands[1].W?.Name} E={me.Shoulder(0)?.Name} Q={me.Shoulder(1)?.Name} exp={me.L.Expansion} left={me.PulseLeft} tgt={(me.Target != null ? me.Target.Hp.ToString("0") : "-")} near={Raid.Enemies.Values.Where(x => !x.Dead).OrderBy(x => x.Aim.DistanceTo(me.GlobalPosition)).First().Hp:0} alive={Raid.Enemies.Values.Count(e => !e.Dead)}");
+			else if (c == "look" && me != null) { var e = Raid.Enemies.Values.Where(x => !x.Dead).OrderBy(x => x.Aim.DistanceTo(me.GlobalPosition)).First(); var lv = (e.Aim - me.Cam.GlobalPosition).Normalized(); me.Yaw = Mathf.Atan2(-lv.X, -lv.Z); me.Pitch = Mathf.Asin(lv.Y); GD.Print($"[bot] look {Enemy.Names[e.Type]} hp={e.Hp:0} d={e.Aim.DistanceTo(me.GlobalPosition):0}"); }
+			else if (c == "tpclose" && me != null) { var e = Raid.Enemies.Values.Where(x => !x.Dead && x.Type == 4).OrderBy(x => x.Aim.DistanceTo(me.GlobalPosition)).First(); me.GlobalPosition = e.GlobalPosition + new Vector3(0, .3f, 4.5f); me.Velocity = Vector3.Zero; me.Yaw = 0; me.Pitch = 0; }
 			else if (c == "tpcont" && me != null) { me.GlobalPosition = Raid.Conts.Values.Where(x => !x.Empty).OrderByDescending(x => x.Kind).First().Pos + new Vector3(0, .5f, 1); me.Velocity = Vector3.Zero; }
 			else if (c == "hubpop") Hub?.BotPop();
 			else if (c.StartsWith("orbit=")) Player.DbgOrbit = float.Parse(c.Substring(6));
