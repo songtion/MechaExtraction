@@ -148,6 +148,8 @@ public class City
             Add(c, s, new Color(.15f, .15f, .17f), 0);
         drng = new Random(seed + 77);
         BuildTower(); BuildRoofs(); BuildSewer(); BuildCrater(); BuildOutskirts();
+        // 캡슐 자리(반경 5.5m)는 비운다: 차·잔해·상자가 캡슐을 가리거나 띄우지 않게
+        boxes.RemoveAll(b => { foreach (var (_, ep) in Exits) { var c = b.X.Origin; if (new Vector2(c.X - ep.X, c.Z - ep.Z).Length() < 5.5f && c.Y - b.S.Y / 2 < ep.Y + 6 && c.Y + b.S.Y / 2 > ep.Y + .05f) return true; } return false; });
         foreach (var (_, ep) in Exits) { ExitCover(ep); float a = R(0, 6.28f); Enemies.Add(new ESpot { P = ep + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 16, Type = 7 }); }   // 캡슐마다 용병기 한 기
         // 땅: 꺼진 도로 구멍만 빼고 깐다
         foreach (var pit in pits) { var next = new List<Rect2>(); foreach (var g in ground) next.AddRange(Cut(g, pit)); ground = next; }
@@ -215,7 +217,7 @@ public class City
         E(new Vector3(x0 + 4 * cell, 0, z0 + 4 * cell), 4);                                    // 아트리움 바닥의 바스티온
         for (int k = 0; k < 4; k++) L(new Vector3(x0 + 4 * cell + R(-30, 30), .5f, z0 + 4 * cell + R(-30, 30)), 3);
         var pad = new Vector3(x0 + 1.5f * cell, F * fh, z0 + 1.5f * cell);                     // 옥상 헬리패드 = 탈출 지점
-        Exits[0] = ("탈출: 타워 옥상", pad);
+        Exits[0] = ("탈출: 타워 앞 교차로", new Vector3(-114, 0, -418));   // 캡슐은 땅으로 내려가므로 지상 도로에 둔다(옥상은 닿기 어렵다)
     }
 
     // ===== 2. 수몰 옥상가: 지붕 위 =====
@@ -276,7 +278,7 @@ public class City
         // 부식 안개: HazeY 아래는 피해를 입는다
         Glow(new Vector3(Roofs.GetCenter().X, HazeY, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), new Color(.75f, .8f, .2f), .5f);
         Glow(new Vector3(Roofs.GetCenter().X, HazeY - 6, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), new Color(.6f, .7f, .15f), .6f);
-        Exits[1] = ("탈출: 옥상 크레인", new Vector3(x0 + 6.5f * pitch, hs[6, 7], z0 + 7.5f * pitch));
+        Exits[1] = ("탈출: 옥상가 입구 교차로", new Vector3(114, 0, -190));
     }
     void Bridge(Vector3 a, Vector3 b)
     {
@@ -384,7 +386,7 @@ public class City
     {
         const float pitch = 76, road = 12, alley = 6; int n = 13; float o = -494, lot = pitch - road, q = (lot - alley) / 2;   // lot 64, 건물 한 칸 29
         bool Skip(Vector2 v) => Tower.Grow(34).HasPoint(v) || Roofs.Grow(34).HasPoint(v) || Sewer.Grow(34).HasPoint(v) || v.Length() < CraterR + 45;
-        bool NearSpawn(Vector3 p, float r) { foreach (var s in Spawns) if (new Vector2(p.X - s.X, p.Z - s.Z).Length() < r) return true; return false; }
+        bool NearSpawn(Vector3 p, float r) { foreach (var s in Spawns) if (new Vector2(p.X - s.X, p.Z - s.Z).Length() < r) return true; foreach (var (_, ep) in Exits) if (ep.Y < 5 && new Vector2(p.X - ep.X, p.Z - ep.Z).Length() < r) return true; return false; }   // 출격 지점·지상 탈출구 근처엔 구덩이·언덕을 만들지 않는다
         for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
             {
