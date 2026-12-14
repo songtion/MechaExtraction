@@ -316,6 +316,7 @@ public partial class Hud : Control
     { nums.Add((p + new Vector3(GD.Randf() - .5f, GD.Randf() * .5f, GD.Randf() - .5f), rico ? $"도탄 {dmg:0}" : $"{dmg:0}", rico ? new Color(.55f, .55f, .55f) : stag ? Colors.White : weak ? new Color(1, .8f, .2f) : new Color(.9f, .9f, .9f), .7f)); if (nums.Count > 40) nums.RemoveAt(0); }
     public void Kick(float k) => kick = Mathf.Max(kick, k);
     float dodgeT; public void Dodged() { dodgeT = .6f; Kick(.3f); }
+    float arT; bool arOk; public void ActiveReload(bool ok) { arT = .7f; arOk = ok; if (ok) Kick(.15f); }
 
     public override void _Ready()
     {
@@ -327,7 +328,7 @@ public partial class Hud : Control
     }
     public override void _Process(double d)
     {
-        float dt = (float)d; age += dt; hitT -= dt; dodgeT -= dt; warnT -= dt; bannerT -= dt; kick = Mathf.Max(0, kick - dt * 3);
+        float dt = (float)d; age += dt; hitT -= dt; dodgeT -= dt; arT -= dt; warnT -= dt; bannerT -= dt; kick = Mathf.Max(0, kick - dt * 3);
         for (int i = msgs.Count - 1; i >= 0; i--) { msgs[i] = (msgs[i].s, msgs[i].t - dt); if (msgs[i].t <= 0) msgs.RemoveAt(i); }
         for (int i = hurts.Count - 1; i >= 0; i--) { hurts[i] = (hurts[i].p, hurts[i].t - dt); if (hurts[i].t <= 0) hurts.RemoveAt(i); }
         for (int i = picks.Count - 1; i >= 0; i--) { picks[i] = (picks[i].st, picks[i].t - dt); if (picks[i].t <= 0) picks.RemoveAt(i); }
@@ -356,7 +357,6 @@ public partial class Hud : Control
         int kits = me.Bag.Count(Items.Kit) + me.Safe.Count(Items.Kit);
         slots.Add(("G", "어설트 펄스", -2, $"x{me.PulseLeft}", me.CdG, me.PulseLeft <= 0));
         slots.Add(("T", "수리 키트", -3, $"x{kits}", 0, kits <= 0));
-        slots.Add(("R", "장전", -4, "", 0, false));
         float total = slots.Count * sz + (slots.Count - 1) * gap + 14, x = cx - total / 2, y = H - top;
         DrawRect(new Rect2(x - 8, y - 22, total + 16, sz + 30), new Color(0, 0, 0, .45f));
         for (int i = 0; i < slots.Count; i++)
@@ -437,11 +437,26 @@ public partial class Hud : Control
             DrawLine(new Vector2(cx, cy - g - 8), new Vector2(cx, cy - g), cc, 2); DrawLine(new Vector2(cx, cy + g), new Vector2(cx, cy + g + 8), cc, 2);
             DrawCircle(new Vector2(cx, cy), 1.5f, cc);
             if (hitT > 0) { float h = 10; foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) }) DrawLine(new Vector2(cx + sx * h, cy + sy * h), new Vector2(cx + sx * (h + 7), cy + sy * (h + 7)), cc, 2.5f); }
-            // 조준점 둘레의 재사용 고리: 왼쪽 = 근접 손(칼), 오른쪽 = 어깨 무기, 아래 = 부스트 킥
-            var cen = new Vector2(cx, cy); var bh = me.Hands[0].Blade ? me.Hands[0] : me.Hands[1].Blade ? me.Hands[1] : null; var sw = me.Shoulder(0) ?? me.Shoulder(1); float scd = me.Shoulder(0) != null ? me.CdS[0] : me.CdS[1];
-            float fe = bh != null && bh.Cd > 0 ? 1 - Mathf.Clamp(bh.Cd / bh.W.Cd, 0, 1) : 1, fq = sw != null && scd > 0 ? 1 - Mathf.Clamp(scd / sw.Cd, 0, 1) : 1, fk = me.CdK > 0 ? 1 - Mathf.Clamp(me.CdK / T.KickCd, 0, 1) : 1;
-            DrawArc(cen, 30, Mathf.Pi * .72f, Mathf.Pi * 1.28f, 14, new Color(0, 0, 0, .4f), 4); DrawArc(cen, 30, Mathf.Pi * 1.28f - Mathf.Pi * .56f * fe, Mathf.Pi * 1.28f, 14, fe >= 1 ? new Color(.4f, 1, .9f) : new Color(.6f, .6f, .6f), 3);
-            DrawArc(cen, 30, -Mathf.Pi * .28f, Mathf.Pi * .28f, 14, new Color(0, 0, 0, .4f), 4); DrawArc(cen, 30, Mathf.Pi * .28f - Mathf.Pi * .56f * fq, Mathf.Pi * .28f, 14, fq >= 1 ? new Color(1, .8f, .3f) : new Color(.6f, .6f, .6f), 3);
+            // 조준점 둘레 고리: 왼쪽 = 좌클릭 손(오른손), 오른쪽 = F 손(왼손), 아래 = 부스트 킥. 총이면 남은 탄, 칼이면 재사용
+            var cen = new Vector2(cx, cy);
+            float HandFrac(HandSt hs, out bool ready)
+            {
+                ready = true; if (hs.W == null) return 0;
+                if (hs.Blade) { ready = hs.Cd <= 0; return hs.Cd > 0 ? 1 - Mathf.Clamp(hs.Cd / hs.W.Cd, 0, 1) : 1; }
+                if (hs.ReloadT > 0) { ready = false; return hs.ReloadP; }
+                if (hs.W.HeatPer > 0) { ready = !hs.Overheat; return 1 - hs.Heat / 100; }
+                return (float)hs.Mag / hs.W.Mag;
+            }
+            for (int h = 0; h < 2; h++)
+            {
+                var hs = me.Hands[h]; if (hs.W == null) continue;
+                float fr = HandFrac(hs, out bool rd), a0 = h == 0 ? Mathf.Pi * .72f : -Mathf.Pi * .28f, a1 = h == 0 ? Mathf.Pi * 1.28f : Mathf.Pi * .28f;
+                var col = !rd ? new Color(.6f, .6f, .6f) : hs.Blade ? new Color(.4f, 1, .9f) : new Color(1, .8f, .3f);
+                DrawArc(cen, 30, a0, a1, 14, new Color(0, 0, 0, .4f), 4);
+                if (fr > 0) { if (h == 0) DrawArc(cen, 30, a1 - (a1 - a0) * fr, a1, 14, col, 3); else DrawArc(cen, 30, a0, a0 + (a1 - a0) * fr, 14, col, 3); }
+                Txt(h == 0 ? "L" : "F", h == 0 ? cx - 44 : cx + 36, cy + 5, 11, col with { A = .8f });
+            }
+            float fk = me.CdK > 0 ? 1 - Mathf.Clamp(me.CdK / T.KickCd, 0, 1) : 1;
             if (fk < 1) DrawArc(cen, 30, Mathf.Pi * .5f - .35f, Mathf.Pi * .5f - .35f + .7f * fk, 8, new Color(1, .6f, .3f), 3);
             // 위협 고리: 빨강 = 30m 안의 유도 미사일, 노랑 = 나를 겨눈 레이저·주포, 붉은 쐐기 = 방금 맞은 방향
             bool aimed = false;
@@ -475,13 +490,22 @@ public partial class Hud : Control
             // 무기 칸이 붙는 조준점 옆 탄수·과열·장전 표시
             for (int h = 0; h < 2; h++)
             {
-                var hs = me.Hands[h]; if (!hs.Gun) continue; float bx = h == 0 ? cx + 40 : cx - 100;
+                var hs = me.Hands[h]; if (!hs.Gun) continue; float bx = h == 0 ? cx - 100 : cx + 40;
                 if (hs.W.HeatPer > 0) Bar(bx, cy + 34, 60, 4, hs.Heat / 100, hs.Overheat ? new Color(1, .2f, .2f) : new Color(1, .7f, .2f));
-                else if (hs.ReloadT > 0) Bar(bx, cy + 34, 60, 4, 1 - hs.ReloadT / hs.W.Reload, new Color(1, .8f, .4f));
+                else if (hs.ReloadT > 0)
+                {   // 액티브 장전 막대: 밝은 구간에서 R을 누르면 바로 장전
+                    float rx = cx - 90, ry = cy + 56 + h * 16, rw = 180;
+                    DrawRect(new Rect2(rx - 2, ry - 2, rw + 4, 12), new Color(0, 0, 0, .6f));
+                    if (hs.ArState == 0) DrawRect(new Rect2(rx + rw * hs.ArZone, ry, rw * HandSt.ArWidth, 8), new Color(1, 1, 1, .85f));
+                    DrawRect(new Rect2(rx, ry, rw * hs.ReloadP, 8), hs.ArState == 2 ? new Color(1, .3f, .2f, .8f) : new Color(1, .8f, .4f, .8f));
+                    DrawRect(new Rect2(rx + rw * hs.ReloadP - 1.5f, ry - 3, 3, 14), Colors.White);
+                    if (h == 0 || !me.Hands[0].Gun || me.Hands[0].ReloadT <= 0) Txt(hs.ArState == 2 ? "걸림!" : "R: 흰 구간에서 바로 장전", rx, ry + 26, 13, hs.ArState == 2 ? new Color(1, .4f, .3f) : new Color(1, 1, 1, .8f), HorizontalAlignment.Center, rw);
+                }
                 else Txt($"{hs.Mag}", bx, cy + 44, 15, hs.Mag <= hs.W.Mag / 4 ? new Color(1, .5f, .3f) : white);
             }
             if (me.ChargeHand >= 0) Bar(cx - 30, cy + 34, 60, 4, me.ChargeT / me.Hands[me.ChargeHand].W.ChargeTime, new Color(.4f, 1, .9f));
             SkillBar(me, cx, H);
+            if (arT > 0) Txt(arOk ? "완벽 장전!" : "장전 실패", cx - 100, cy - 90, 24, (arOk ? new Color(1, .9f, .3f) : new Color(1, .4f, .3f)) with { A = Mathf.Min(1, arT * 3) }, HorizontalAlignment.Center, 200);
             if (dodgeT > 0) Txt("회피!", cx - 100, cy - 60, 26, new Color(.5f, 1, 1, Mathf.Min(1, dodgeT * 3)), HorizontalAlignment.Center, 200);
             float ratio = me.L.Ratio(me.Bag.Weight + me.Safe.Weight); int used = me.Bag.Cells, cap = me.Bag.W * me.Bag.H;
             Txt($"{sp * 3.6f:0} km/h", W - 220, H - 110, 26, white);

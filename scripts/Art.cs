@@ -312,7 +312,6 @@ public static class Vfx
     }
     public static void MuzzleFlash(Node parent, Vector3 pos, Vector3 dir, Color c, float size = 1)
     {
-        Fx.Boom(parent, pos + dir * .15f, .5f * size, c, .05f);
         Fx.Tracer(parent, pos, pos + dir * .7f * size, new Color(1, .95f, .7f), .09f * size, .05f);
         var l = new OmniLight3D { LightColor = c, LightEnergy = 2.5f, OmniRange = 7 * size, ShadowEnabled = false }; parent.AddChild(l); l.GlobalPosition = pos + dir * .3f;
         l.GetTree().CreateTimer(.05).Timeout += () => { if (GodotObject.IsInstanceValid(l)) l.QueueFree(); };

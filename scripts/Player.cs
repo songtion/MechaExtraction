@@ -67,7 +67,10 @@ public partial class PProj : Node3D
 }
 
 // 손 무기 하나의 상태(탄창·장전·과열·재사용)
-public class HandSt { public WDef W; public int Mag; public float ReloadT, Heat, HeatLock, Cd; public bool Overheat; public bool Gun => W != null && !W.Melee; public bool Blade => W != null && W.Melee; }
+public class HandSt { public WDef W; public int Mag; public float ReloadT, ReloadMax = 1, ArZone, Heat, HeatLock, Cd; public bool Overheat; public int ArState;   // ArState 0 = 아직 안 누름, 1 = 성공, 2 = 실패(걸림)
+    public float ReloadP => 1 - ReloadT / ReloadMax;
+    public const float ArWidth = .14f;
+    public void StartReload(float t) { ReloadT = ReloadMax = t; ArState = 0; ArZone = .38f + GD.Randf() * .22f; } public bool Gun => W != null && !W.Melee; public bool Blade => W != null && W.Melee; }
 
 public partial class Player : CharacterBody3D
 {
@@ -263,7 +266,9 @@ public partial class Player : CharacterBody3D
         }
         else if (Ab)
         {   // Ctrl 부스트: WASD 방향으로 계속 난다
-            var v = abDir * T.AbSpeed * sp; hv = hv.MoveToward(new Vector3(v.X, 0, v.Z), 90 * dt); vy = Mathf.MoveToward(vy, v.Y, 90 * dt);
+            var v = abDir * T.AbSpeed * sp; hv = hv.MoveToward(new Vector3(v.X, 0, v.Z), 90 * dt);
+            if (space) { vy = ground && spaceE ? Mathf.Max(vy, JumpV) : Mathf.MoveToward(vy, Mathf.Max(T.Ascend, v.Y), 60 * dt); En -= T.AscendDrain * mul * dt; ascending = true; }   // 부스트 중 Space: 앞으로 날면서 위로 오른다
+            else vy = Mathf.MoveToward(vy, v.Y, 90 * dt);
             En -= T.AbDrain * mul * dt; consuming = true;
         }
         else if (!InCover)
@@ -449,8 +454,17 @@ public partial class Player : CharacterBody3D
     // R: 두 손의 탄창식 총을 장전한다(이미 가득이면 그대로)
     public void Reload()
     {
+        // 장전 중에 R을 한 번 더: 표시된 구간에 맞추면 그 자리에서 장전 완료, 빗나가면 0.6초 더 걸린다(한 번만)
+        bool tried = false;
+        foreach (var hs in Hands) if (hs.Gun && hs.ReloadT > 0 && hs.ArState == 0)
+        {
+            tried = true; float p = hs.ReloadP;
+            if (p >= hs.ArZone && p <= hs.ArZone + HandSt.ArWidth) { hs.ArState = 1; hs.ReloadT = 0; hs.Mag = hs.W.Mag; hs.Cd = 0; raid.Hud.ActiveReload(true); }
+            else { hs.ArState = 2; hs.ReloadT += .6f; hs.ReloadMax += .6f; raid.Hud.ActiveReload(false); }
+        }
+        if (tried) return;
         bool any = false;
-        foreach (var hs in Hands) if (hs.Gun && hs.W.HeatPer <= 0 && hs.ReloadT <= 0 && hs.Mag < hs.W.Mag) { hs.ReloadT = hs.W.Reload; any = true; }
+        foreach (var hs in Hands) if (hs.Gun && hs.W.HeatPer <= 0 && hs.ReloadT <= 0 && hs.Mag < hs.W.Mag) { hs.StartReload(hs.W.Reload); any = true; }
         if (any) CancelKit();
     }
     void Fire(int h, Vector3 dir, float rangeK)
@@ -461,7 +475,7 @@ public partial class Player : CharacterBody3D
         if (h == 0) fireR = true; else fireL = true;
         hs.Cd = w.Rate; var mz = Muzzle(h); recoil = Mathf.Min(recoil + w.Recoil * (Aiming ? .6f : 1), .12f); raid.Hud.Kick(.15f);
         if (w.HeatPer > 0) { hs.Heat += w.HeatPer; hs.HeatLock = .5f; if (hs.Heat >= 100) { hs.Overheat = true; raid.Hud.Warn("과열! 냉각 중"); } }
-        else { hs.Mag--; if (hs.Mag <= 0) hs.ReloadT = w.Reload; }
+        else { hs.Mag--; if (hs.Mag <= 0) hs.StartReload(w.Reload); }
         for (int i = 0; i < w.Pellets; i++)
         {
             var dd = (dir + new Vector3(GD.Randf() - .5f, GD.Randf() - .5f, GD.Randf() - .5f) * 2 * spread).Normalized();
