@@ -9,11 +9,11 @@ public partial class Raid : Node3D
 {
     public int Seed; public Player Me; public Hud Hud; public City City = new();
     public Dictionary<int, Enemy> Enemies = new(); public Dictionary<int, Avatar> Avatars = new();
-    public float Time; public string Prompt = ""; public float Progress;
+    public float Time; public string Prompt = ""; public float Progress; public Vector3? PromptAt; public string PromptKey = "";
     // 전리품 상자·적 잔해. Kind 0 상자, 1 적 잔해, 2 떼어낸 부품
     public class Cont { public int Id; public Vector3 Pos; public int Kind, Tier; public Stack[] Items; public float[] Reveal; public bool Searched; public MeshInstance3D Node; public bool Empty => Items.All(i => i == null); }
     // 탈출 지점. State 0 대기 1 수송기 유도 중(패드를 지켜야 진행) 2 탑승 가능 3 마감
-    public class Ex { public string Name; public Vector3 Pos; public float CloseAt, Prog, OpenLeft, ReadyAt, Away; public int State, Wave; public MeshInstance3D Beam; }
+    public class Ex { public string Name; public Vector3 Pos; public float CloseAt, Prog, OpenLeft, ReadyAt, Away, Open, Rise; public int State, Wave; public MeshInstance3D Beam; public Node3D DoorA, DoorB, Capsule, CapDoor; }
     public Dictionary<int, Cont> Conts = new(); public List<Ex> Exits = new();
     public Dictionary<int, int> Done = new();
     readonly List<(float t, Action a)> timers = new(); readonly List<EProj> eprojs = new();
@@ -34,8 +34,9 @@ public partial class Raid : Node3D
         for (int i = 0; i < 3; i++)
         {
             var ex = new Ex { Name = City.Exits[i].name, Pos = City.Exits[i].pos, CloseAt = close[(i + rot) % 3] };
-            ex.Beam = M.Box(this, ex.Pos + Vector3.Up * 70, new Vector3(1.2f, 140, 1.2f), new Color(.3f, 1, .5f), true);
-            M.Box(this, ex.Pos + Vector3.Up * .12f, new Vector3(14, .2f, 14), new Color(.2f, .6f, .3f), true);
+            ex.Beam = M.Box(this, ex.Pos + Vector3.Up * 76, new Vector3(.5f, 140, .5f), new Color(.3f, 1, .5f), true);   // 캡슐 위로 솟는 신호 빛(캡슐을 가리지 않게 위에서 시작)
+            M.Box(this, ex.Pos + Vector3.Up * .03f, new Vector3(14, .04f, 14), new Color(.2f, .6f, .3f, .35f), true);
+            BuildCapsule(ex);
             Exits.Add(ex);
         }
         int id = 0;
@@ -283,6 +284,46 @@ public partial class Raid : Node3D
     { var l = new List<Stack>(); for (int i = 0; i < items.Length && i < 60; i++) l.Add(new Stack { Item = items[i], N = ns[i] }); HostWreck(3, p + new Vector3(GD.Randf() - .5f, .5f, GD.Randf() - .5f), l); }
     public void SetPing(Vector3 p, int peer) { Ping = (p, Time, peer); if (peer != Main.Net.MyId) Hud.Msg($"{Main.Net.Players.GetValueOrDefault(peer, "동료")}: 핑"); }
 
+    // ----- 탈출 캡슐: 해치 아래에 잠든 캡슐. 호출하면 해치가 열리고 천천히 올라온다. 도착하면 C로 타고 땅속으로 내려간다 -----
+    public const float CapDepth = 6.5f;
+    void BuildCapsule(Ex ex)
+    {
+        var root = new Node3D { Name = "ExitCapsule" }; AddChild(root); root.GlobalPosition = ex.Pos;
+        var steel = new Color(.24f, .25f, .27f); var green = new Color(.3f, 1, .5f);
+        foreach (var (pos, size) in new[] { (new Vector3(0, .03f, 2.35f), new Vector3(5.1f, .06f, .35f)), (new Vector3(0, .03f, -2.35f), new Vector3(5.1f, .06f, .35f)), (new Vector3(2.35f, .03f, 0), new Vector3(.35f, .06f, 5.1f)), (new Vector3(-2.35f, .03f, 0), new Vector3(.35f, .06f, 5.1f)) })
+            root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, Position = pos, MaterialOverride = M.Mat(steel * .8f) });
+        for (int i = 0; i < 4; i++) { float a = i * Mathf.Pi / 2 + Mathf.Pi / 4; root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(.3f, .14f, .3f) }, Position = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 3.2f + Vector3.Up * .07f, MaterialOverride = M.Mat(green, true) }); }
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(4.4f, .02f, 4.4f) }, Position = new Vector3(0, .012f, 0), MaterialOverride = M.Mat(new Color(.01f, .01f, .015f)) });   // 열리면 보이는 어두운 구멍
+        Node3D Door(float sx)
+        {
+            var d = new Node3D { Position = new Vector3(sx * 1.1f, .06f, 0) }; root.AddChild(d);
+            d.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.2f, .12f, 4.4f) }, MaterialOverride = M.Mat(steel) });
+            for (int k = 0; k < 5; k++) d.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.8f, .02f, .25f) }, Position = new Vector3(0, .07f, -1.7f + k * .85f), MaterialOverride = M.Mat(k % 2 == 0 ? green * .8f : new Color(.08f, .08f, .08f)) });
+            return d;
+        }
+        ex.DoorA = Door(-1); ex.DoorB = Door(1);
+        var cap = new Node3D(); root.AddChild(cap); ex.Capsule = cap;
+        var shell = new Color(.82f, .84f, .86f);
+        cap.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 1.55f, BottomRadius = 1.75f, Height = 3.2f, RadialSegments = 16 }, Position = new Vector3(0, 1.6f, 0), MaterialOverride = M.Mat(shell) });
+        cap.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 1.55f, Height = 1.8f, RadialSegments = 16, Rings = 6 }, Position = new Vector3(0, 3.2f, 0), MaterialOverride = M.Mat(shell * .95f) });
+        cap.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 1.6f, BottomRadius = 1.6f, Height = .25f, RadialSegments = 16 }, Position = new Vector3(0, 2.6f, 0), MaterialOverride = M.Mat(new Color(.4f, .9f, 1), true) });   // 빛나는 띠
+        cap.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 1.8f, BottomRadius = 1.9f, Height = .3f, RadialSegments = 16 }, Position = new Vector3(0, .15f, 0), MaterialOverride = M.Mat(steel) });
+        ex.CapDoor = new Node3D(); cap.AddChild(ex.CapDoor);
+        ex.CapDoor.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.5f, 2.3f, .2f) }, Position = new Vector3(0, 1.45f, 1.62f), MaterialOverride = M.Mat(new Color(.05f, .06f, .08f)) });   // 열린 탑승구(어두운 입구)
+        cap.Position = new Vector3(0, -CapDepth, 0);
+    }
+    void UpdateCapsule(Ex ex, float dt)
+    {
+        float wantOpen = ex.State == 1 || ex.State == 2 ? 1 : 0, wantRise = ex.State == 2 ? 1 : ex.State == 1 ? Mathf.Clamp(ex.Prog / ArriveSec, 0, 1) * .55f : 0;   // 호출 중엔 반쯤 올라와 기다리고, 도착하면 끝까지
+        ex.Open = Mathf.MoveToward(ex.Open, wantOpen, dt * 1.2f); ex.Rise = Mathf.MoveToward(ex.Rise, wantRise, dt * (ex.State == 2 ? 1.6f : .5f));
+        float o = ex.Open * ex.Open * (3 - 2 * ex.Open);
+        ex.DoorA.Position = new Vector3(-1.1f - 2.3f * o, .06f - .25f * o, 0); ex.DoorB.Position = new Vector3(1.1f + 2.3f * o, .06f - .25f * o, 0);
+        if (!boardingHere.Contains(ex)) ex.Capsule.Position = new Vector3(0, -CapDepth * (1 - ex.Rise), 0);
+        ex.CapDoor.Visible = ex.State == 2;
+    }
+    readonly HashSet<Ex> boardingHere = new();
+    public void BoardingStarted(Ex ex) => boardingHere.Add(ex);
+
     // ----- 탈출: 호출 → 패드를 지키는 동안만 수송기가 다가온다(45초) → 25초간 탑승 -----
     public int ExState(Ex e) => e.State;
     public bool CanCall(Ex e) => e.State == 0 && Time >= e.ReadyAt && Time <= e.CloseAt;
@@ -359,7 +400,7 @@ public partial class Raid : Node3D
         {
             int st = ex.State; if (st == 1 || st == 2) busy = true;
             ex.Beam.MaterialOverride = M.Mat(st == 2 ? new Color(1, 1, .3f) : st == 1 ? new Color(1, .6f, .2f) : st == 3 ? new Color(.4f, .1f, .1f) : new Color(.3f, 1, .5f), true);
-            if (st == 2 && Me != null && !Me.Done && !Me.Downed && Me.GlobalPosition.DistanceTo(ex.Pos) < 9) Me.Extract();
+            UpdateCapsule(ex, dt);
         }
         bool tab = In.Key(Key.Tab), esc = In.Key(Key.Escape); bool tabE = tab && !pTab, escE = esc && !pEsc; pTab = tab; pEsc = esc;
         bool mk = In.Key(Key.M); if (mk && !pM) MapOpen = !MapOpen; pM = mk;
@@ -375,31 +416,38 @@ public partial class Raid : Node3D
         // 핑(V 또는 휠 클릭): 조준한 곳을 동료에게 알린다
         bool pv = In.Key(Key.V) || In.Btn(MouseButton.Middle); if (pv && !pV && !Hud.Bag.Visible) Main.Net.SendPing(Me.AimPoint(400, Me.AimDir).point); pV = pv;
         // 상호작용(C). 상자와 탈출 호출이 겹치면: 짧게 = 수색, 길게 = 호출
-        bool f = In.Key(Key.C); bool fEdge = f && !pF, fUp = !f && pF; pF = f; string key = ""; Prompt = ""; float need = 1;
+        bool f = In.Key(Key.C); bool fEdge = f && !pF, fUp = !f && pF; pF = f; string key = ""; Prompt = ""; PromptAt = null; PromptKey = ""; float need = 1;
+        if (Me.Boarding) return;
         float held = fHeld; fHeld = f ? fHeld + dt : 0;
         Action act = null;
         if (Hud.Bag.Visible) { if (fEdge && !Hud.Bag.TakeAll()) Hud.Bag.Close(); holdT = 0; Progress = 0; return; }   // C: 모두 담기 → 다시 C: 닫기
         var down = Avatars.Values.FirstOrDefault(a => a.Downed && !a.Done && a.GlobalPosition.DistanceTo(mp) < 3.5f);
-        if (down != null) { key = "rev" + down.Peer; Prompt = "C 길게: 동료 소생"; need = 3; act = () => Main.Net.SendRevive(down.Peer); }
+        if (down != null) { key = "rev" + down.Peer; Prompt = "C 길게: 동료 소생"; need = 3; PromptAt = down.GlobalPosition + Vector3.Up * 1.5f; PromptKey = "소생(길게)"; act = () => Main.Net.SendRevive(down.Peer); }
         else
         {
             Cont best = null; float bd = 3.6f; foreach (var c in Conts.Values) { if (c.Empty) continue; float dd = c.Pos.DistanceTo(mp + Vector3.Up * .5f); if (dd < bd) { bd = dd; best = c; } }
             for (int i = 0; i < Exits.Count; i++)
             {
-                var ex = Exits[i]; if (ex.Pos.DistanceTo(mp) > 10) continue; int ii = i;
-                if (CanCall(ex)) { key = "x" + i; Prompt = "C 길게: 탈출 수송기 호출 (소음이 적을 부른다)"; need = 1; act = () => Main.Net.ReqCall(ii); }
+                var ex = Exits[i]; float exd = ex.Pos.DistanceTo(mp); if (exd > 12) continue; int ii = i; var capTop = ex.Pos + Vector3.Up * 3.5f;
+                if (CanCall(ex)) { key = "x" + i; Prompt = "C: 탈출 캡슐 호출 (소음이 적을 부른다)"; need = 0; act = () => Main.Net.ReqCall(ii); PromptAt = ex.Pos + Vector3.Up * 1.5f; PromptKey = "탈출 캡슐 호출"; }
                 else if (ex.State == 0 && Time < ex.ReadyAt) Prompt = $"재호출까지 {ex.ReadyAt - Time:0}초";
-                else if (ex.State == 1) Prompt = $"수송기 유도 {ex.Prog:0}/{ArriveSec:0}초: 패드({PadR:0}m)를 지켜라";
+                else if (ex.State == 1) Prompt = $"캡슐 올라오는 중 {ex.Prog:0}/{ArriveSec:0}초: 주변({PadR:0}m)을 지켜라";
+                else if (ex.State == 2 && ex.Rise > .95f)
+                {
+                    if (exd < 6) { Prompt = $"C: 캡슐 탑승 ({ex.OpenLeft:0}초 뒤 출발)"; PromptAt = capTop; PromptKey = "탑승"; if (fEdge && Hud.Bag.Visible == false) { BoardingStarted(ex); Me.Board(ex); Prompt = ""; return; } }
+                    else Prompt = $"캡슐 도착! 다가가서 C로 탑승 ({ex.OpenLeft:0}초)";
+                }
                 else if (ex.State == 3) Prompt = "이 탈출 지점은 마감됐다";
             }
             if (best != null)
             {
-                if (act == null) { Prompt = $"C: {ContNames[best.Kind]} 수색"; if (fEdge) Hud.Bag.Open(best); }
-                else { Prompt = $"C 짧게: {ContNames[best.Kind]} 수색   /   C 길게: 수송기 호출"; if (fUp && held < .3f) { Hud.Bag.Open(best); holdT = 0; return; } }
+                if (act == null) { Prompt = $"C: {ContNames[best.Kind]} 수색"; PromptAt = best.Pos + Vector3.Up * .8f; PromptKey = "수색"; if (fEdge) Hud.Bag.Open(best); }
+                else { Prompt = $"C 짧게: {ContNames[best.Kind]} 수색   /   C 길게: 캡슐 호출"; need = 1; if (fUp && held < .3f) { Hud.Bag.Open(best); holdT = 0; return; } }
             }
         }
         if (key != holdKey) { holdKey = key; holdT = 0; }
-        if (act != null && f) { holdT += dt; if (holdT >= need) { holdT = 0; holdKey = ""; act(); } } else holdT = 0;
+        if (act != null && need <= 0) { if (fEdge) act(); holdT = 0; }
+        else if (act != null && f) { holdT += dt; if (holdT >= need) { holdT = 0; holdKey = ""; act(); } } else holdT = 0;
         Progress = act != null ? holdT / need : 0;
     }
 }

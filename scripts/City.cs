@@ -148,6 +148,7 @@ public class City
             Add(c, s, new Color(.15f, .15f, .17f), 0);
         drng = new Random(seed + 77);
         BuildTower(); BuildRoofs(); BuildSewer(); BuildCrater(); BuildOutskirts();
+        foreach (var (_, ep) in Exits) ExitCover(ep);
         // 땅: 꺼진 도로 구멍만 빼고 깐다
         foreach (var pit in pits) { var next = new List<Rect2>(); foreach (var g in ground) next.AddRange(Cut(g, pit)); ground = next; }
         inFacade = true; foreach (var g in ground) Add(new Vector3(g.GetCenter().X, -8, g.GetCenter().Y), new Vector3(g.Size.X, 16, g.Size.Y), gc, 0); inFacade = false;
@@ -696,6 +697,18 @@ public class City
         }
     }
 
+    // 탈출 캡슐 둘레의 방어 진지: 낮은 장벽 고리와 높은 콘크리트 블록이 엇갈린다. 가운데 5m는 비운다
+    void ExitCover(Vector3 p)
+    {
+        int n = 10; float off = R(0, 1);
+        for (int k = 0; k < n; k++)
+        {
+            float a = (k + off) * Mathf.Tau / n, r = k % 2 == 0 ? R(6, 7.5f) : R(8.5f, 10.5f); var q = p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r; float yaw = -a + Mathf.Pi / 2 + R(-.25f, .25f);
+            if (k % 3 == 2) { Add(q + Vector3.Up * 1.25f, new Vector3(2.6f, 2.5f, 1.2f), Conc * R(.7f, .85f), 0, Yaw(yaw)); Covers.Add((q, yaw)); }   // 높은 엄폐
+            else Barrier(q, yaw, R(3.2f, 4.4f));
+        }
+        for (int k = 0; k < 4; k++) { float a = k * Mathf.Pi / 2 + R(-.3f, .3f) + .4f; Crates(p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * R(11.5f, 12.5f), Ch(.5)); }
+    }
     void Rubble(Vector3 c, int n, float spread)
     {
         for (int k = 0; k < n; k++)

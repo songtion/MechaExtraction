@@ -512,6 +512,13 @@ public partial class Hud : Control
             Txt($"적재 {me.L.Weight + me.Bag.Weight + me.Safe.Weight:0.0} / {me.L.Load:0}", W - 220, H - 82, 16, ratio > 1 ? new Color(1, .4f, .3f) : white);
             Txt($"가방 {used}/{cap}칸  (Tab)", W - 220, H - 60, 16, used >= cap ? new Color(1, .4f, .3f) : white);
             for (int i = 0; i < picks.Count; i++) { var st = picks[i].st; Txt($"+ {Items.Name(st)} x{st.N}", W - 300, H - 160 - i * 22, 16, Items.RarCol[Items.Rar(st.Item)] with { A = Mathf.Min(1, picks[i].t) }); }
+            if (Raid.PromptAt is Vector3 pa && !Bag.Visible && !cam.IsPositionBehind(pa))
+            {   // 상호작용할 수 있는 물건 위에 [C] 딱지
+                var sp2 = cam.UnprojectPosition(pa); float pulse = .85f + Mathf.Sin(age * 6) * .15f;
+                DrawRect(new Rect2(sp2 - new Vector2(15, 15) * pulse, new Vector2(30, 30) * pulse), new Color(.95f, .78f, .25f));
+                Txt("C", sp2.X - 15, sp2.Y + 7, 20, new Color(.1f, .08f, .05f), HorizontalAlignment.Center, 30);
+                Txt(Raid.PromptKey, sp2.X - 90, sp2.Y + 36, 16, white, HorizontalAlignment.Center, 180);
+            }
             if (Raid.Prompt != "" && !Bag.Visible) { Txt(Raid.Prompt, cx - 300, H - 218, 20, new Color(1, 1, .6f), HorizontalAlignment.Center, 600); if (Raid.Progress > 0) Bar(cx - 100, H - 206, 200, 6, Raid.Progress, new Color(1, 1, .6f)); }
             if (me.InCover) Txt(me.CoverLow ? "엄폐 중  |  우클릭: 일어서서 조준   W+Ctrl: 넘기   S: 나가기" : me.AtEdge ? "엄폐 중(모서리)  |  우클릭: 몸을 내밀어 조준   S: 나가기" : "엄폐 중  |  A·D로 모서리까지 이동   S: 나가기", cx - 300, H - 245, 15, new Color(.6f, 1, .9f), HorizontalAlignment.Center, 600);
             else if (me.CoverAhead && Raid.Prompt == "") Txt("엄폐물 쪽으로 Ctrl: 엄폐", cx - 150, H - 245, 16, new Color(.6f, 1, .9f), HorizontalAlignment.Center, 300);

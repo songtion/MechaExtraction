@@ -101,6 +101,7 @@ public partial class Player : CharacterBody3D
         var stash = S.StashGrid;
         int kits = Math.Min(Math.Clamp(S.KitCarry, 0, 3), stash.Count(Items.Kit)); // 정비대에서 정한 만큼(0~3) 챙겨 나간다
         if (kits > 0) { stash.Take(Items.Kit, kits); Bag.Add(new Stack { Item = Items.Kit, N = kits }); S.Write(); }
+        Bag.Add(new Stack { Item = Items.Kit, N = 2 });   // 출격마다 기본 지급 2개(창고와 상관없이)
         CollisionLayer = T.LPlayer; CollisionMask = T.LWorld; FloorSnapLength = .3f; FloorMaxAngle = 1.0f;
         col = new CollisionShape3D { Shape = new CapsuleShape3D { Radius = .32f, Height = 1.6f }, Position = new Vector3(0, .8f, 0) }; AddChild(col);
         model = MechModel.Build(this, L);
@@ -128,6 +129,22 @@ public partial class Player : CharacterBody3D
     bool introOn, introHit; float introAge; Vector3 introBase; Node3D introRoot, doorA, doorB, plat; MeshInstance3D hole;
     const float IntroOpen = .7f, IntroRise0 = .85f, IntroRise1 = 1.5f, IntroLen = 2.2f, IntroDepth = 6;
     public bool InIntro => introOn;
+    // 탈출 캡슐 탑승: 캡슐 안으로 들어가 함께 땅속으로 내려간 뒤 정산
+    bool boardOn; float boardAge; Raid.Ex boardEx; Vector3 boardFrom;
+    public bool Boarding => boardOn;
+    public void Board(Raid.Ex ex) { if (boardOn || Done) return; boardOn = true; boardAge = 0; boardEx = ex; boardFrom = GlobalPosition; introBase = new Vector3(ex.Pos.X, ex.Pos.Y, ex.Pos.Z); raid.Hud.Bag.Close(); CancelKit(); }
+    void BoardStep(float dt)
+    {
+        boardAge += dt;
+        float m = Mathf.Clamp(boardAge / .5f, 0, 1); m = m * m * (3 - 2 * m);
+        float dn = Mathf.Clamp((boardAge - .9f) / 1.3f, 0, 1), y = -Raid.CapDepth * dn * dn;   // 문이 닫히고 천천히 → 빠르게 가라앉는다
+        GlobalPosition = boardFrom.Lerp(introBase, m) + Vector3.Up * y; Velocity = Vector3.Zero;
+        boardEx.Capsule.Position = new Vector3(0, y, 0); boardEx.CapDoor.Visible = boardAge < .8f;
+        if (boardAge > .9f && boardAge - dt <= .9f) { raid.Hud.Kick(.4f); Vfx.Dust(raid, introBase + Vector3.Up * .2f, 1.2f); }
+        model.Visible = boardAge < .8f;
+        ((MechRig)model).Anim.Apply(dt, new Pose { Ground = true, LocalVel = m < 1 ? Vector3.Back * -3 : Vector3.Zero, Swing = -1, Roll = L.Roller });
+        if (boardAge >= 2.4f) { boardOn = false; Extract(); }
+    }
     public void StartIntro()
     {
         if (In.Bot && !OS.GetCmdlineUserArgs().Contains("--intro")) return;
@@ -171,6 +188,7 @@ public partial class Player : CharacterBody3D
     {
         float dt = (float)d;
         if (introOn && !Done) { IntroStep(dt); Send(dt); return; }
+        if (boardOn && !Done) { BoardStep(dt); Send(dt); return; }
         HurtT -= dt; TargetT -= dt; recoil = Mathf.MoveToward(recoil, 0, dt * .25f); StaggerT -= dt; BrakeT -= dt; InvT -= dt;
         impDelay -= dt; if (impDelay <= 0) Imp = Mathf.Max(0, Imp - L.Stability * .35f * dt);
         CdK -= dt; noiseT -= dt;
@@ -524,6 +542,11 @@ public partial class Player : CharacterBody3D
             if (Spectating != null) { var sp = Spectating.GlobalPosition + new Vector3(0, 1.5f, 0); var sb = Basis.FromEuler(new Vector3(-.25f, Spectating.Rotation.Y, 0)); Cam.GlobalPosition = Cam.GlobalPosition.Lerp(sp + sb * new Vector3(0, .6f, 6), Mathf.Min(1, (float)d * 8)); Cam.LookAt(sp, Vector3.Up); Cam.Fov = 78; }
             return;
         }
+        if (boardOn)
+        {   // 캡슐 옆에서 내려가는 모습을 지켜본다
+            var bb = Basis.FromEuler(new Vector3(-.2f, Yaw + .6f, 0)); var bp = introBase + bb * new Vector3(0, 2.2f, 9);
+            Cam.GlobalPosition = Cam.GlobalPosition.Lerp(bp, Mathf.Min(1, (float)d * 4)); Cam.LookAt(introBase + Vector3.Up * 1.2f, Vector3.Up); Cam.Fov = 70; return;
+        }
         if (introOn)
         {   // 해치 옆에서 올려다보다가, 기체가 솟으면 평소 시점으로 넘어간다
             float f = Mathf.Clamp((introAge - IntroRise1 - .25f) / .5f, 0, 1); f = f * f * (3 - 2 * f);
@@ -549,7 +572,7 @@ public partial class Player : CharacterBody3D
     public float Imp, StaggerT, BrakeT; float impDelay; public Avatar Spectating;
     public void TakeDamage(float dmg, bool silent = false, float imp = 0, Vector3? from = null)
     {
-        if (Done || Downed) return;
+        if (Done || Downed || boardOn || introOn) return;   // 출격·탑승 연출 중엔 맞지 않는다
         if (InvT > 0 && !silent) { raid.Hud.Dodged(); return; }   // 타이밍 회피 성공: 맞기 직전에 Ctrl
         if (from.HasValue) raid.Hud.HurtFrom(from.Value);
         if (StaggerT > 0) dmg *= 1.4f;
