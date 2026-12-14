@@ -241,8 +241,8 @@ public class MechAnim
         {
             thR = s * amp; thL = -s * amp; kR = -(.12f + Mathf.Max(0, c) * amp * 1.7f); kL = -(.12f + Mathf.Max(0, -c) * amp * 1.7f);
             lean = p.Run ? .24f : move ? .07f : 0;
-            if (move) { shR -= s * amp * .8f; shL += s * amp * .8f; if (p.Run) { eR = 1.45f; eL = 1.45f; } }
-            if (p.Boost) { lean = .5f; thR = .5f; kR = -1.1f; thL = -.5f; kL = -.3f; }                         // 지상 퀵 부스트: 미끄러지는 자세
+            if (move && !p.Boost) { shR -= s * amp * .8f; shL += s * amp * .8f; if (p.Run) { eR = 1.45f; eL = 1.45f; } }
+            if (p.Boost) { lean = .5f; thR = .5f; kR = -1.1f; thL = -.5f; kL = -.3f; shR = .35f; eR = .9f; shL = .35f; eL = .9f; }   // 부스트 중엔 팔을 흔들지 않고 붙인다                         // 지상 퀵 부스트: 미끄러지는 자세
         }
         if (p.Stagger) { lean = -.3f; shR = -.4f; shL = -.5f; eR = .6f; eL = .5f; }
         else
