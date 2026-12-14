@@ -326,6 +326,7 @@ public static class Vfx
     }
     public static void Decal(Node3D parent, Vector3 hp, Vector3 n, float hole, float chip)
     {
+        if (n.LengthSquared() < .01f) n = Vector3.Up; n = n.Normalized();
         var up = Mathf.Abs(n.Y) > .95f ? Vector3.Right : Vector3.Up; var b = Basis.LookingAt(n, up) * new Basis(Vector3.Forward, GD.Randf() * 6.28f);
         var root = new Node3D(); parent.AddChild(root); root.GlobalTransform = new Transform3D(b, hp + n * .012f);
         var a = new MeshInstance3D { Mesh = box, Scale = new Vector3(chip, chip * (.6f + GD.Randf() * .5f), .012f), MaterialOverride = M.Mat(new Color(.3f, .29f, .27f)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(a);
