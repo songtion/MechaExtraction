@@ -171,10 +171,11 @@ public partial class Hub : Node
     void Equip(int s, Stack fromStash, int basicId = -1)
     {
         var S = Main.S; var cur = S.Equip[s]; var stash = S.StashGrid;
-        var nw = fromStash != null ? new Stack { Item = fromStash.Item, Lv = fromStash.Lv } : new Stack { Item = 100 + basicId, Lv = S.BasicLv[s] };
+        bool test = fromStash == null && Db.Parts[basicId].Price > 0;   // 시험 모드로 공짜 장착
+        var nw = fromStash != null ? new Stack { Item = fromStash.Item, Lv = fromStash.Lv } : new Stack { Item = 100 + basicId, Lv = test ? 0 : S.BasicLv[s] };
         if (fromStash != null) stash.Remove(fromStash);
         if (!S.IsBasic(s) && stash.Add(new Stack { Item = cur.Item, Lv = cur.Lv }) > 0) { if (fromStash != null) stash.L.Add(fromStash); popupMsg = "창고에 빼낸 부품을 둘 자리가 없습니다"; Refresh(); return; }
-        S.Equip[s] = nw; preview = null; S.Write(); ShowModel(null, true); Refresh();
+        S.Equip[s] = nw; S.TestSlot[s] = test; preview = null; S.Write(); ShowModel(null, true); Refresh();
     }
     string popupMsg = "";
 
@@ -298,12 +299,12 @@ public partial class Hub : Node
                 L(v, "갈아 끼울 부품 (올려 보면 비교, 클릭하면 장착)", 14, new Color(1, .9f, .5f));
                 // 후보: 이 자리에 맞는 기본 부품(몇 번이든) + 창고 부품. 손에는 총이든 칼이든, 어깨에는 어깨 무기 아무거나
                 var cands = new List<(int basic, Stack st)>();
-                foreach (var d in Db.Parts) if (d.Price == 0 && Db.Fits(d, s) && cur.Item != 100 + d.Id) cands.Add((d.Id, new Stack { Item = 100 + d.Id, Lv = S.BasicLv[s] }));
+                foreach (var d in Db.Parts) if ((d.Price == 0 || S.TestAll) && Db.Fits(d, s) && cur.Item != 100 + d.Id) cands.Add((d.Id, new Stack { Item = 100 + d.Id, Lv = d.Price == 0 ? S.BasicLv[s] : 0 }));
                 foreach (var x in S.Stash) if (Items.IsPart(x.Item) && Db.Fits(Items.Part(x.Item), s)) cands.Add((-1, x));
                 if (cands.Count == 0) L(v, "창고에 이 부위의 부품이 없습니다. 상점에서 사거나 출격해서 적에게서 뜯어 오세요.", 14, new Color(.7f, .7f, .7f));
                 var cg = new GridContainer { Columns = 3 }; v.AddChild(cg);
                 Hover(Card(cg, cur, s, "장착 중", true, () => { }), cur, s, false);
-                foreach (var (basic, st) in cands) { var b = Card(cg, st, s, basic >= 0 ? "기본 부품" : "창고", false, () => Equip(s, basic >= 0 ? null : st, basic)); Hover(b, st, s, true); }
+                foreach (var (basic, st) in cands) { var b = Card(cg, st, s, basic >= 0 ? (Db.Parts[basic].Price == 0 ? "기본 부품" : "시험") : "창고", false, () => Equip(s, basic >= 0 ? null : st, basic)); Hover(b, st, s, true); }
                 if (popupMsg != "") { L(v, popupMsg, 14, new Color(1, .45f, .4f)); popupMsg = ""; }
             }
             v.AddChild(new HSeparator());

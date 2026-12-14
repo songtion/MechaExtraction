@@ -372,6 +372,8 @@ public class Save
     public bool Insured { get; set; }          // 이번 출격 보험: 죽어도 장착 부품을 잃지 않는다(1회)
     public List<int> Unlocked { get; set; } = new() { 18 };
     public int Extracts { get; set; }
+    public bool TestAll { get; set; } = true;               // 시험 모드: 정비대에서 모든 부품을 공짜로 끼운다(잃지 않는다)
+    public bool[] TestSlot { get; set; } = new bool[Db.NS];  // 시험 모드로 끼운 자리
 
     static string Path => ProjectSettings.GlobalizePath(OS.GetCmdlineUserArgs().Any(x => x.StartsWith("--bot")) ? "user://save_bot.json" : "user://save3.json");   // 시험 봇은 따로 저장(실제 세이브를 건드리지 않게)
     public static Save Load()
@@ -390,13 +392,14 @@ public class Save
         }
         if (s.BasicLv == null || s.BasicLv.Length != Db.NS) s.BasicLv = new int[Db.NS];
         s.Unlocked ??= new() { 18 };
+        if (s.TestSlot == null || s.TestSlot.Length != Db.NS) s.TestSlot = new bool[Db.NS];
         return s;
     }
     public void Write() { try { System.IO.File.WriteAllText(Path, JsonSerializer.Serialize(this)); } catch { } }
     public Grid StashGrid => new Grid(StashW, StashH, Stash);
     public int[] EquipDefs() => Equip.Select(e => e.Item - 100).ToArray();
     public int[] EquipLvs() => Equip.Select(e => e.Lv).ToArray();
-    public bool IsBasic(int slot) => Items.Part(Equip[slot].Item).Price == 0;
+    public bool IsBasic(int slot) => Items.Part(Equip[slot].Item).Price == 0 || (TestSlot != null && slot < TestSlot.Length && TestSlot[slot]);
     // 보험료: 출격하는 순간의 장착(강화 포함)으로 계산해 그때 낸다
     public int InsCost() { int c = 150; for (int s = 0; s < Db.NS; s++) if (s != SafeSlot && !IsBasic(s)) c += Items.Part(Equip[s].Item).Price / 5 + Equip[s].Lv * 150; return c; }
     // 사망: 안전 소켓을 뺀 장착 부품(기본 부품 제외)을 잃는다
