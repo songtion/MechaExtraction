@@ -20,7 +20,7 @@ public partial class IconCache : Node
         if (cur >= 0)
         {
             if (--wait > 0) return;
-            var img = vp.GetTexture().GetImage(); tex[cur] = ImageTexture.CreateFromImage(img);
+            var img = DisplayServer.GetName() == "headless" ? null : vp.GetTexture().GetImage(); if (img != null) tex[cur] = ImageTexture.CreateFromImage(img);
             vp.QueueFree(); vp = null; cur = -1;
         }
         if (queue.Count == 0) return;
