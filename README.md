@@ -1,6 +1,6 @@
 # 메카 소녀 익스트랙션: 데모 준비판 (3차 + 정비대·캐릭터·배경·이펙트)
 
-Godot 4.5 (.NET / C#) 프로젝트. Godot 4.5 .NET 판으로 `project.godot`을 열고 F5.
+Godot 4.7.2 .NET / C# 프로젝트. 0번 도시 맵의 외벽 LOD와 로컬 간접광까지 사용하려면 [AfterRain 포크 실행 안내](engine/README.md)를 따른다. 공식 4.7.2 .NET 에디터에서도 `project.godot`을 열고 F5로 기본 메시와 SDFGI 경로를 실행할 수 있다.
 씬은 `Main.tscn` 하나이고 전부 코드로 만든다(`scripts/`). 수치는 `scripts/Data.cs` 맨 위 `T`와 무기표 `W`에서 고친다.
 
 ## 한 판

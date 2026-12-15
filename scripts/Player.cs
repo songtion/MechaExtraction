@@ -13,6 +13,7 @@ public partial class Avatar : Node3D
     {
         var lo = Loadout.From(defs); gunR = W.Get(lo.Wp(0)) is { Melee: false }; gunL = W.Get(lo.Wp(1)) is { Melee: false }; roller = lo.Roller;
         model?.QueueFree(); model = MechModel.Build(this, lo);
+        AfterRain.FinishModel(model, lo);
         if (label == null) { label = new Label3D { Text = name, Position = new Vector3(0, 2.1f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = .006f, NoDepthTest = true, Modulate = new Color(.6f, 1, .7f) }; AddChild(label); }
     }
     public override void _Process(double d)
@@ -101,7 +102,8 @@ public partial class Player : CharacterBody3D
     public readonly float[] CdS = new float[2]; readonly int[] missLeft = new int[2]; readonly float[] missT = new float[2];   // 0 오른어깨(E) 1 왼어깨(Q)
     Node3D model; bool wasGround = true, trailOn; float lastVy; Vector3 trailTip, trailBase; float qbT, qbCd, enDelay, sendT, lungeT, recoil; Vector3 qbDir, lungeDir;
     public static float DbgOrbit;   // 점검용: 카메라만 옆으로 돌려 자세를 본다
-    bool pSpace, pG, pR, pT, pQ, pE, pF, pL; float fov = 70, camDist = 3.4f, noiseT; int downs; bool fireR, fireL;
+    bool pSpace, pG, pR, pT, pQ, pE, pF, pL; float noiseT; int downs; bool fireR, fireL;
+    readonly ChaseCamera chase = new();
     public int PulseLeft = 3;   // 확장 기능 남은 횟수(어설트 펄스 3, 장막·보호 펄스 2, 최후 장갑 1)
     // 재생 쉴드(헤일로식): AP 앞에서 먼저 깎이고, 4초 동안 안 맞으면 2초에 걸쳐 다시 찬다
     public float Shield, ShieldWait, ShieldHit;
@@ -129,7 +131,8 @@ public partial class Player : CharacterBody3D
         CollisionLayer = T.LPlayer; CollisionMask = T.LWorld; FloorSnapLength = .3f; FloorMaxAngle = 1.0f;
         col = new CollisionShape3D { Shape = new CapsuleShape3D { Radius = .32f, Height = 1.6f }, Position = new Vector3(0, .8f, 0) }; AddChild(col);
         model = MechModel.Build(this, L);
-        Cam = new Camera3D { Fov = fov, Far = 4000, TopLevel = true }; AddChild(Cam); Cam.MakeCurrent();
+        AfterRain.FinishModel(model, L);
+        Cam = new Camera3D { Fov = ChaseCamera.Field, Near = .064f, Far = 4000, TopLevel = true }; AddChild(Cam); Cam.MakeCurrent();
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
@@ -190,7 +193,13 @@ public partial class Player : CharacterBody3D
         doorA = Door(-1); doorB = Door(1);
         plat = new Node3D(); introRoot.AddChild(plat);
         plat.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(3.5f, .3f, 3.5f) }, Position = new Vector3(0, -.15f, 0), MaterialOverride = M.Mat(new Color(.3f, .31f, .33f)) });
-        plat.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.4f, .02f, 2.4f) }, Position = new Vector3(0, .01f, 0), MaterialOverride = M.Mat(new Color(.4f, .8f, 1f), true, .5f) });
+        if (AfterRain.Detailed)
+        {
+            // Keep the pad above the road after the lift returns to ground level.
+            plat.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(3.5f, .024f, 3.5f) },
+                Position = new Vector3(0, .012f, 0), MaterialOverride = AfterRain.Enamel(Colors.White, true, true) });
+        }
+        else plat.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.4f, .02f, 2.4f) }, Position = new Vector3(0, .01f, 0), MaterialOverride = M.Mat(new Color(.4f, .8f, 1f), true, .5f) });
         plat.Position = new Vector3(0, -IntroDepth, 0);
         GlobalPosition = introBase + Vector3.Up * -IntroDepth; Velocity = Vector3.Zero;
     }
@@ -707,36 +716,30 @@ public partial class Player : CharacterBody3D
         if (Done)
         {   // 관전: 아직 싸우는 동료를 따라간다
             Spectating = raid?.Avatars.Values.FirstOrDefault(a => !a.Done);
-            if (Spectating != null) { var sp = Spectating.GlobalPosition + new Vector3(0, 1.5f, 0); var sb = Basis.FromEuler(new Vector3(-.25f, Spectating.Rotation.Y, 0)); Cam.GlobalPosition = Cam.GlobalPosition.Lerp(sp + sb * new Vector3(0, .6f, 6), Mathf.Min(1, (float)d * 8)); Cam.LookAt(sp, Vector3.Up); Cam.Fov = 78; }
+            if (Spectating != null)
+                chase.Follow(Cam, Spectating.GlobalPosition, Spectating.Vel, Basis.FromEuler(new Vector3(-.19f, Spectating.Rotation.Y, 0)), (float)d);
             return;
         }
         if (boardOn)
         {   // 캡슐 옆에서 내려가는 모습을 지켜본다
             var bb = Basis.FromEuler(new Vector3(-.2f, Yaw + .6f, 0)); var bp = introBase + bb * new Vector3(0, 2.2f, 9);
-            Cam.GlobalPosition = Cam.GlobalPosition.Lerp(bp, Mathf.Min(1, (float)d * 4)); Cam.LookAt(introBase + Vector3.Up * 1.2f, Vector3.Up); Cam.Fov = 70; return;
+            Cam.GlobalPosition = Cam.GlobalPosition.Lerp(bp, 1 - Mathf.Exp(-4 * (float)d)); Cam.LookAt(introBase + Vector3.Up * 1.2f, Vector3.Up); Cam.Fov = Mathf.Lerp(Cam.Fov, 54f, 1 - Mathf.Exp(-5 * (float)d)); return;
         }
         if (introOn)
         {   // 해치 옆에서 올려다보다가, 기체가 솟으면 평소 시점으로 넘어간다
-            float f = Mathf.Clamp((introAge - IntroRise1 - .25f) / .5f, 0, 1); f = f * f * (3 - 2 * f);
+            float f = Mathf.Clamp((introAge - IntroRise1 - .25f) / (IntroLen - IntroRise1 - .25f), 0, 1); f = f * f * (3 - 2 * f);
             var ib = Basis.FromEuler(new Vector3(-.12f, Yaw + .5f, 0)); var ipos = introBase + ib * new Vector3(0, 1.4f, 7.5f);
-            var nb = CamBasis; var npos = introBase + new Vector3(0, 1.45f, 0) + nb * new Vector3(.8f, .3f, 3.4f);
+            var nb = CamBasis; var npos = chase.Rest(Cam, introBase, nb);
             Cam.GlobalPosition = ipos.Lerp(npos, f);
             var lookB = Basis.LookingAt((introBase + Vector3.Up * 1.3f - ipos).Normalized(), Vector3.Up);
-            Cam.GlobalBasis = new Basis(lookB.GetRotationQuaternion().Slerp(nb.GetRotationQuaternion(), f)); Cam.Fov = 70;
+            Cam.GlobalBasis = new Basis(lookB.GetRotationQuaternion().Slerp(nb.GetRotationQuaternion(), f)); Cam.Fov = Mathf.Lerp(47f, ChaseCamera.Field, f);
             return;
         }
-        var b = CamBasis; camPivotY = Mathf.Lerp(camPivotY, Crouched ? 1.25f : 1.45f, Mathf.Min(1, (float)d * 10)); var pivot = GlobalPosition + new Vector3(0, camPivotY, 0);
-        camDist = Mathf.Lerp(camDist, Aiming ? 2.1f : InCover ? 3.0f : 3.4f, Mathf.Min(1, (float)d * 12));
-        if (DbgOrbit != 0) b = Basis.FromEuler(new Vector3(-.15f, Yaw + DbgOrbit, 0));
-        var want = pivot + b * new Vector3(DbgOrbit != 0 ? 0 : Aiming ? .78f : .8f, DbgOrbit != 0 ? -.4f : Aiming ? .22f : .3f, camDist);
-        if (raid != null) { var (end, _, _, hit) = raid.Scan(pivot, want, T.LWorld); if (hit) want = pivot + (end - pivot) * .9f; }
-        Cam.GlobalPosition = want; Cam.GlobalBasis = b;
-        float target = Aiming ? 44 : 70 + Mathf.Clamp((Speed - T.Walk * 1.5f) / (T.AbSpeed - T.Walk * 1.5f), 0, 1) * 22;   // 부스터로 빨라질 때만 시야가 넓어진다
-        fov = Mathf.Lerp(fov, target, Mathf.Min(1, (float)d * 10)); Cam.Fov = fov;
+        var look = DbgOrbit == 0 ? CamBasis : Basis.FromEuler(new Vector3(-.15f, Yaw + DbgOrbit, 0));
+        chase.Follow(Cam, GlobalPosition, Velocity, look, (float)d, Aiming, Crouched, InCover, DbgOrbit != 0);
     }
 
     // 자세 제어(ACS): 맞을수록 충격이 쌓이고, 가득 차면 스태거(잠깐 무방비, 받는 피해 증가)
-    float camPivotY = 1.45f;
     public float Imp, StaggerT, BrakeT; float impDelay; public Avatar Spectating;
     public void TakeDamage(float dmg, bool silent = false, float imp = 0, Vector3? from = null)
     {

@@ -8,6 +8,13 @@ using System.Linq;
 public partial class Raid : Node3D
 {
     public int Seed; public Player Me; public Hud Hud; public City City = new();
+    internal Node3D Effects { get; private set; }
+    bool restoreTaa;
+
+    public override void _ExitTree()
+    {
+        if (restoreTaa) GetViewport().UseTaa = false;
+    }
     public Dictionary<int, Enemy> Enemies = new(); public Dictionary<int, Avatar> Avatars = new();
     public float Time; public string Prompt = ""; public float Progress; public Vector3? PromptAt; public string PromptKey = "";
     // 전리품 상자·적 잔해. Kind 0 상자, 1 적 잔해, 2 떼어낸 부품
@@ -27,7 +34,22 @@ public partial class Raid : Node3D
 
     public override void _Ready()
     {
+        var args = OS.GetCmdlineUserArgs();
+        // Keep the temporal history scoped to gameplay. The project-wide SMAA
+        // pass also covers the hangar and remains available without Forward+.
+        var viewport = GetViewport();
+        restoreTaa = !viewport.UseTaa && RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
+            && !args.Contains("--rain-legacy") && !args.Contains("--no-rain-taa");
+        if (restoreTaa) viewport.UseTaa = true;
         City.Build(this, Seed); City.Sky(this); Giant.Make(this);
+        if ((City.Map == 0 || City.Map == 2) && RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
+            && RenderingServer.GetRenderingDevice() != null && !args.Contains("--rain-legacy") && !args.Contains("--no-rain-fx"))
+        {
+            Effects = (Node3D)GD.Load<GDScript>("res://scripts/afterrain/fx/effects.gd").New().AsGodotObject();
+            Effects.Name = "RainEffects";
+            AddChild(Effects);
+            if (City.Map == 2) GetNode("Foundry").Call("ignite", Effects);
+        }
         var rng = new Random(Seed * 31 + 7);
         var spawn = City.Spawns[rng.Next(City.Spawns.Length)];
         float[] close = { 8 * 60, 14 * 60, 19 * 60 }; int rot = rng.Next(3);

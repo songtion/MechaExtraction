@@ -1,11 +1,19 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "irradiance.gdshaderinc"
+#include "relief.gdshaderinc"
+#include "exposure.gdshaderinc"
+uniform sampler2D bitumen_relief : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D asphalt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cast_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cast_orm : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D bitumen_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D bitumen_orm : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D road_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D road_orm : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D wall_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D wall_orm : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 wp;
 varying vec3 wn;
 float hash(vec2 p) {
@@ -38,17 +46,32 @@ void fragment(){
 	float grit=noise(p*66.);
 	float pigment=.76+(n-.5)*.53+(stroke-.5)*.19+(grit-.5)*.24;
 	bool road = abs(wp.y) < .006 && wn.y > .98;
+	vec3 eye=mat3(INV_VIEW_MATRIX)*VIEW;
+	float distance_m=length(VERTEX);
 	ROUGHNESS=.85;
+	vec3 reflected=vec3(0.);
+	vec3 layer=vec3(0.);
 	if(road){
-		vec2 uv=p*.203;
-		vec2 fractures=p*.141 + vec2(.22,.07);
-		vec3 bed=texture(bitumen_orm,fractures).rgb;
-		vec2 slope=texture(bitumen_normal,fractures).rg*2.-1.;
+		vec2 bed_uv=p*.141 + vec2(.22,.07);
+		vec2 fractures=relief_uv(bitumen_relief,bed_uv,eye.xz*.141*.054,eye.y,distance_m);
+		vec2 uv=(p+(fractures-bed_uv)/.141)*.203;
+		vec3 inset=textureGrad(bitumen_relief,fractures,dFdx(bed_uv),dFdy(bed_uv)).rgb;
+		float crevice=smoothstep(.16,.71,inset.r);
+		float shoulder=smoothstep(.103,.245,inset.r)*(1.-crevice);
+		layer=weather_layer(wp,wn,crevice,TIME);
+		vec3 bed=textureGrad(bitumen_orm,fractures,dFdx(bed_uv),dFdy(bed_uv)).rgb;
+		vec2 slope=textureGrad(bitumen_normal,fractures,dFdx(bed_uv),dFdy(bed_uv)).rg*2.-1.;
 		vec3 tar=texture(asphalt,uv).rgb;
+		vec3 grain=texture(road_orm,uv).rgb;
+		slope+=(texture(road_normal,uv).rg*2.-1.)*.61;
+		bed.r*=grain.r*(1.-.36*crevice);
+		bed.g=mix(bed.g,grain.g,.36);
 		vec3 grit2=texture(asphalt,mat2(vec2(.88,.48),vec2(-.48,.88))*uv*.41).rgb;
 		tar=mix(tar,grit2, .14+.28*noise(p*.43));
 		float tone=dot(tar,vec3(.24,.66,.1));
 		col=mix(col,tar*1.145,.69);
+		col*=.73+.52*inset.g+(.038+.15*grit)*shoulder;
+		col*=mix(vec3(1.),vec3(.69,.65,.57),crevice*inset.b);
 		float wave=noise(p*vec2(.51,.87))*.51+.49*noise(p*.293);
 		float low=wave*.65+.18*n+stroke*.12+.05*grit;
 		float faded=smoothstep(.365,.515,n*.39+stroke*.23+.19*grit+.19*clamp(tone*3.81,.0,1.));
@@ -70,12 +93,17 @@ void fragment(){
 		col=mix(col,vec3(.097,.115,.034),moss*.86);
 
 		float level=low*.72+.23*noise(p*.64)+.05*(1.-tone)+.042*(.89-bed.r);
-		float water=smoothstep(.509,.537,level)*(1.-moss);
-		float wet=smoothstep(.39,.555,level);
+		float water=smoothstep(.509,.537,level+layer.x*.077)*(1.-moss);
+		float wet=smoothstep(.39,.555,level+.09*(inset.b-.5)+.11*crevice);
+		water=max(water,crevice*wet*.63)*(1.-layer.y);
 		col*=mix(vec3(1.),vec3(.47,.51,.53),wet);
 		col*=mix(.16,1.,bed.r);
 		vec3 offset=vec3(slope.x,0.,-slope.y)*mix(.81,.33,wet);
-		vec2 ripples=ripple(p*.54)+ripple(p*.71+4.3);
+		vec2 ripples=(ripple(p*.54)+ripple(p*.71+4.3))*climate.x*open_air(wp,wn);
+		if(climate.x>.0 && distance_m<28.) {
+			ripples+=climate.x*open_air(wp,wn)*(ripple(p*1.74)*3.6+ripple(p*2.62+4.3)*2.);
+			ripples+=layer.z*vec2(.47,1.27)*sin(p.y*48.-TIME*8.+n*6.);
+		}
 		vec3 reflect_normal=vec3(ripples.x*.014,.0,ripples.y*.014+.006*(stroke-.5));
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*mix(offset,reflect_normal,water));
 		float fresnel=pow(1.-max(0.,dot(NORMAL,VIEW)),4.);
@@ -85,17 +113,25 @@ void fragment(){
 		// Reflect the real street and sky. The camera can travel in any direction.
 		METALLIC=0.;
 		SPECULAR=.32+.10*water;
-		EMISSION=vec3(.065,.071,.089)*water*fresnel + col*.052;
+		reflected=vec3(.065,.071,.089)*water*fresnel + col*.052;
 	} else {
-		vec2 uv=p*vec2(.2174,.18);
+		vec2 rate=vec2(.2174,.18);
+		vec2 uv=relief_uv(cast_relief,p*rate,surface_eye(eye,wn)*rate*.041,dot(wn,eye),distance_m);
+		vec3 crust=textureGrad(cast_relief,uv,dFdx(p*rate),dFdy(p*rate)).rgb;
+		layer=weather_layer(wp,wn,crust.r,TIME);
 		vec3 masonry=texture(stone,uv).rgb;
 		vec3 cast_data=texture(cast_orm,uv).rgb;
 		vec2 slope=texture(cast_normal,uv).rg*2.-1.;
+		vec3 pore=texture(wall_orm,uv).rgb;
+		slope+=(texture(wall_normal,uv).rg*2.-1.)*.54;
+		cast_data.r*=pore.r*(1.-.42*smoothstep(.24,.66,crust.r));
+		col*=.79+.41*crust.g;
+		cast_data.g=mix(cast_data.g,pore.g,.35);
 		col*=.63+1.33*mix(masonry,vec3(dot(masonry,vec3(.3,.58,.12))),.42);
 		float drip=noise(p*vec2(7.5,1.6))*.51+.49*noise(p*vec2(21.,2.3));
 		col=mix(col,col*vec3(.56,.52,.47),smoothstep(.38,.78,drip+.36*(n-.5)));
 		float base=(1.-smoothstep(.15,2.4,abs(wp.y)))*smoothstep(.23,.68,drip*.52+n*.48);
-		col=mix(col,col*vec3(.44,.51,.21),base);
+		col=mix(col,col*vec3(.44,.51,.21),base*smoothstep(.18,.59,crust.b));
 		col*=mix(.23,1.,cast_data.r);
 		vec3 tilt=flat_face ? vec3(slope.x,0.,-slope.y) : (abs(wn.x)>abs(wn.z) ? vec3(0.,slope.y,slope.x) : vec3(slope,0.));
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*(tilt-wn*dot(tilt,wn))*.83);
@@ -105,6 +141,14 @@ void fragment(){
 		AO_LIGHT_AFFECT=.42;
 	}
 	ALBEDO=col*pigment;
+	weather_finish(layer,wp,ALBEDO,ROUGHNESS);
+	if(layer.y>0.) {
+		vec3 powder=wn+vec3(.07*(n-.5),0.,.074*(grit-.5));
+		NORMAL=normalize(mix(NORMAL,mat3(VIEW_MATRIX)*powder,layer.y*.91));
+		AO=mix(AO,1.,layer.y*.75);
+		reflected*=1.-layer.y;
+	}
+	EMISSION=reflected + ALBEDO*rain_indirect(wp,wn)*AO;
 }
 
 

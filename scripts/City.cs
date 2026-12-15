@@ -54,7 +54,8 @@ public class City
     public List<Spot> Loot = new(); public List<ESpot> Enemies = new();
     public Vector3[] Spawns = { new(-38, 1, -418), new(418, 1, 418), new(-418, 1, 38) };   // 도로 교차점(건물 블록 사이)
     public (string name, Vector3 pos)[] Exits = new (string, Vector3)[3];
-    enum Surface { Solid, Tree, Boundary, Grass, Vine, Car, Cabin, Bus, Fracture }
+    enum Surface { Solid, Tree, Boundary, Grass, Vine, Car, Cabin, Bus, Fracture, Median, Skip, Cargo, Sacks,
+        Refuse, Page, Chunk, Tyre, Scar, Spill, Post }
     struct BoxI { public Transform3D X; public Vector3 S; public Color C; public int Grp; public Surface Skin; }
     RainFacade facades;
     readonly List<BoxI> boxes = new(); readonly List<(Vector3 p, Vector3 s, Color c, float a)> glow = new();
@@ -1284,10 +1285,10 @@ public class City
     void Bus(Vector3 p, float yaw) { if (Map != 0) { Car(p, yaw); Car(p + Yaw(yaw) * new Vector3(0, 0, 5), yaw); return; } var col = CarCol[rng.Next(CarCol.Length)] * .8f; col.A = 1; Add(p + Vector3.Up * 1.4f, new Vector3(2.6f, 2.7f, 10.5f), col, 0, Yaw(yaw) * new Basis(Vector3.Forward, R(-.06f, .06f)), Surface.Bus); }
     public static List<(Vector3 P, float Yaw)> Covers = new();
     void Barrier(Vector3 p, float yaw, float len = 3.2f) { Covers.Add((p, yaw)); BarrierBox(p, yaw, len); }
-    void BarrierBox(Vector3 p, float yaw, float len) => Add(p + Vector3.Up * .58f, new Vector3(len, 1.16f, .6f), Conc * R(.85f, 1.05f), 0, Yaw(yaw));
-    void Sandbag(Vector3 p, float yaw) { Add(p + Vector3.Up * .55f, new Vector3(4.4f, 1.1f, 1f), new Color(.5f, .45f, .33f), 0, Yaw(yaw)); Add(p + Yaw(yaw) * new Vector3(1.6f, 1.35f, 0), new Vector3(1.2f, .5f, 1f), new Color(.46f, .41f, .3f), 0, Yaw(yaw)); }
-    void Dumpster(Vector3 p, float yaw) => Add(p + Vector3.Up * .6f, new Vector3(2.3f, 1.2f, 1.2f), Dump * R(.8f, 1.1f), 0, Yaw(yaw));
-    void Crates(Vector3 p, bool tall) { Add(p + Vector3.Up * .6f, new Vector3(1.4f, 1.2f, 1.4f), Rust, 0, Yaw(R(0, 1))); if (tall) Add(p + new Vector3(.1f, 1.8f, 0), new Vector3(1.3f, 1.2f, 1.3f), Rust * .85f, 0, Yaw(R(0, 1))); }
+    void BarrierBox(Vector3 p, float yaw, float len) => Add(p + Vector3.Up * .58f, new Vector3(len, 1.16f, .6f), Conc * R(.85f, 1.05f), 0, Yaw(yaw), Surface.Median);
+    void Sandbag(Vector3 p, float yaw) { Add(p + Vector3.Up * .55f, new Vector3(4.4f, 1.1f, 1f), new Color(.5f, .45f, .33f), 0, Yaw(yaw), Surface.Sacks); Add(p + Yaw(yaw) * new Vector3(1.6f, 1.35f, 0), new Vector3(1.2f, .5f, 1f), new Color(.46f, .41f, .3f), 0, Yaw(yaw), Surface.Sacks); }
+    void Dumpster(Vector3 p, float yaw) => Add(p + Vector3.Up * .6f, new Vector3(2.3f, 1.2f, 1.2f), Dump * R(.8f, 1.1f), 0, Yaw(yaw), Surface.Skip);
+    void Crates(Vector3 p, bool tall) { Add(p + Vector3.Up * .6f, new Vector3(1.4f, 1.2f, 1.4f), Rust, 0, Yaw(R(0, 1)), Surface.Cargo); if (tall) Add(p + new Vector3(.1f, 1.8f, 0), new Vector3(1.3f, 1.2f, 1.3f), Rust * .85f, 0, Yaw(R(0, 1)), Surface.Cargo); }
     void Slab(Vector3 p, float yaw, float len, float tilt)
     {   // 들린 도로 판: 한쪽이 솟아 낮은 엄폐가 되고, 반대쪽은 타고 오르는 경사
         Add(p + Vector3.Up * (Mathf.Sin(Mathf.Abs(tilt)) * len * .5f - .15f), new Vector3(R(4, 7), .45f, len), Asph * R(.9f, 1.2f), 0, Yaw(yaw) * new Basis(Vector3.Right, tilt));
@@ -1635,13 +1636,13 @@ public class City
         if (Map == 0 && (kind == 4 || kind == 5)) { drng.NextDouble(); drng.NextDouble(); return; }
         switch (kind)
         {
-            case 0: Deco(p + Vector3.Up * .22f, new Vector3(DR(.6f, .9f), .44f, DR(.5f, .7f)), TrashCol[drng.Next(3)], yaw); break;
-            case 1: { var c = new Color(.75f, .72f, .64f) * DR(.8f, 1.05f); c.A = 1; Deco(p + Vector3.Up * .02f, new Vector3(DR(.25f, .5f), .02f, DR(.3f, .45f)), c, yaw); break; }
-            case 2: { float k = DR(.3f, .9f); var c = new Color(.4f, .39f, .36f) * DR(.8f, 1.1f); c.A = 1; Deco(p + Vector3.Up * k * .35f, new Vector3(k, k * .7f, k * DR(.8f, 1.3f)), c, Basis.FromEuler(new Vector3(DR(-.4f, .4f), DR(0, 6), DR(-.4f, .4f)))); break; }
-            case 3: Deco(p + Vector3.Up * .14f, new Vector3(.62f, .26f, .62f), new Color(.07f, .07f, .08f), Basis.FromEuler(new Vector3(DR(-.2f, .2f), DR(0, 6), DR(-.2f, .2f)))); break;
-            case 4: Deco(p + Vector3.Up * .015f, new Vector3(DR(1, 2.2f), .02f, DR(.8f, 1.6f)), new Color(.12f, .12f, .13f), yaw); break;
-            case 5: Deco(p + Vector3.Up * .012f, new Vector3(DR(.8f, 1.8f), .015f, DR(.8f, 1.8f)), new Color(.08f, .08f, .1f), yaw); break;
-            case 6: Deco(p + Vector3.Up * .08f, new Vector3(.12f, .12f, DR(2, 3.5f)), new Color(.25f, .25f, .27f), yaw); break;
+            case 0: Deco(p + Vector3.Up * .22f, new Vector3(DR(.6f, .9f), .44f, DR(.5f, .7f)), TrashCol[drng.Next(3)], yaw, Surface.Refuse); break;
+            case 1: { var c = new Color(.75f, .72f, .64f) * DR(.8f, 1.05f); c.A = 1; Deco(p + Vector3.Up * .02f, new Vector3(DR(.25f, .5f), .02f, DR(.3f, .45f)), c, yaw, Surface.Page); break; }
+            case 2: { float k = DR(.3f, .9f); var c = new Color(.4f, .39f, .36f) * DR(.8f, 1.1f); c.A = 1; Deco(p + Vector3.Up * k * .35f, new Vector3(k, k * .7f, k * DR(.8f, 1.3f)), c, Basis.FromEuler(new Vector3(DR(-.4f, .4f), DR(0, 6), DR(-.4f, .4f))), Surface.Chunk); break; }
+            case 3: Deco(p + Vector3.Up * .14f, new Vector3(.62f, .26f, .62f), new Color(.07f, .07f, .08f), Basis.FromEuler(new Vector3(DR(-.2f, .2f), DR(0, 6), DR(-.2f, .2f))), Surface.Tyre); break;
+            case 4: Deco(p + Vector3.Up * .015f, new Vector3(DR(1, 2.2f), .02f, DR(.8f, 1.6f)), new Color(.12f, .12f, .13f), yaw, Surface.Scar); break;
+            case 5: Deco(p + Vector3.Up * .012f, new Vector3(DR(.8f, 1.8f), .015f, DR(.8f, 1.8f)), new Color(.08f, .08f, .1f), yaw, Surface.Spill); break;
+            case 6: Deco(p + Vector3.Up * .08f, new Vector3(.12f, .12f, DR(2, 3.5f)), new Color(.25f, .25f, .27f), yaw, Surface.Post); break;
             default: { var c = Moss * DR(.8f, 1.2f); c.A = 1; for (int k = 0; k < 3; k++) Deco(p + new Vector3(DR(-.4f, .4f), .15f, DR(-.4f, .4f)), new Vector3(.12f, DR(.2f, .45f), .12f), c, Basis.FromEuler(new Vector3(DR(-.4f, .4f), 0, DR(-.4f, .4f))), Surface.Grass); break; }
         }
     }
@@ -1680,10 +1681,24 @@ public class City
         var mesh = new BoxMesh { Size = Vector3.One };
         var rain = Map == 0 ? new AfterRain(root) : null;
         Material mat = rain != null ? rain.Street : new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = .9f };
+        var factory = AfterRain.Industrial;
+        if (factory)
+        {
+            var metal = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/foundry.gdshader") };
+            AfterRain.BindStone(metal);
+            metal.SetShaderParameter("rust", GD.Load<Texture2D>("res://scripts/afterrain/patina.png"));
+            metal.SetShaderParameter("cement", GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));
+            mat = metal;
+            var hall = (Node3D)GD.Load<GDScript>("res://scripts/afterrain/foundry.gd").New().AsGodotObject();
+            hall.Name = "Foundry";
+            root.AddChild(hall);
+            hall.Call("build",Spawns,metal);
+        }
         var bodies = new Dictionary<int, StaticBody3D>();
         for (int g = 0; g < 4; g++)
         {
             var list = boxes.FindAll(b => b.Grp == g);
+            int visibleCount = 0;
             var mm = rain == null ? new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh, InstanceCount = list.Count } : null;
             for (int i = 0; i < list.Count; i++)
             {
@@ -1694,18 +1709,36 @@ public class City
                     if (b.Skin == Surface.Tree) rain.Plants.Tree(b.X.Origin - Vector3.Up * b.S.Y * .5f, b.S.Y / 5.5f);
                     else if (b.Skin == Surface.Boundary) rain.Perimeter(b.X.Origin, b.S);
                     else if (b.Skin == Surface.Car || b.Skin == Surface.Bus) rain.Vehicle(b.X, b.S, color, b.Skin == Surface.Bus);
+                    else if (AfterRain.Detailed && b.Skin is Surface.Median or Surface.Skip or Surface.Cargo or Surface.Sacks)
+                        rain.Prop(b.X, b.S, b.Skin switch
+                        {
+                            Surface.Median => StreetWorks.Kind.Median,
+                            Surface.Skip => StreetWorks.Kind.Skip,
+                            Surface.Cargo => StreetWorks.Kind.Cargo,
+                            _ => b.S.Y > 1 ? StreetWorks.Kind.Sacks : StreetWorks.Kind.Bundle
+                        });
                     else if (b.Skin != Surface.Cabin) rain.Solid(b.X, b.S, color, b.Skin == Surface.Fracture);
+                }
+                else if (factory && b.X.Origin.Y > Ceil && b.S.X > 900)
+                {
+                    // Keep the roof collider. Its luminous ceiling represents diffuse skylights.
+                    root.AddChild(new MeshInstance3D { Mesh = mesh, Transform = new Transform3D(b.X.Basis * Basis.FromScale(b.S), b.X.Origin),
+                        MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
                 }
                 else
                 {
-                    mm.SetInstanceTransform(i, new Transform3D(b.X.Basis * Basis.FromScale(b.S), b.X.Origin));
-                    mm.SetInstanceColor(i, color);
+                    mm.SetInstanceTransform(visibleCount, new Transform3D(b.X.Basis * Basis.FromScale(b.S), b.X.Origin));
+                    mm.SetInstanceColor(visibleCount++, color);
                 }
                 int key = Mathf.FloorToInt(b.X.Origin.X / 120) * 100 + Mathf.FloorToInt(b.X.Origin.Z / 120);
                 if (!bodies.TryGetValue(key, out var body)) { body = new StaticBody3D { CollisionLayer = T.LWorld, CollisionMask = 0 }; root.AddChild(body); bodies[key] = body; }
                 body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = b.S }, Transform = b.X });
             }
-            if (mm != null) root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat });
+            if (mm != null)
+            {
+                mm.VisibleInstanceCount = visibleCount;
+                root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat });
+            }
         }
         // 꾸밈은 120m 조각으로 나눠 340m 밖에서는 그리지 않는다
         var chunks = new Dictionary<int, List<BoxI>>();
@@ -1713,6 +1746,20 @@ public class City
         {
             if (rain != null && b.Skin == Surface.Grass) { rain.Plants.Grass(b.X.Origin, b.S); continue; }
             if (rain != null && b.Skin == Surface.Vine) { rain.Plants.Ivy(b.X.Origin, b.S); continue; }
+            if (rain != null && AfterRain.Detailed && b.Skin >= Surface.Refuse && b.Skin <= Surface.Post)
+            {
+                rain.Clutter(b.X,b.S,b.Skin switch
+                {
+                    Surface.Refuse => StreetWorks.Kind.Refuse,
+                    Surface.Page => StreetWorks.Kind.Page,
+                    Surface.Chunk => StreetWorks.Kind.Chunk,
+                    Surface.Tyre => StreetWorks.Kind.Tyre,
+                    Surface.Scar => StreetWorks.Kind.Scar,
+                    Surface.Spill => StreetWorks.Kind.Spill,
+                    _ => StreetWorks.Kind.Post
+                });
+                continue;
+            }
             int key = (Mathf.FloorToInt(b.X.Origin.X / 120) + 50) * 1000 + Mathf.FloorToInt(b.X.Origin.Z / 120) + 50;
             if (!chunks.TryGetValue(key, out var l)) chunks[key] = l = new();
             l.Add(b);
@@ -1741,7 +1788,7 @@ public class City
 
     public static void Sky(Node3D root)
     {
-        if (Map == 0) return; // AfterRain owns this raid's environment and colour pass.
+        if (Map == 0 || AfterRain.Industrial) return;
         if (Map == 2)
         {   // 지하 공장: 어둡고 주황빛. 해 대신 천장 작업등 같은 약한 빛
             var fe = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(.06f, .05f, .05f), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(.7f, .62f, .55f), AmbientLightEnergy = .85f,

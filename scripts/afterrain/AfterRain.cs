@@ -9,7 +9,57 @@ public sealed class AfterRain
     readonly Node3D district;
     readonly Dictionary<Vector2I, List<(Transform3D transform, Color color)>> batches = new();
     readonly List<Aabb> obstacles = new();
+    readonly List<Transform3D> covers = new();
+
+    // Project each upward face onto a half-metre grid, including sloped roofs.
+    ImageTexture BakeRoof()
+    {
+        const int n = 2048;
+        var heights = new System.Half[n * n];
+        System.Array.Fill(heights, (System.Half)(-48f));
+        int Texel(float value) => Mathf.Clamp(Mathf.CeilToInt(value * 2 + n / 2 - .5f), 0, n);
+        void Stamp(Transform3D pose)
+        {
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                var u = pose.Basis[(axis + 1) % 3];
+                var v = pose.Basis[(axis + 2) % 3];
+                var det = u.X * v.Z - u.Z * v.X;
+                if (Mathf.Abs(det) < .06f) continue;
+                var k = pose.Basis[axis];
+                var p = pose.Origin + k * (.5f * Mathf.Sign(k.Y));
+                var span = (u.Abs() + v.Abs()) * .5f;
+                int x0 = Texel(p.X - span.X), z0 = Texel(p.Z - span.Z);
+                int x1 = Texel(p.X + span.X), z1 = Texel(p.Z + span.Z);
+                for (int j = z0; j < z1; ++j)
+                for (int i = x0; i < x1; ++i)
+                {
+                    float x = (i + .5f - n/2) * .5f - p.X, z = (j + .5f - n/2) * .5f - p.Z;
+                    float a = (x*v.Z - z*v.X) / det, b = (z*u.X - x*u.Z) / det;
+                    if (Mathf.Abs(a) > .50001f || Mathf.Abs(b) > .50001f) continue;
+                    var y = p.Y + a*u.Y + b*v.Y;
+                    if (y > (float)heights[j*n+i]) heights[j*n+i] = (System.Half)y;
+                }
+            }
+        }
+        foreach (var parts in batches.Values)
+        foreach (var part in parts) Stamp(part.transform);
+        foreach (var roof in covers) Stamp(roof);
+        var data = System.Runtime.InteropServices.MemoryMarshal.AsBytes(new System.Span<System.Half>(heights)).ToArray();
+        using var field = Image.CreateFromData(n, n, false, Image.Format.Rh, data);
+        return ImageTexture.CreateFromImage(field);
+    }
     readonly RainWrecks wrecks = new();
+    readonly StreetWorks streetWorks = new();
+    internal void Clutter(Transform3D pose, Vector3 size, StreetWorks.Kind kind)
+        => streetWorks.Add(kind,pose,size);
+    internal void Prop(Transform3D pose, Vector3 size, StreetWorks.Kind kind)
+    {
+        var bounds = pose.ScaledLocal(size);
+        covers.Add(bounds);
+        obstacles.Add(bounds * new Aabb(-Vector3.One * .5f, Vector3.One));
+        streetWorks.Add(kind, pose.TranslatedLocal(Vector3.Down * size.Y * .5f), size);
+    }
     readonly ShaderMaterial limit = new() { Shader = GD.Load<Shader>(Path + "boundary.gdshader") };
     public readonly RainFoliage Plants = new();
     public readonly ShaderMaterial Street = new() { Shader = GD.Load<Shader>(Path + "street.gdshader") };
@@ -26,10 +76,67 @@ public sealed class AfterRain
         BindSurface(material, "alloy");
     }
 
+    internal static void BindRelief(ShaderMaterial material)
+    {
+        material.SetShaderParameter("cast_relief", GD.Load<Texture2D>(Path + "cast_relief.png"));
+        if (!Detailed || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--no-rain-parallax") >= 0)
+            material.SetShaderParameter("relief_scale", 0f);
+    }
+
+    static readonly bool Legacy = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--rain-legacy") >= 0;
+    internal static bool Detailed => City.Map == 0 && !Legacy;
+    internal static bool Industrial => City.Map == 2 && !Legacy;
+    static readonly BoxMesh RolledPanel = new() { Size = Vector3.One, SubdivideWidth = 2, SubdivideHeight = 2, SubdivideDepth = 2 };
+    static readonly SphereMesh Shell = new() { Radius = 1, Height = 2, RadialSegments = 32, Rings = 16 };
+
+    internal static ShaderMaterial Enamel(Color paint, bool panel, bool lift = false)
+    {
+        var material = new ShaderMaterial { Shader = GD.Load<Shader>(Path + "armour.gdshader") };
+        BindSurface(material, "alloy");
+        material.SetShaderParameter("paint", paint);
+        material.SetShaderParameter("panel", panel);
+        material.SetShaderParameter("lift", lift);
+        material.SetShaderParameter("finish_type", paint.IsEqualApprox(new Color(.87f,.85f,.97f)) ? 1 :
+            paint.IsEqualApprox(new Color(.96f,.84f,.76f)) ? 2 : paint.IsEqualApprox(new Color(.13f,.14f,.19f)) ? 3 : 0);
+        return material;
+    }
+
+    internal static void FinishModel(Node3D model, Loadout parts, bool garage = false)
+    {
+        if (!garage && !Detailed && !Industrial) return;
+        var skin = Enamel(Colors.White, false);
+        skin.SetShaderParameter("contoured", true);
+        Mantle.Fit(model, parts, skin);
+        var finishes = new Dictionary<(Color, bool), ShaderMaterial>();
+        foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (child is not MeshInstance3D { MaterialOverride: StandardMaterial3D paint } piece ||
+                paint.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded ||
+                paint.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
+            var key = (paint.AlbedoColor, piece.Mesh is BoxMesh);
+            if (!finishes.TryGetValue(key, out var finish))
+                finishes[key] = finish = Enamel(key.Item1, key.Item2);
+            piece.MaterialOverride = finish;
+            if (piece.Mesh is BoxMesh panel && panel.Size == Vector3.One) piece.Mesh = RolledPanel;
+            if (piece.Mesh is SphereMesh { Radius: 1, Height: 2 }) piece.Mesh = Shell;
+        }
+        var district = model.GetParent()?.GetParent()?.GetNodeOrNull<Node>("AfterRain");
+        if (district != null)
+        {
+            var surfaces = new Godot.Collections.Array<ShaderMaterial>(finishes.Values) { skin };
+            district.Call("bind_actor", model, surfaces);
+        }
+    }
+
+
     public AfterRain(Node3D root)
     {
         BindSurface(Street, "cast");
         BindSurface(Street, "bitumen");
+        BindSurface(Street, "road");
+        BindSurface(Street, "wall");
+        BindRelief(Street);
+        Street.SetShaderParameter("bitumen_relief", GD.Load<Texture2D>(Path + "bitumen_relief.png"));
         Street.SetShaderParameter("asphalt", GD.Load<Texture2D>(Path + "road.png"));
         Street.SetShaderParameter("stone", GD.Load<Texture2D>(Path + "wall.png"));
         district = (Node3D)GD.Load<GDScript>(Path + "lighting.gd").New().AsGodotObject();
@@ -75,6 +182,7 @@ public sealed class AfterRain
 
     public void Vehicle(Transform3D pose, Vector3 size, Color paint, bool bus)
     {
+        covers.Add(new Transform3D(pose.Basis * Basis.FromScale(size), pose.Origin));
         obstacles.Add(pose * new Aabb(-size / 2, size));
         wrecks.Car(pose.Translated(Vector3.Down * (bus ? 1.4f : .48f)), paint, bus);
     }
@@ -110,6 +218,16 @@ public sealed class AfterRain
         var rotation = new Basis(Vector3.Up, yaw);
         var origin = new Transform3D(rotation, new Vector3(start.X, 0, start.Z));
         RainVerge.Emit(district, origin);
+        if (Detailed)
+        {
+            foreach (var axis in new[] { origin, origin.RotatedLocal(Vector3.Up, Mathf.Pi*.5f) })
+                for (int j = -1; j <= 1; j+=2)
+                {
+                    streetWorks.Add(StreetWorks.Kind.Drain, axis.TranslatedLocal(new(j*4.24f,0,j*7.33f)));
+                    streetWorks.Add(StreetWorks.Kind.Drain, axis.TranslatedLocal(new(j*4.34f,0,-j*19.4f)));
+                    streetWorks.Add(StreetWorks.Kind.Debris, axis.TranslatedLocal(new(j*3.36f,0,j*5.12f)).RotatedLocal(Vector3.Up,j*1.54f));
+                }
+        }
         for (int i = 0; i < 8; i++)
         {
             var pose = origin.TranslatedLocal(new Vector3(-.85f, 0, -distance - i * 1.7f));
@@ -126,13 +244,15 @@ public sealed class AfterRain
                 Hit(new(3.52f, .43f, .05f), new(2.6f, .65f, 1.54f)) ||
                 Hit(new(.85f, 1.5f, 1.56f), new(2.6f, 2.56f, 6.4f))) continue;
             district.Call("concourse", pose);
+            covers.Add(pose * new Transform3D(Basis.FromScale(new Vector3(10.6f, .38f, 5.84f)), new Vector3(1, 3.35f, 1.76f)));
+            covers.Add(pose * new Transform3D(Basis.FromScale(new Vector3(9.8f, .38f, 1.12f)), new Vector3(1, 3.19f, -1.7f)));
             break;
         }
 
-        void Plant(float x, float d, float scale)
+        void Plant(float x, float d, float scale, bool crossStreet = false)
         {
-            var verge = origin * new Vector3(x, .09f, -d);
-            Plants.Grass(verge, (rotation * new Vector3(1.45f, .18f, 5.7f)).Abs());
+            var verge = origin * (crossStreet ? new Vector3(-d, .09f, x) : new Vector3(x, .09f, -d));
+            Plants.Grass(verge, (rotation * (crossStreet ? new Vector3(5.7f, .18f, 1.45f) : new Vector3(1.45f, .18f, 5.7f))).Abs());
             if (scale == 0) return;
             var trunkSpace = new Aabb(verge + new Vector3(-.4f, .18f, -.4f), new Vector3(.8f, 4, .8f));
             if (!obstacles.Exists(other => other.Intersects(trunkSpace)))
@@ -149,10 +269,38 @@ public sealed class AfterRain
         Plant(-5.11f, -21.1f, .75f);
         Plant(4.8f, -28.4f, 1.05f);
         Plant(5.0f, -48.7f, .85f);
+        if (Detailed)
+        {
+            // Fill the transverse avenue without placing trees on the lift or in the centre lane.
+            RainVerge.Emit(district, origin.RotatedLocal(Vector3.Up, Mathf.Pi * .5f));
+            for (int i = 0; i < 12; i++)
+            {
+                float distanceAlongRoad = 8.8f + i * 4.37f;
+                if (distanceAlongRoad > 33 && distanceAlongRoad < 43) continue;
+                Plant(-4.75f, distanceAlongRoad, i % 3 == 2 ? 0 : 1.15f + (i % 4) * .17f, true);
+                Plant(4.96f, distanceAlongRoad + 1.12f, i % 3 == 1 ? 1.36f : 0, true);
+            }
+        }
     }
 
     public void Emit(Vector3[] spawns, RainFacade facades)
     {
+        if (district.Call("wants_field").AsBool())
+        {
+            var bounds = new List<Vector3>();
+            var colors = new List<Color>();
+            var box = new Aabb(-Vector3.One * .5f, Vector3.One);
+            foreach (var parts in batches.Values)
+            foreach (var part in parts)
+            {
+                var volume = part.transform * box;
+                if (volume.End.Y < 1 || volume.Size.Y < 1 || volume.Size.X < 1 || volume.Size.Z < 1) continue;
+                bounds.Add(volume.Position);
+                bounds.Add(volume.End);
+                colors.Add(part.color);
+            }
+            district.Call("seed_field", bounds.ToArray(), colors.ToArray(), Street);
+        }
         // Local batches let the renderer cull separate blocks for each GI cascade.
         var unit = new BoxMesh { Size = Vector3.One };
         foreach (var (tile, parts) in batches)
@@ -179,8 +327,11 @@ public sealed class AfterRain
         Approach(spawns[1], 0, 8.6f);
         Approach(spawns[2], -Mathf.Pi / 2, 13.3f);
         facades.Emit(district);
+        streetWorks.Emit(district);
         Plants.Emit(district);
         wrecks.Emit(district);
         RainSkyline.Emit(district);
+        if (Detailed && district.Call("wants_weather").AsBool())
+            district.Call("start_weather", BakeRoof(), Street);
     }
 }

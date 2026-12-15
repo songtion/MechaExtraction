@@ -508,6 +508,11 @@ public static class Fx
     }
     public static void Boom(Node parent, Vector3 p, float r, Color c, float life = .25f)
     {
+        if (r >= 2 && r < 12 && parent is Raid { Effects: not null } raid && raid.IsInsideTree())
+        {
+            Vfx.Explosion(raid, p, r, c);
+            return;
+        }
         var f = new Fade { Mesh = sph, MaterialOverride = M.Mat(c, true, .55f), Life = life, Grow = 1.2f };
         parent.AddChild(f); f.GlobalPosition = p; f.Scale = Vector3.One * r * .45f;
         if (r >= 2 && r < 12 && parent is Node3D n3 && n3.IsInsideTree()) Vfx.Explosion(n3, p, r, c);

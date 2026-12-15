@@ -9,6 +9,7 @@ public sealed class RainFacade
 {
     const float CellSize = 80, Storey = 3.7f, Skin = .027f;
     readonly Dictionary<Vector2I, Cell> cells = new();
+    readonly StreetWorks fixtures = new();
 
     sealed class Cell
     {
@@ -47,7 +48,7 @@ public sealed class RainFacade
             indices.Add(i); indices.Add(i + 2); indices.Add(i + 3);
         }
 
-        public void Flush(Node3D root, Vector3 origin, ShaderMaterial material, int range, string label)
+        public void Flush(Node3D root, Vector3 origin, ShaderMaterial material, int range, string label, bool stream = false)
         {
             if (positions.Count == 0) return;
             using var data = new Godot.Collections.Array();
@@ -56,18 +57,24 @@ public sealed class RainFacade
             data[(int)Mesh.ArrayType.Normal] = normals.ToArray();
             data[(int)Mesh.ArrayType.Tangent] = tangents.ToArray();
             data[(int)Mesh.ArrayType.Color] = colours.ToArray();
-            data[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
-            data[(int)Mesh.ArrayType.TexUV2] = layout.ToArray();
-            data[(int)Mesh.ArrayType.Index] = indices.ToArray();
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, data);
-            root.AddChild(new MeshInstance3D
+            var instance = new MeshInstance3D
             {
-                Name = label, Mesh = mesh, MaterialOverride = material, Position = origin,
+                Name = label, MaterialOverride = material, Position = origin,
                 GIMode = GeometryInstance3D.GIModeEnum.Disabled,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 14
-            });
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            if (!stream || !root.Call("attach_page", instance, data).AsBool())
+            {
+                data[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
+                data[(int)Mesh.ArrayType.TexUV2] = layout.ToArray();
+                data[(int)Mesh.ArrayType.Index] = indices.ToArray();
+                var mesh = new ArrayMesh();
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, data);
+                instance.Mesh = mesh;
+                instance.VisibilityRangeEnd = range;
+                instance.VisibilityRangeEndMargin = 14;
+            }
+            root.AddChild(instance);
         }
     }
 
@@ -113,6 +120,19 @@ public sealed class RainFacade
             Vector3 P(float x, float y, float z) => corner + right * x + Vector3.Up * y + n * z;
             int bays = Math.Max(2, Mathf.RoundToInt(w / (3.64f + 1.92f * style)));
             float bay = w / bays;
+            if (AfterRain.Detailed && Mathf.Abs(corner.Y) < .3f && w >= 6 && h >= 4.4f)
+            {
+                // Do not consume the layout RNG. Mount on existing piers and keep the
+                // utility brackets inside the projecting lip of the ground floor.
+                int id = (seed ^ Mathf.RoundToInt((corner.X + corner.Z*3.72f)*1387)) & 0x7fffffff;
+                var frame = new Basis(right,Vector3.Up,n);
+                var unit = new Transform3D(frame, Center(key) + P(bay,0,0));
+                fixtures.Add(StreetWorks.Kind.Riser,unit);
+                if (bay>3 && (id%4==0 || h<8.5f))
+                    fixtures.Add(StreetWorks.Kind.Shutter,unit.TranslatedLocal(new(bay*.5f,0,.087f)),new Vector3(bay-.54f,3.43f,.34f));
+                if (bays>=3 && id%3!=1)
+                    fixtures.Add(StreetWorks.Kind.Condenser,unit.TranslatedLocal(new(bay*1.5f,3.48f,0)));
+            }
             cell.Walls.Quad(P(0, 0, Skin), P(0, h, Skin), P(w, h, Skin), P(w, 0, Skin),
                 n, new Color(r.NextSingle(), style, value), new Vector2(w, h), new Vector2(bay, h));
 
@@ -148,6 +168,15 @@ public sealed class RainFacade
                 trim.Quad(a,b,e,d,n,cement * .93f);
                 trim.Quad(b,P(start + cutLeft,top,Skin),P(end + cutRight,top,Skin),e,Vector3.Up,cement * 1.17f);
                 trim.Quad(P(start,y,Skin),a,d,P(end,y,Skin),Vector3.Down,cement * .44f);
+                // Thin projecting drip edge. The page's coarser cuts keep
+                // the load-bearing beam while dropping this narrow cap.
+                float l = start + cutLeft, r = end + cutRight;
+                var nose = P(l, top - .033f, z + .047f);
+                var tip = P(r, top - .033f, z + .047f);
+                trim.Quad(nose,b,e,tip,(n * .033f + Vector3.Up * .047f).Normalized(),cement * 1.13f);
+                trim.Quad(P(l,top-.067f,z+.047f),nose,tip,P(r,top-.067f,z+.047f),n,cement * .71f);
+                trim.Quad(P(l,top-.067f,z),P(l,top-.067f,z+.047f),
+                    P(r,top-.067f,z+.047f),P(r,top-.067f,z),Vector3.Down,cement * .36f);
             }
             // Align with the clipped top-floor openings in facade.gdshader.
             // A 6.5 m shop gets a second row of low windows above its awning.
@@ -197,12 +226,17 @@ public sealed class RainFacade
         var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/facade.gdshader") };
         material.SetShaderParameter("masonry", GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));
         AfterRain.BindStone(material);
+        AfterRain.BindSurface(material, "wall");
+        AfterRain.BindRelief(material);
+        root.Call("bind_field", material);
+        bool stream = root.Call("wants_pages").AsBool();
         foreach (var (key, cell) in cells)
         {
             var origin = Center(key);
             cell.Walls.Flush(root, origin, material, 344, $"RainWalls_{key.X}_{key.Y}");
-            cell.Trim.Flush(root, origin, material, 124, $"RainSills_{key.X}_{key.Y}");
+            cell.Trim.Flush(root, origin, material, 124, $"RainSills_{key.X}_{key.Y}", stream);
         }
+        fixtures.Emit(root);
         cells.Clear();
     }
 }

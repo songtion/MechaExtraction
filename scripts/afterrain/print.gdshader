@@ -2,6 +2,9 @@ shader_type canvas_item;
 render_mode unshaded,blend_disabled;
 uniform sampler2D scene:hint_screen_texture,repeat_disable,filter_linear_mipmap;
 uniform vec2 gap;
+uniform bool limestone = false;
+uniform bool foundry = false;
+uniform float overcast = 0.;
 float lum(vec3 c){return dot(c,vec3(.24,.676,.084));}
 float dither(vec2 p){ return fract(52.982*fract(dot(p,vec2(.06711056,.00583715)))); }
 vec3 print_color(float y){
@@ -25,29 +28,47 @@ void fragment(){
     vec3 surround=textureLod(scene,uv,lod+4.2).rgb;
     vec3 veil=textureLod(scene,uv,lod+6.38).rgb;
     float orig=lum(src);
-    float y=clamp(orig+clamp(orig-lum(avg),-.075,.071)*.29+clamp(orig-lum(surround),-.19,.204)*.09,0.,1.);
+    // Avoid re-sharpening resolved silhouettes, cables and subpixel leaves.
+    float edge=smoothstep(.041,.179,fwidth(orig));
+    float detail=clamp(orig-lum(avg),-.062,.062)*mix(.226,.017,edge);
+    float y=clamp(orig+detail+clamp(orig-lum(surround),-.19,.204)*.079,0.,1.);
     float leaves=smoothstep(.027,.16,src.g-src.b)*smoothstep(-.055,.04,src.g-src.r);
     float amber=smoothstep(.061,.225,src.r-src.b)*smoothstep(.014,.103,src.r-src.g);
     float contrast=smoothstep(.07,.48,y);
     vec3 dye=src-orig;
     vec3 col=print_color(y*(1.-leaves*.056));
     float sat=.34+.11*contrast+.32*leaves+.61*amber;
+    if (limestone) {
+        // Silver shadows, bone-white sun and a quiet olive midtone. Keep
+        // hazard paint legible and let warm highlights roll back to white.
+        vec3 ink=vec3(.031,.043,.048);
+        vec3 paper=vec3(1.,.998,.964);
+        float value=mix(y,smoothstep(.018,1.05,y),.34);
+        col=mix(ink,paper,value);
+        col+=vec3(.012,.019,.004)*4.*y*(1.-y);
+        sat=.69+.06*contrast+.094*leaves+.16*amber;
+        dye+=vec3(.018,.004,-.005)*leaves;
+    }
     col+=dye*sat*(1.-.54*smoothstep(.66,.92,y));
+    if(foundry) {
+        col=mix(vec3(.047,.038,.076),vec3(1.,.949,.887),mix(y,smoothstep(.02,1.,y),.34));
+        col+=dye*(.61+.27*amber)+vec3(.035,-.014,.009)*4.*y*(1.-y);
+    }
     float sunlit=smoothstep(.58,.89,lum(veil));
     col+=vec3(.044,.046,.043)*sunlit*(1.-col);
     float halo=0.;
     vec2 stepUV=(gap-uv)*.042;
     vec2 cursor=uv+stepUV*dither(FRAGCOORD.xy);
-    for (int i=0;i<11;i++){
+    float source=(1.-smoothstep(.12,.89,length(gap-uv)));
+    for (int i=0;i<11 && source>0.;i++){
         halo+=smoothstep(.706,.958,lum(textureLod(scene,cursor,lod+2.6).rgb));
         cursor+=stepUV;
     }
-    float source=(1.-smoothstep(.12,.89,length(gap-uv)));
-    col+=vec3(.93,.986,.87)*halo*.007*source*(1.-col);
+    col+=vec3(.93,.986,.87)*halo*.007*source*(1.-col)*(1.-overcast);
     float radiance=exp(-length((gap-uv)*vec2(1.7,1.))*13.)*sunlit;
-    col+=vec3(1.,1.,.857)*radiance*.27;
+    col+=vec3(1.,1.,.857)*radiance*.27*(1.-overcast);
     vec2 v=(uv-.5)*vec2(1.18,1.);
     col*=1.-.089*smoothstep(.148,.699,dot(v,v));
-    col+=(dither(FRAGCOORD.xy+floor(TIME*8.))-.5)*.012;
+    col+=(dither(FRAGCOORD.xy)-.5)*.004;
     COLOR=vec4(col,1.);
 }

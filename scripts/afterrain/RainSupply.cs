@@ -6,18 +6,21 @@ using System.Collections.Generic;
 // ribs use the same pass as the shell and disappear at the first LOD.
 internal static class RainSupply
 {
-    static readonly Dictionary<Color, ShaderMaterial> finishes = new();
     static ArrayMesh body;
 
     internal static MeshInstance3D Place(Node parent, Vector3 p, Vector3 size, Color tier)
     {
         body ??= Build();
-        if (!finishes.TryGetValue(tier, out var material))
+        var district = parent.GetNode<Node>("AfterRain");
+        var key = "supply_" + tier.ToHtml();
+        var material = district.HasMeta(key) ? district.GetMeta(key).As<ShaderMaterial>() : null;
+        if (material == null)
         {
             material = new ShaderMaterial { Shader = new Shader { Code = Paint } };
             AfterRain.BindSurface(material, "alloy");
             material.SetShaderParameter("tier",tier);
-            finishes.Add(tier,material);
+            district.SetMeta(key, material);
+            district.Call("bind_weather",material);
         }
         var node = new MeshInstance3D { Mesh = body, MaterialOverride = material,
             Position = p, Scale = size, GIMode = GeometryInstance3D.GIModeEnum.Disabled };
@@ -105,6 +108,7 @@ internal static class RainSupply
 
     const string Paint = """
 shader_type spatial;
+#include "res://scripts/afterrain/exposure.gdshaderinc"
 uniform vec4 tier : source_color;
 uniform sampler2D alloy_orm : repeat_enable, filter_linear_mipmap;
 uniform sampler2D alloy_normal : hint_normal, repeat_enable, filter_linear_mipmap;
@@ -128,6 +132,10 @@ void fragment() {
     ALBEDO = mix(col*(.57+.43*finish.b),tier.rgb,token);
     METALLIC = finish.b*.63*(1.-token);
     ROUGHNESS = finish.g;
+    vec3 at=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+    vec3 coat=weather_layer(at,mat3(INV_VIEW_MATRIX)*NORMAL,.1,TIME);
+    weather_finish(coat,at,ALBEDO,ROUGHNESS);
+    METALLIC*=1.-coat.y;
     AO = finish.r;
     EMISSION=tier.rgb*(token*2.2+.033);
 }

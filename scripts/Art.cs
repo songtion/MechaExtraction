@@ -373,6 +373,13 @@ public partial class Puff : CpuParticles3D
 }
 public static class Vfx
 {
+    static bool Play(Node parent, string kind, Vector3 at, Vector3 axis, float scale, Color tint, float density = 1f)
+    {
+        if (parent is not Raid { Effects: { } effects }) return false;
+        effects.Call("play", kind, at, axis, scale, tint, density);
+        return true;
+    }
+
     static readonly BoxMesh box = new() { Size = Vector3.One };
     static readonly SphereMesh sph = new() { Radius = .5f, Height = 1, RadialSegments = 8, Rings = 4 };
     static readonly Queue<Node3D> decals = new(); const int MaxDecals = 220;
@@ -381,6 +388,7 @@ public static class Vfx
 
     public static void Dust(Node3D parent, Vector3 pos, float size)
     {
+        if (Play(parent, "landing", pos, Vector3.Up, size, Colors.White)) return;
         Burst(parent, pos, Vector3.Up, 14, new Color(.72f, .69f, .62f, .8f), 6 * size, .7f * size, .9f, 80, .4f, false, true);
         Burst(parent, pos, Vector3.Up, 8, new Color(1, .75f, .35f), 9 * size, .05f, .3f, 60, -18, true);
     }
@@ -397,6 +405,7 @@ public static class Vfx
     }
     public static void MuzzleFlash(Node parent, Vector3 pos, Vector3 dir, Color c, float size = 1)
     {
+        if (Play(parent, "flare", pos, dir, size, c)) return;
         Fx.Tracer(parent, pos, pos + dir * .7f * size, new Color(1, .95f, .7f), .09f * size, .05f);
         var l = new OmniLight3D { LightColor = c, LightEnergy = 2.5f, OmniRange = 7 * size, ShadowEnabled = false }; parent.AddChild(l); l.GlobalPosition = pos + dir * .3f;
         l.GetTree().CreateTimer(.05).Timeout += () => { if (GodotObject.IsInstanceValid(l)) l.QueueFree(); };
@@ -408,6 +417,11 @@ public static class Vfx
         var r = parent.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(at - d * .6f, at + d * .6f, T.LWorld));
         if (r.Count == 0) { Fx.Boom(parent, at, .3f, new Color(1, .9f, .6f), .06f); return; }
         var n = r["normal"].AsVector3(); var hp = r["position"].AsVector3();
+        if (Play(parent, "impact", hp + n * .06f, n, size, Colors.White))
+        {
+            Decal(parent, hp, n, .16f * size, .34f * size);
+            return;
+        }
         Burst(parent, hp + n * .05f, n, 7, new Color(1, .8f, .35f), 9 * size, .06f, .28f, 50, -18, true);                       // 불꽃
         Burst(parent, hp + n * .1f, n, 4, new Color(.72f, .69f, .62f, .7f), 2.2f * size, .55f * size, .7f, 35, .6f, false, true);     // 먼지
         Burst(parent, hp + n * .05f, n, 3, new Color(.4f, .39f, .36f), 5 * size, .1f * size, .6f, 40, -16, false);                  // 파편
@@ -427,22 +441,32 @@ public static class Vfx
     public static void HitSpark(Node parent, Vector3 at, Vector3 from, bool heavy)
     {
         var n = (from - at).Normalized();
+        if (Play(parent, "spark", at, n, heavy ? 1.24f : .86f, Colors.White, heavy ? 1.2f : .6f)) return;
         Burst(parent, at, n, heavy ? 14 : 6, new Color(1, .75f, .3f), heavy ? 13 : 8, heavy ? .09f : .06f, .3f, 60, -14, true);
         if (heavy) Burst(parent, at, n, 5, new Color(.3f, .3f, .32f), 6, .16f, .7f, 70, -14, false);
     }
     // 폭발: 파편, 연기, 바닥 그을음, 순간 조명
     public static void Explosion(Node3D parent, Vector3 p, float r, Color c)
     {
-        Burst(parent, p, Vector3.Up, (int)Mathf.Clamp(r * 5, 8, 30), new Color(1, .7f, .3f), 5 + r * 2.5f, .1f + r * .02f, .55f, 180, -12, true);
-        Burst(parent, p, Vector3.Up, (int)Mathf.Clamp(r * 2.5f, 5, 14), new Color(.25f, .24f, .23f, .75f), 1.5f + r * .5f, r * .55f, 1.4f, 70, 1.5f, false, true);
-        var l = new OmniLight3D { LightColor = c, LightEnergy = 4, OmniRange = 6 + r * 3, ShadowEnabled = false }; parent.AddChild(l); l.GlobalPosition = p + Vector3.Up * .5f;
-        l.GetTree().CreateTimer(.12).Timeout += () => { if (GodotObject.IsInstanceValid(l)) l.QueueFree(); };
+        if (!Play(parent, "burst", p, Vector3.Up, r * .42f, c))
+        {
+            Burst(parent, p, Vector3.Up, (int)Mathf.Clamp(r * 5, 8, 30), new Color(1, .7f, .3f), 5 + r * 2.5f, .1f + r * .02f, .55f, 180, -12, true);
+            Burst(parent, p, Vector3.Up, (int)Mathf.Clamp(r * 2.5f, 5, 14), new Color(.25f, .24f, .23f, .75f), 1.5f + r * .5f, r * .55f, 1.4f, 70, 1.5f, false, true);
+            var l = new OmniLight3D { LightColor = c, LightEnergy = 4, OmniRange = 6 + r * 3, ShadowEnabled = false }; parent.AddChild(l); l.GlobalPosition = p + Vector3.Up * .5f;
+            l.GetTree().CreateTimer(.12).Timeout += () => { if (GodotObject.IsInstanceValid(l)) l.QueueFree(); };
+        }
         var g = parent.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(p + Vector3.Up * .3f, p + Vector3.Down * (1.5f + r * .4f), T.LWorld));
         if (g.Count > 0) Decal(parent, g["position"].AsVector3(), g["normal"].AsVector3(), r * .5f, r * .9f);
     }
-    public static void Dust(Node parent, Vector3 at, float size = 1, int n = 4) => Burst(parent, at + Vector3.Up * .1f, Vector3.Up, n, new Color(.75f, .72f, .64f, .55f), 1.6f * size, .5f * size, .6f, 80, .4f, false, true);
+    public static void Dust(Node parent, Vector3 at, float size = 1, int n = 4)
+    {
+        at += Vector3.Up * .1f;
+        if (!Play(parent, "step", at, Vector3.Up, size, Colors.White, n * .25f))
+            Burst(parent, at, Vector3.Up, n, new Color(.75f, .72f, .64f, .55f), 1.6f * size, .5f * size, .6f, 80, .4f, false, true);
+    }
     public static void BoostBurst(Node parent, Vector3 at, Vector3 dir)
     {
+        if (Play(parent, "boost", at, -dir, 1f, new Color(.6f, .9f, 1f))) return;
         Burst(parent, at, -dir, 10, new Color(.55f, .9f, 1f), 12, .1f, .25f, 25, 0, true);
         Fx.Boom(parent, at, 1.2f, new Color(.6f, .9f, 1f), .12f);
     }

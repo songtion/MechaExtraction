@@ -21,6 +21,8 @@ public sealed class RainWrecks
         if (fleet.Count == 0) return;
         var shader = new ShaderMaterial { Shader = new Shader { Code = Weather } };
         AfterRain.BindSurface(shader, "alloy");
+        AfterRain.BindSurface(shader, "patina");
+        root.Call("bind_weather", shader);
         const string atlas = "res://scripts/afterrain/patina.png";
         if (ResourceLoader.Exists(atlas) && GD.Load<Texture2D>(atlas) is { } oxide)
         {
@@ -29,7 +31,7 @@ public sealed class RainWrecks
         }
         var sedan = new Coach(false).Make();
         var transit = new Coach(true).Make();
-        var contact = new ShaderMaterial { Shader = new Shader { Code = Contact } };
+        var contact = new ShaderMaterial { Shader = new Shader { Code = Contact }, RenderPriority = -16 };
         var small = new PlaneMesh { Size = new Vector2(3.08f, 5.59f) };
         var large = new PlaneMesh { Size = new Vector2(3.84f, 11.9f) };
         foreach (var (key, entries) in fleet)
@@ -527,8 +529,11 @@ void fragment() {
 
     const string Weather = """
 shader_type spatial;
+#include "res://scripts/afterrain/exposure.gdshaderinc"
 render_mode cull_disabled, diffuse_lambert_wrap;
 uniform sampler2D oxide : filter_linear_mipmap, repeat_enable;
+uniform sampler2D patina_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D patina_orm : filter_linear_mipmap, repeat_enable;
 uniform sampler2D alloy_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D alloy_orm : filter_linear_mipmap, repeat_enable;
 uniform bool painted = false;
@@ -573,6 +578,8 @@ void fragment() {
     float part=UV2.x;
     vec3 metal_data=texture(alloy_orm,at).rgb;
     vec2 flake=texture(alloy_normal,at).rg*2.-1.;
+    vec3 finish=texture(patina_orm,at).rgb;
+    flake+=(texture(patina_normal,at).rg*2.-1.)*.72;
     float fine=mix(hatch(floor(q*151.)),.5,smoothstep(.002,.011,length(fwidth(q))));
     float grime=dot(fleck,vec3(.21,.63,.16));
     float weather=smoothstep(.11,.48,.35-grime+fine*.075+seed*.16);
@@ -639,6 +646,14 @@ void fragment() {
         float seal=1.-smoothstep(.016,.036,min(min(UV.y,1.-UV.y),min(UV.x,1.-UV.x)));
         c*=1.-.37*shade-.32*seal;
         c*=1.-.53*damaged*broken;
+        // Slightly tilted slivers catch the sky individually. Keep the
+        // aperture opaque and dark to avoid an extra transparent sort.
+        float intact=(1.-damaged*broken)*(1.-seal);
+        float rake=clamp(dot(NORMAL,VIEW),0.,1.);
+        float sky=(mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL)).y;
+        float edge_light=smoothstep(.07,.49,sky+(dice.y-.5)*damaged*.09);
+        c+=vec3(.083,.096,.118)*intact*edge_light*(.26+.74*pow(1.-rake,3.));
+        c+=vec3(.21,.255,.27)*intact*star*damaged*step(.81,dice.x)*edge_light;
         if (livery.a<.5 && side==6.) {
             float strip=abs(fract(UV.y*8.)-.5);
             c*=1.-.56*(1.-smoothstep(.004,.03,strip))*(1.-smoothstep(.004,.02,fwidth(UV.y)));
@@ -680,9 +695,15 @@ void fragment() {
             (axis.x>axis.z ? vec3(0.,-flake.y,flake.x) : vec3(flake.x,-flake.y,0.));
         vec3 v=mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*slope;
         NORMAL=normalize(NORMAL+(v-NORMAL*dot(v,NORMAL))*(.24+.54*weather));
-        AO=metal_data.r;
+        AO=metal_data.r*finish.r;
+        metal*=mix(.32,1.,finish.b);
+        roughness=mix(roughness,finish.g,.43);
     }
     c*=.54+.46*smoothstep(.13,.81,coord.y);
+    vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+    vec3 coat=weather_layer(world,mat3(INV_VIEW_MATRIX)*NORMAL,.1,TIME);
+    weather_finish(coat,world,c,roughness);
+    metal*=1.-coat.y;
     ALBEDO=c;
     EMISSION=c*(.084+glass);
     METALLIC=metal;

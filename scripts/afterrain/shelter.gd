@@ -15,9 +15,12 @@ const ATLAS=preload("res://scripts/afterrain/wall.png")
 const CONCRETE:="""
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/afterrain/exposure.gdshaderinc"
 uniform sampler2D wall:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D relief:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D finish:filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D wall_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D wall_orm:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform bool textured=false;
 varying vec3 wp;
 varying vec3 n;
@@ -41,24 +44,78 @@ void fragment(){
     vec2 uv=p*vec2(.33,-.32);
     vec2 slope=texture(relief,uv).rg*2.-1.;
     vec3 data=texture(finish,uv).rgb;
+    vec2 stone_uv=p*vec2(.38,-.38);
+    vec3 grit=texture(wall_orm,stone_uv).rgb;
+    slope+=.55*(texture(wall_normal,stone_uv).rg*2.-1.);
+    data.r*=grit.r;
+    data.g=mix(data.g,grit.g,.35);
     vec3 v=abs(n.y)>.62?vec3(slope.x,0.,slope.y):(abs(n.x)>.66?vec3(0.,slope.y,slope.x):vec3(slope,0.));
     NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*(v-n*dot(v,n))*.95);
     ALBEDO=color*mix(.42,1.,data.r);
     AO=data.r*(.98-under*.11);
     ROUGHNESS=data.g;
+    vec3 coat=weather_layer(wp,n,1.-data.r,TIME);
+    weather_finish(coat,wp,ALBEDO,ROUGHNESS);
     SPECULAR=.31;
+}
+"""
+const METAL:="""
+shader_type spatial;
+#include "res://scripts/afterrain/exposure.gdshaderinc"
+uniform sampler2D oxide:filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D grain:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D finish:filter_linear_mipmap_anisotropic,repeat_enable;
+varying vec2 plate;
+void vertex(){
+    mat3 basis=mat3(MODEL_MATRIX);
+    vec2 span=vec2(length(basis*TANGENT),length(basis*BINORMAL));
+    plate=(UV-.5)*span*.74+fract(MODEL_MATRIX[3].xz*.39);
+}
+void fragment(){
+    vec3 finish_data=texture(finish,plate).rgb;
+    vec3 stain=texture(oxide,plate).rgb;
+    float rust=smoothstep(.07,.36,stain.r-stain.b);
+    vec2 edge=min(UV,1.-UV)/max(fwidth(UV),vec2(.00001));
+    float worn=(1.-smoothstep(.1,1.4,min(edge.x,edge.y)))*(1.-rust);
+    ALBEDO=mix(COLOR.rgb*(.7+.65*stain.g),vec3(.19,.076,.033),rust*.75)+.058*worn;
+    NORMAL_MAP=texture(grain,plate).rgb;
+    AO=finish_data.r;
+    METALLIC=mix(max(.53,finish_data.b),.05,rust);
+    ROUGHNESS=clamp(finish_data.g+rust*.28-worn*.25,.26,.95);
+    vec3 at=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+    vec3 coat=weather_layer(at,mat3(INV_VIEW_MATRIX)*NORMAL,.18,TIME);
+    weather_finish(coat,at,ALBEDO,ROUGHNESS);
+    METALLIC*=1.-coat.y;
 }
 """
 const IVY:="""
 shader_type spatial;
-render_mode cull_disabled,specular_disabled;
+render_mode cull_disabled;
+#include "res://scripts/afterrain/exposure.gdshaderinc"
+uniform sampler2D atlas:filter_linear_mipmap,repeat_disable;
+uniform sampler2D veins:hint_normal,filter_linear_mipmap,repeat_disable;
+uniform sampler2D surface:filter_linear_mipmap,repeat_disable;
+varying vec2 lookup;
+void vertex(){
+    vec3 base=MODEL_MATRIX[3].xyz;
+    vec2 q=floor(fract(base.xy*vec2(11.31,4.74)+base.z*.82)*2.);
+    lookup=(UV*.993+.0035+q)*.5;
+    VERTEX.x+=UV.y*UV.y*(.057*sin(TIME*1.47+base.x*2.3+base.y)+.023*sin(TIME*3.18+base.z*4.7));
+}
 void fragment(){
-    vec2 q=UV*2.-1.;
-    float shape=abs(q.x)+abs(q.y+.12)*.76+.19*max(q.y,0.);
-    if (shape>.94-.14*step(.21,q.y)) discard;
+    vec3 leaf=texture(atlas,lookup).rgb;
+    vec3 finish_data=texture(surface,lookup).rgb;
+    vec3 relief=texture(veins,lookup).rgb;
+    float mask=max(leaf.r,max(leaf.g,leaf.b));
+    if(mask<.241-.06*smoothstep(.002,.062,fwidth(UV.x)+fwidth(UV.y))) discard;
     if(!FRONT_FACING) NORMAL=-NORMAL;
-    ALBEDO=COLOR.rgb*(.64+.4*UV.x);
-    ROUGHNESS=.93;
+    ALBEDO=COLOR.rgb*(.42+.85*mask)*mix(vec3(1.),leaf/mask,.32);
+    NORMAL_MAP=relief;
+    AO=finish_data.r;
+    ROUGHNESS=finish_data.g;
+    vec3 at=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+    weather_finish(weather_layer(at,mat3(INV_VIEW_MATRIX)*NORMAL,.05,TIME),at,ALBEDO,ROUGHNESS);
+    BACKLIGHT=ALBEDO*vec3(.53,.67,.31);
 }
 """
 var rng:=RandomNumberGenerator.new()
@@ -93,7 +150,7 @@ func vine(origin:Vector3,length:float):
             for s in [-1.,1.]:
                 var pos:Vector3=q+X*s*w*.46
                 var tilt:=Basis.from_euler(Vector3(f(-.4,.34),f(-.6,.6),s*f(.37,1.28)))
-                piece(pos,Vector3(w,w*1.64,1.),Color("2f4333").lerp(Color("94a25a"),f(.08,.89)),2,tilt)
+                piece(pos,Vector3(w*2.15,w*2.72,1.),Color("34462b").lerp(Color("a2ac63"),f(.08,.89)),2,tilt)
             p=q
 
 func support(x:float,z:float,sign_x:float):
@@ -240,15 +297,22 @@ func build():
     stone.shader.code=CONCRETE
     stone.set_shader_parameter("wall",ATLAS)
     stone.set_shader_parameter("relief",preload("res://scripts/afterrain/cast_normal.png"))
+    stone.set_shader_parameter("wall_normal",preload("res://scripts/afterrain/wall_normal.png"))
+    stone.set_shader_parameter("wall_orm",preload("res://scripts/afterrain/wall_orm.png"))
     stone.set_shader_parameter("finish",preload("res://scripts/afterrain/cast_orm.png"))
     stone.set_shader_parameter("textured",true)
-    var steel:=StandardMaterial3D.new()
-    steel.vertex_color_use_as_albedo=true
-    steel.roughness=.93
-    steel.metallic_specular=.12
+    var steel:=ShaderMaterial.new()
+    steel.shader=Shader.new()
+    steel.shader.code=METAL
+    steel.set_shader_parameter("oxide",preload("res://scripts/afterrain/patina.png"))
+    steel.set_shader_parameter("grain",preload("res://scripts/afterrain/alloy_normal.png"))
+    steel.set_shader_parameter("finish",preload("res://scripts/afterrain/alloy_orm.png"))
     var foliage:=ShaderMaterial.new()
     foliage.shader=Shader.new()
     foliage.shader.code=IVY
+    foliage.set_shader_parameter("atlas",preload("res://scripts/afterrain/leaves.png"))
+    foliage.set_shader_parameter("veins",preload("res://scripts/afterrain/leaves_normal.png"))
+    foliage.set_shader_parameter("surface",preload("res://scripts/afterrain/leaves_orm.png"))
     var box:=BoxMesh.new()
     var leaf:=QuadMesh.new()
     leaf.size=Vector2.ONE

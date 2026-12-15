@@ -35,26 +35,11 @@ public static class RainVerge
         }
         void Rock(Vector3 p, float radius, float h, Color tone, int sides)
         {
-            float angle = R(0,Mathf.Tau), squish = R(.41f,.85f);
-            var axis = Axis(angle);
-            var side = axis.Cross(Up);
-            var crest = p + Up * h + axis * (radius * R(-.2f,.2f));
-            Span<Vector3> rim = stackalloc Vector3[5];
-            Span<Vector3> foot = stackalloc Vector3[5];
-            for (int j = 0; j < sides; j++)
+            var rock = new WeatheredStone(random.Next(),p,radius,h,sides*2+2);
+            foreach(int j in rock.Indices)
             {
-                float a = (j + R(-.14f,.14f)) * Mathf.Tau / sides;
-                var offset = (axis*Mathf.Cos(a) + side*(Mathf.Sin(a)*squish)) * (radius*R(.67f,1));
-                foot[j] = p + offset - Up*.012f;
-                rim[j] = p + offset*R(.62f,.95f) + Up*(h*R(.32f,.96f));
-            }
-            for (int j = 0; j < sides; j++)
-            {
-                int next = (j+1)%sides;
-                Tri(crest,rim[j],rim[next],tone * R(.81f,1.17f),1.1f,.87f);
-                var crust = tone * R(.42f,.71f);
-                Tri(foot[j],rim[j],rim[next],crust,.39f);
-                Tri(rim[next],foot[j],foot[next],crust,1,.39f);
+                st.SetNormal(rock.Normals[j]);
+                Point(rock.Vertices[j],tone*(.81f*rock.Light[j]));
             }
         }
         void Bush(Vector3 p)
@@ -70,8 +55,31 @@ public static class RainVerge
                 var knee = start + d*R(.06f,.138f) + Up*(.78f*h);
                 var end = knee + d*R(.084f,.185f) + Up*(h*R(-.18f,.21f));
                 var tint = j % 6 == 1 ? litter : young * R(.52f,1.07f);
-                Tri(start,knee+seam,knee-seam,tint,.15f,.82f);
-                Tri(end,knee+seam,knee-seam,tint,1.26f,.82f);
+                // A rising midrib with two thin, drooping lobes.
+                var last = start;
+                var oldL = start;
+                var oldR = start;
+                for(int k=1;k<=7;k++)
+                {
+                    float t=k/7f;
+                    var spine=start.Lerp(knee,t).Lerp(knee.Lerp(end,t),t);
+                    float width=Mathf.Sin(t*Mathf.Pi);
+                    var cross=seam*width*(.77f+.23f*t);
+                    var down=Up*(width*.013f);
+                    var left=spine-cross-down;
+                    var right=spine+cross-down;
+                    if(k>1)
+                    {
+                        Tri(oldL,last,spine,tint,.38f+.51f*t,.67f+.41f*t);
+                        Tri(oldR,last,spine,tint,.36f+.5f*t,.65f+.35f*t);
+                    }
+                    if(k<7)
+                    {
+                        Tri(oldL,left,spine,tint,.23f+.5f*t,.53f+.54f*t);
+                        Tri(oldR,right,spine,tint,.25f+.5f*t,.49f+.48f*t);
+                    }
+                    last=spine; oldL=left; oldR=right;
+                }
             }
         }
         void Flower(Vector3 p)
@@ -100,15 +108,11 @@ public static class RainVerge
             Rock(P(x,0),R(.29f,.55f),asphalt ? R(.065f,.14f) : R(.13f,.314f),asphalt ? dark : stone,5);
             for (int i = 0; i < 3; i++)
                 Rock(P(R(4.04f,5.44f),R(-.79f,.79f)),R(.105f,.303f),R(.048f,.139f),stone.Lerp(dark,R(.07f,.97f)),4);
-            // Three-sided loose aggregate spills towards the lane markings.
-            for (int i = 0; i < 10; i++)
+            // Weathered grit at the edge of the bank.
+            for (int i = 0; i < 5; i++)
             {
-                var p = P(R(3.65f,5.35f),R(-1.12f,1.12f));
-                float size = R(.033f,.119f), a=R(0,Mathf.Tau);
-                var peak = p + Up * (size*R(.42f,.89f));
-                var gravel = dark.Lerp(stone,R(.1f,1));
-                for (int j = 0; j < 3; j++)
-                    Tri(peak,p+Axis(a+j*2.0944f)*size,p+Axis(a+(j+1)*2.0944f)*size,gravel,1.1f,.51f);
+                float size=R(.029f,.091f);
+                Rock(P(R(3.65f,5.35f),R(-1.12f,1.12f)),size,size*R(.31f,.66f),dark.Lerp(stone,R(.1f,.87f)),2);
             }
             Bush(P(R(4.1f,5.32f),R(-.78f,-.28f)));
             Bush(P(R(4.17f,5.33f),R(.28f,.81f)));
@@ -120,7 +124,7 @@ public static class RainVerge
                     Flower(P(R(4.01f,4.45f),spot+R(-.23f,.23f)));
             }
         }
-        // 32 uneven clumps. Maximum 32 * (15 + 36 + 30 + 52 + 32) = 5280 triangles.
+        // Ground patches do not modify the terrain collision surface.
         void Strip(int sign, float start, float end, int count)
         {
             float step = (end-start-2.6f)/count;
@@ -133,15 +137,62 @@ public static class RainVerge
             Strip(sign,-66,-46,5);
             Strip(sign,10,30,5);
         }
-        var material = new StandardMaterial3D
-        {
-            VertexColorUseAsAlbedo = true, Roughness = .92f, CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
+        var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/verge.gdshader") };
+        AfterRain.BindSurface(material,"cast");
+        root.Call("bind_weather",material);
         root.AddChild(new MeshInstance3D
         {
             Name = "RainVerge", Transform = origin, Mesh = st.Commit(), MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             GIMode = GeometryInstance3D.GIModeEnum.Disabled, VisibilityRangeEnd = 75
+        });
+        if (!AfterRain.Detailed) return;
+
+        // Keep the roots fixed and give the close grass a tapered, curved
+        // silhouette. All tufts along this avenue share a single draw call.
+        using var grass = new SurfaceTool();
+        grass.Begin(Mesh.PrimitiveType.Triangles);
+        void BladeVertex(Vector3 p, Vector3 normal, Color c, float fraction)
+        {
+            grass.SetNormal(normal);
+            grass.SetColor(c);
+            grass.SetUV(new Vector2(0, fraction));
+            grass.AddVertex(p);
+        }
+        for (int i = 0; i < 115; i++)
+        {
+            float z = R(6.7f, 34f) * (i % 4 < 2 ? 1 : -1);
+            var anchor = new Vector3(R(3.85f,5.44f) * (i % 2 == 0 ? 1 : -1), -.014f, z);
+            var green = sage.Lerp(lime, R(.07f,.55f));
+            for (int j = 0; j < 13; j++)
+            {
+                var d = Axis(j*2.39996f + z);
+                var edge = d.Cross(Up)*R(.004f,.013f);
+                var start = anchor+d*R(.02f,.26f);
+                float height = R(.14f,.54f);
+                var mid = start + (Up*.57f+d*.13f)*height;
+                var tip = start + (Up*R(.71f,1.08f)+d*R(.31f,.89f))*height;
+                var normal = (Up*.46f-d).Normalized();
+                var tipNormal = (Up-d*.4f).Normalized();
+                var color = j%8 == 0 ? litter : green*R(.47f,.95f);
+                BladeVertex(start-edge,normal,color*.29f,0);
+                BladeVertex(mid-edge*.7f,normal,color,.5f);
+                BladeVertex(start+edge,normal,color*.29f,0);
+                BladeVertex(start+edge,normal,color*.29f,0);
+                BladeVertex(mid-edge*.7f,normal,color,.5f);
+                BladeVertex(mid+edge*.7f,normal,color,.5f);
+                BladeVertex(mid-edge*.7f,normal,color,.5f);
+                BladeVertex(tip,tipNormal,color.Lerp(lime,.27f),1);
+                BladeVertex(mid+edge*.7f,normal,color,.5f);
+            }
+        }
+        var bladeMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/blades.gdshader") };
+        root.Call("bind_weather", bladeMaterial);
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "RainBlades", Transform = origin, Mesh = grass.Commit(), MaterialOverride = bladeMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            GIMode = GeometryInstance3D.GIModeEnum.Disabled, VisibilityRangeEnd = 62
         });
     }
 }

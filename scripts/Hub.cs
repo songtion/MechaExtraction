@@ -131,6 +131,7 @@ public partial class Hub : Node
     {
         var lo = Lo(over); string key = string.Join(",", lo.D.Select(d => d.Id)); if (key == shownKey && !pop) return; shownKey = key;
         model?.QueueFree(); model = MechModel.Build(modelRoot, lo);
+        AfterRain.FinishModel(model, lo, true);
         int ps = over != null ? SlotFor(over) : slot;
         if (pop && ps >= 0)
         {   // 갈아 끼우는 연출: 부품이 위에서 내려와 끼워진다

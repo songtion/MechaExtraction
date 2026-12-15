@@ -5,21 +5,75 @@ const FILM = preload("res://scripts/afterrain/print.gdshader")
 const SHELTER = preload("res://scripts/afterrain/shelter.gd")
 const FLOCK = preload("res://scripts/afterrain/flock.gd")
 var film := ShaderMaterial.new()
-var applied_smaa := false
+var renderer = preload("res://scripts/afterrain/renderer.gd").new()
+var sun := DirectionalLight3D.new()
+var environment := Environment.new()
+var clouds := ShaderMaterial.new()
+var sky_direction := Vector3(.172,.56,.81)
+const MaterialGlow = preload("res://scripts/afterrain/material_glow.gd")
+var haze_glow: MaterialGlow
+var weather_time := 0.
+var weather := false
+var climate = preload("res://scripts/afterrain/weather.gd").new()
 
-func _exit_tree():
-	if applied_smaa and get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_SMAA:
-		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+func wants_weather() -> bool:
+	return not renderer.legacy and RenderingServer.get_current_rendering_method() == "forward_plus" and RenderingServer.get_rendering_device() != null
+
+func bind_weather(surface: ShaderMaterial):
+	if wants_weather():
+		climate.bind(surface)
+
+func start_weather(roof: Texture2D, street: ShaderMaterial):
+	bind_weather(street)
+	climate.start(self,roof)
+
+func set_weather(mode: String):
+	climate.select(mode)
+
+func bind_actor(model: Node3D, surfaces: Array):
+	if climate.active:
+		climate.actors[model] = {"water":0.,"last":Vector2.ZERO,"materials":surfaces}
+		model.tree_exiting.connect(unbind_actor.bind(model),CONNECT_ONE_SHOT)
+
+func unbind_actor(model: Node3D):
+	climate.actors.erase(model)
+
+func apply_weather():
+	var state: Vector4 = climate.state
+	var storm := clampf(state.x+state.y,0.,1.)
+	var overcast := maxf(storm,state.w*.34)
+	if not renderer.legacy:
+		var sunlight := 2.85 + .24*sin(.19*weather_time) + .085*sin(.43*weather_time)
+		sun.light_energy = sunlight * (1.-.64*overcast)
+	environment.fog_density = .0063 + .003*state.x + .008*state.y
+	environment.volumetric_fog_density = .0032 + .0014*storm
+	environment.fog_light_color = Color("b0c4c1").lerp(Color("c1ced7"),state.y)
+	clouds.set_shader_parameter("overcast",overcast)
+	film.set_shader_parameter("overcast",overcast)
+
+func wants_pages() -> bool:
+	return renderer.stream
+
+func attach_page(instance: MeshInstance3D, data: Array) -> bool:
+	return renderer.attach_page(instance, data)
+
+func wants_field() -> bool:
+	return renderer.field != null
+
+func seed_field(bounds: PackedVector3Array, colors: PackedColorArray, street: ShaderMaterial):
+	renderer.seed_field(bounds, colors, street)
+	if not renderer.field:
+		environment.sdfgi_energy = .99
+
+func bind_field(material: ShaderMaterial):
+	bind_weather(material)
+	if renderer.field:
+		renderer.receivers.append(material)
 
 func _ready():
-	var vp := get_viewport()
-	if vp.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED and RenderingServer.get_current_rendering_method() == "forward_plus":
-		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
-		applied_smaa = true
 	var world := WorldEnvironment.new()
-	var e := Environment.new()
+	var e := environment
 	e.sky = Sky.new()
-	var clouds := ShaderMaterial.new()
 	clouds.shader = CLOUDS
 	e.sky.sky_material = clouds
 	e.background_mode=Environment.BG_SKY
@@ -65,7 +119,6 @@ func _ready():
 	e.adjustment_saturation=.78
 	world.environment=e
 	add_child(world)
-	var sun=DirectionalLight3D.new()
 	sun.light_color=Color("fff0cd")
 	sun.light_energy=2.28
 	sun.light_volumetric_fog_energy=1.25
@@ -78,6 +131,48 @@ func _ready():
 	sun.shadow_blur=1.45
 	sun.shadow_normal_bias=1.24
 	sun.rotation_degrees=Vector3(-34,12,0)
+	if not renderer.legacy:
+		e.ambient_light_color = Color("b1c8c1")
+		e.ambient_light_energy = .57
+		e.tonemap_exposure = 1.02
+		e.adjustment_saturation = .94
+		e.fog_light_color = Color("b0c4c1")
+		e.fog_density = .0063
+		e.fog_sun_scatter = .13
+		e.fog_sky_affect = .18
+		e.volumetric_fog_albedo = Color("c7ded2")
+		e.volumetric_fog_anisotropy = .64
+		e.volumetric_fog_density = .0032
+		e.volumetric_fog_length = 138.
+		e.volumetric_fog_ambient_inject = .37
+		e.volumetric_fog_sky_affect = .18
+		e.volumetric_fog_temporal_reprojection_amount = .84
+		e.glow_intensity = .49
+		e.glow_hdr_threshold = 1.82
+		e.glow_hdr_luminance_cap = 6.
+		if e.volumetric_fog_enabled and RenderingServer.get_rendering_device():
+			var mist := FogVolume.new()
+			mist.shape = RenderingServer.FOG_VOLUME_SHAPE_WORLD
+			var shader := ShaderMaterial.new()
+			shader.shader = preload("res://scripts/afterrain/ground_mist.gdshader")
+			mist.material = shader
+			add_child(mist)
+			if not OS.get_cmdline_user_args().has("--no-rain-glow"):
+				haze_glow = MaterialGlow.new()
+				world.compositor = Compositor.new()
+				world.compositor.compositor_effects = [haze_glow]
+		e.ssil_enabled = false
+		e.ssr_max_steps = 36
+		# Retain large-scale SDFGI, reducing overlap with the local bounce.
+		e.sdfgi_energy = .78 if renderer.field else .99
+		sun.light_color = Color("fff2d8")
+		sun.light_energy = 2.85
+		sun.light_volumetric_fog_energy = 1.44
+		sun.directional_shadow_max_distance = 112.
+		sun.rotation_degrees = Vector3(-34,-24,0)
+		weather = not OS.get_cmdline_user_args().has("--rain-fixed-sun")
+		sky_direction = sun.basis.z
+		clouds.set_shader_parameter(&"sun_direction", sky_direction)
 	add_child(sun)
 	var grade := CanvasLayer.new()
 	grade.layer = 0
@@ -85,20 +180,33 @@ func _ready():
 	var rect := ColorRect.new()
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film.shader = FILM
+	film.set_shader_parameter(&"limestone", not renderer.legacy)
 	rect.material = film
 	grade.add_child(rect)
 	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_priority = 90
 
-func _process(_delta):
+func _process(delta):
 	var cam := get_viewport().get_camera_3d()
 	if not cam:
 		return
-	var target := cam.global_position + Vector3(.172,.56,.81) * 200.
+	if weather:
+		weather_time += delta
+	if climate.active:
+		climate.advance(delta)
+		climate.follow(cam.global_position)
+		apply_weather()
+	renderer.draw(cam, sun, environment)
+	if not renderer.legacy and sky_direction.distance_squared_to(sun.global_basis.z) > .00001:
+		sky_direction = sun.global_basis.z
+		clouds.set_shader_parameter(&"sun_direction", sky_direction)
+	var target := cam.global_position + sky_direction * 200.
 	var uv := Vector2(-4.,-4.)
 	if not cam.is_position_behind(target):
 		uv = cam.unproject_position(target) / get_viewport().get_visible_rect().size
 	film.set_shader_parameter("gap", uv)
+	if haze_glow:
+		haze_glow.aim(uv, sun.light_energy if sun.visible else 0., cam.near)
 
 # Keep the elevator hatch and camera pocket behind the concourse clear.
 # Boxes follow the load-bearing parts of the mesh, not the small leaf cards.
@@ -112,6 +220,7 @@ func concourse(transform_at:Transform3D):
 	transit.add_child(roof)
 	roof.build()
 	for part in roof.get_children():
+		bind_weather(part.material_override)
 		part.visibility_range_end = 158.
 		part.visibility_range_end_margin = 10.
 	shape(transit, Vector3(1.,3.35,1.76), Vector3(10.6,.38,5.84))
@@ -134,11 +243,11 @@ func concourse(transform_at:Transform3D):
 	if RenderingServer.get_current_rendering_method() == "forward_plus":
 		var shaft := FogVolume.new()
 		shaft.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
-		shaft.size = Vector3(12., 13., 21.)
-		shaft.position = Vector3(.45, 4.4, -11.)
+		shaft.size = Vector3(17., 18., 31.)
+		shaft.position = Vector3(.45, 6.4, -11.)
 		var haze := FogMaterial.new()
-		haze.density = .004
-		haze.albedo = Color("edeed9")
+		haze.density = .009
+		haze.albedo = Color("cfde9d")
 		haze.edge_fade = .72
 		shaft.material = haze
 		transit.add_child(shaft)

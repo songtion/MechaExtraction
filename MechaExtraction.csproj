@@ -4,5 +4,6 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>MechaExtraction</RootNamespace>
     <Nullable>disable</Nullable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);engine/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

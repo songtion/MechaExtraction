@@ -9,8 +9,10 @@ public sealed class RainFoliage
 {
     const float Span = 76f;
     const string AtlasPath = "res://scripts/afterrain/leaves.png";
-    static readonly Vector3 Up = Vector3.Up, Sun = new Vector3(.172f, .56f, .81f).Normalized();
+    static readonly Vector3 Up = Vector3.Up;
+    readonly Vector3 Sun = AfterRain.Detailed ? new Vector3(-.337f, .559f, .757f).Normalized() : new Vector3(.172f, .56f, .81f).Normalized();
     readonly Dictionary<Vector2I, Cell> cells = new();
+    readonly Understory herbs = new();
     readonly Random random = new(451717);
     float R(float lo, float hi) => lo + (hi - lo) * random.NextSingle();
     static Vector3 Radial(float a) => new(Mathf.Cos(a), 0, Mathf.Sin(a));
@@ -85,7 +87,7 @@ public sealed class RainFoliage
             }
         }
 
-        public void Emit(Node3D root, Mesh card, ShaderMaterial leaves, ShaderMaterial wood)
+        public void Emit(Node3D root, Mesh card, Mesh folded, ShaderMaterial leaves, ShaderMaterial wood)
         {
             if (Points.Count > 0)
             {
@@ -102,7 +104,7 @@ public sealed class RainFoliage
                     Position = Center, VisibilityRangeEnd = 164f, VisibilityRangeEndMargin = 9f,
                     GIMode = GeometryInstance3D.GIModeEnum.Disabled });
             }
-            Crown.Emit(root, Center, card, leaves, 164, true);
+            Crown.Emit(root, Center, folded, leaves, 164, true);
             Drapes.Emit(root, Center, card, leaves, 116, false);
             Ground.Emit(root, Center, card, leaves, 88, false);
         }
@@ -157,8 +159,13 @@ public sealed class RainFoliage
     {
         if (cells.Count == 0) return;
         var wood = new ShaderMaterial { Shader = new Shader { Code = BarkShader } };
+        AfterRain.BindSurface(wood, "bark");
         var quad = new QuadMesh { Size = Vector2.One };
+        var folded = new QuadMesh { Size = Vector2.One, SubdivideWidth = 1 };
         var leaves = new ShaderMaterial { Shader = new Shader { Code = FoliageShader } };
+        AfterRain.BindSurface(leaves, "leaves");
+        root.Call("bind_weather", leaves);
+        root.Call("bind_weather", wood);
         if (ResourceLoader.Exists(AtlasPath) && GD.Load<Texture2D>(AtlasPath) is { } atlas)
         {
             leaves.SetShaderParameter("atlas", atlas);
@@ -166,7 +173,8 @@ public sealed class RainFoliage
         }
         var group = new Node3D { Name = "RainFoliage" };
         root.AddChild(group);
-        foreach (var cell in cells.Values) cell.Emit(group, quad, leaves, wood);
+        foreach (var cell in cells.Values) cell.Emit(group, quad, folded, leaves, wood);
+        herbs.Emit(root);
         cells.Clear();
     }
 
@@ -189,13 +197,22 @@ public sealed class RainFoliage
             return root + k * (Up * (h + high * (height - 1)) + curl + lean * high * .49f);
         }
         cell.Limb([Stem(-.085f), Stem(.23f), Stem(.83f), Stem(1.77f), Stem(2.58f), Stem(3.47f), Stem(4.76f), Stem(6.24f)],
-            [k * .445f, k * .33f, k * .248f, k * .224f, k * .206f, k * .154f, k * .09f, k * .022f], 7, Shape(4) * .19f);
-        for (int i = 0; i < 3; i++)
+            [k * .445f, k * .33f, k * .248f, k * .224f, k * .206f, k * .154f, k * .09f, k * .022f], 11, Shape(4) * .146f);
+        for (int i = 0; i < 5; i++)
         {
-            var d = Radial(phase + i * 2.09f + Shape(i) * .28f);
-            cell.Limb([Stem(.57f + .21f * Shape(i)) + d * (.118f * k), Stem(.11f) + d * (.4f * k),
-                root + (d * (.81f + .25f * Shape(i + 1)) - Up * .016f + side * .105f) * k],
-                [.132f * k, .159f * k, .032f * k], 3);
+            var d = Radial(phase + i * 1.2566f + Shape(i) * .35f);
+            var curl = d.Cross(Up) * Shape(i + 1.5f);
+            float run = .79f + .24f * Shape(i + 1);
+            var bend = root + (d * (run * .74f) + curl*.09f + Up*.035f) * k;
+            cell.Limb([Stem(.61f + .29f * Shape(i)) + d * (.084f * k),
+                Stem(.16f) + d * (.32f * k), bend,
+                root + (d * run - Up * .052f - curl * .09f) * k],
+                [.127f * k, .151f * k, .089f * k, .019f * k], 5);
+            if (i % 2 == 0)
+                cell.Limb([bend, bend+(d*.14f+curl*.174f-Up*.039f)*k,
+                    bend+(d*.31f+curl*.42f-Up*.064f)*k],[.059f*k,.038f*k,.01f*k],3);
+            if (AfterRain.Detailed && p.Y < 1f)
+                herbs.Sow(p + (d*run+curl*.27f)*k, .68f+.24f*Shape(i+2), age, i%3==0);
         }
         const int clusters = 13;
         Span<Vector3> centers = stackalloc Vector3[clusters];
@@ -214,11 +231,30 @@ public sealed class RainFoliage
             var branch = Radial(angle + (i % 2 == 0 ? 1 : -1) * (1.17f + .37f * Shape(i + 2)));
             var elbow = b + (branch * (.62f * reach) + Up * (.51f + .31f * Shape(i))) * k;
             var fork = elbow + (branch * .38f + Up * (.67f + .29f * Shape(i + 1))) * k;
-            cell.Limb([a, b, crook, c], [thickness, thickness * .79f, thickness * .5f, .018f * k], i < 2 ? 4 : 3);
+            // Bend around the fork instead of joining two straight branch segments at a hard elbow.
+            cell.Limb([a, a.Lerp(b,.73f), b.Lerp(crook,.27f), b.Lerp(crook,.81f), crook.Lerp(c,.29f), c],
+                [thickness, thickness*.85f, thickness*.71f, thickness*.56f, thickness*.39f, .014f*k], i < 2 ? 5 : 4);
             cell.Limb([b, elbow], [thickness * .57f, thickness * .27f], 3);
             cell.Shoot(elbow, elbow.Lerp(fork, .57f) + d * (.103f * k), fork, thickness * .31f);
             var spur = crook + (d * .21f - branch * .46f + Up * Shape(i * 3f) * .18f) * k;
             cell.Shoot(crook, spur, spur + (Up * .38f - bend * .13f - branch * .23f) * k, thickness * .28f);
+            // Opposite lateral twigs carry smaller sprays above and below the main lobe.
+            for (int j=-1;j<=1;j+=2)
+            {
+                var along = Radial(angle + j*(1.37f+.42f*Shape(i+j)));
+                var start = j<0 ? crook.Lerp(c,.29f) : elbow;
+                var shoot = start + (along*.48f + d*.17f + Up*(.09f+.19f*Shape(i+j)))*k;
+                var end = shoot + (along*.41f + Up*(.18f+.36f*Shape(i+2*j)))*k;
+                cell.Shoot(start,shoot,end,k*.026f);
+                var twig = shoot+(along*.21f+d*.37f+Up*.16f)*k;
+                cell.Shoot(shoot,shoot.Lerp(twig,.57f)+Up*.038f*k,twig,k*.012f);
+                var n = (along+.54f*Up).Normalized();
+                float value = .31f+.17f*n.Dot(Sun)+.1f*Shape(i+j);
+                cell.Crown.Add(end, along.Cross(Up)*(.69f*k), (along*.65f+Up*.34f)*k,
+                    value,age,1,(i+1+j)%4,n);
+                cell.Crown.Add(twig, d.Cross(Up)*(.52f*k), (d*.42f+Up*.37f)*k,
+                    value+.07f,age,1,i%4,n);
+            }
             centers[2 * i] = c;
             centers[2 * i + 1] = fork;
         }
@@ -251,7 +287,8 @@ public sealed class RainFoliage
                 }
                 var rot = Basis.FromEuler(new Vector3(R(-.92f, .95f), R(0, Mathf.Tau), R(-1.1f, 1.1f)));
                 float width = k * R(1.33f, 2.06f) * (1 + Shape(i * 1.7f) * .1f);
-                float stretch = R(.83f, 1.15f);
+                width *= .77f + .18f * (h + 1f);
+                float stretch = R(.76f, 1.12f);
                 int slot = j % 3 == 0 ? random.Next(4) : (j % 2 == 0 ? 0 : 3);
                 cell.Crown.Add(q, rot.X * width, rot.Y * (width * stretch), Mathf.Clamp(light, .025f, .97f),
                     localAge, 1, slot, normal);
@@ -322,9 +359,15 @@ public sealed class RainFoliage
             float radius = .49f * Mathf.Sqrt((j + .5f) / plants);
             var a = basePoint + (x * Mathf.Cos(theta) + z * Mathf.Sin(theta)) * radius;
             float h = (roof ? R(.12f, .28f) : R(.17f, .49f)) * (1.13f - .56f * radius);
-            float w = roof ? R(.69f, 1.54f) : R(.35f, .73f);
+            float w = roof ? R(.55f, 1.27f) : R(.31f, .63f);
             if (tiny) { h = Mathf.Clamp(size.Y, .14f, .38f); w = .32f; }
             float tone = R(.44f, .99f);
+            if (AfterRain.Detailed && !roof && !tiny && j%2==0)
+            {
+                herbs.Sow(a+cell.Center,.44f+h*1.49f,age);
+                if(j%10==0)
+                    herbs.Sow(a+cell.Center+Radial(theta)*.21f,.81f+h*.78f,age,true);
+            }
             for (int side = 0; side < 2; side++)
             {
                 var axis = Radial(theta + side * 1.47f);
@@ -345,7 +388,18 @@ public sealed class RainFoliage
     // keep the bark continuous where the two edges of a ring meet.
     const string BarkShader = """
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+#include "res://scripts/afterrain/wind.gdshaderinc"
+#include "res://scripts/afterrain/exposure.gdshaderinc"
+render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
+uniform sampler2D bark_normal:hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bark_orm:filter_linear_mipmap_anisotropic, repeat_enable;
+varying float altitude;
+void vertex() {
+    vec3 pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+    altitude=pos.y;
+    float flex=(1.-smoothstep(.06,.67,COLOR.g))*smoothstep(1.25,5.8,altitude);
+    VERTEX.xz+=city_wind(pos,TIME-.26)*flex*(.12+.064*climate.x);
+}
 float bark_hash(vec2 p) {
     vec3 a=fract(p.xyx*vec3(.1031,.1067,.0973));
     a+=dot(a,a.yzx+33.33);
@@ -363,6 +417,8 @@ void fragment() {
     float fold=grain(UV,9.,1.16);
     vec2 bark=UV+vec2(.057*fold,0.);
     float flake=grain(bark,31.,3.2);
+    float scab=grain(bark+vec2(.007*flake,.022*fold),67.,18.);
+    float fissure=smoothstep(.69,.88,1.-flake+.23*(scab-.5));
     float pale=grain(bark,17.,11.);
     float closeup=1.-smoothstep(.007,.044,fwidth(UV.x));
     float ridge=mix(.46,smoothstep(.22,.68,flake),closeup);
@@ -371,9 +427,28 @@ void fragment() {
     c=mix(c,vec3(.245,.223,.178),smoothstep(.71,.91,pale)*.46*closeup);
     float moss=smoothstep(.55,.84,fold*.52+pale*.35+COLOR.g*.26+COLOR.b*.085);
     c=mix(c,vec3(.067,.099,.038)*(.46+.81*flake),moss*.79);
-    ALBEDO=c;
-    EMISSION=c*.044;
-    ROUGHNESS=.93;
+    vec2 uv=UV*vec2(1.,.61)+vec2(.016*fold,0.);
+    vec3 surface=texture(bark_orm,uv).rgb;
+    vec2 relief=texture(bark_normal,uv).rg*2.-1.;
+    vec3 a=dFdx(VERTEX),b=dFdy(VERTEX);
+    vec2 du=dFdx(uv),dv=dFdy(uv);
+    vec3 side=cross(b,NORMAL),up=cross(NORMAL,a);
+    vec3 x=side*du.x+up*dv.x;
+    vec3 y=side*du.y+up*dv.y;
+    float inv=inversesqrt(max(1e-16,max(dot(x,x),dot(y,y))));
+    float wet=(1.-smoothstep(.12,1.85,altitude))*(.48+.52*fold);
+    NORMAL=normalize(NORMAL+(relief.x*x-relief.y*y)*(inv*.91*sign(dot(a,side))));
+    vec3 lichen=vec3(.086,.126,.045)*(.58+.72*pale);
+    c=mix(c,lichen,wet*smoothstep(.41,.73,flake)*.72);
+    float fine=grain(bark,126.,71.);
+    float relief_light=1.+closeup*(.43*(scab-.5)-.31*fissure+.29*(fine-.5));
+    ALBEDO=c*(.18+1.17*surface.r)*(1.-wet*.22)*relief_light;
+    AO=surface.r;
+    SPECULAR=.27;
+    ROUGHNESS=clamp(surface.g-.32*wet,.41,.99);
+    vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+    vec3 coat=weather_layer(world,mat3(INV_VIEW_MATRIX)*NORMAL,1.-surface.r,TIME);
+    weather_finish(coat,world,ALBEDO,ROUGHNESS);
 }
 """;
 
@@ -381,8 +456,14 @@ void fragment() {
     // moss are 4-6. All passes stay opaque and share a world-space wind.
     const string FoliageShader = """
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+#include "res://scripts/afterrain/wind.gdshaderinc"
+#include "res://scripts/afterrain/exposure.gdshaderinc"
+render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
+uniform sampler2D leaves_normal : hint_normal, filter_linear_mipmap, repeat_disable;
+uniform sampler2D leaves_orm : filter_linear_mipmap, repeat_disable;
+varying vec3 leaf_right;
+varying vec3 leaf_up;
 uniform bool painted = false;
 varying vec4 pigment;
 varying vec3 world_pos;
@@ -409,11 +490,20 @@ void vertex() {
     float flutter=sin(anchor.x*5.7+anchor.y*4.3-TIME*4.17);
     vec3 across=normalize(MODEL_MATRIX[0].xyz);
     vec3 rise=normalize(MODEL_MATRIX[1].xyz);
+    leaf_right=across;
+    leaf_up=rise;
     vec3 up=vec3(0.,1.,0.);
     vec3 curve=across*(UV.x-.5)+rise*(.5-UV.y);
     if (pigment.w>7.5) {
+        vec2 air=city_wind(anchor,TIME-.31-UV.y*.08);
+        vec3 sweep=vec3(air.x,-.34*climate.w,air.y)*(.134+.065*climate.x);
+        VERTEX+=inverse(mat3(MODEL_MATRIX))*sweep;
         vec2 u=pigment.yz;
         vec3 crown=vec3(2.*u.x,1.-dot(u,u),2.*u.y)/(1.+dot(u,u));
+        // Arch the sprig on its midrib and twist its two tips independently.
+        float wing=UV.x-.5;
+        VERTEX.z+=length(MODEL_MATRIX[0].xyz)*wing*
+            (.48*wing*(.74+.22*flutter)+.36*(UV.y-.5)*sin(seed));
         float slot=floor(pigment.w);
         pigment.y=(pigment.w-slot)/.875;
         pigment.z=.45+.55*hash2(anchor.xz+anchor.y);
@@ -431,11 +521,15 @@ void vertex() {
     world_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
     if (pigment.w<3.5 || abs(pigment.w-5.)<.25) {
         float h=1.-UV.y;
+        if(pigment.w>4.5){
+            vec2 air=city_wind(anchor,TIME-.24*h);
+            VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(air.x,-.32*climate.w,air.y)*h*h*.099;
+        }
         float strength=(pigment.w>4.5 ? .127 : .029);
         VERTEX.x+=strength*(gust+.22*flutter)*h*h;
         VERTEX.y-=strength*.19*gust*gust*h;
     }
-    pigment.x+=.021*gust+.04*dot(curve,vec3(.172,.56,.81));
+    pigment.x+=.014*gust+.04*dot(curve,vec3(-.337,.559,.757));
 }
 
 void fragment() {
@@ -444,6 +538,8 @@ void fragment() {
     float life=pigment.y;
     float value=pigment.x;
     float through=0.;
+    float wax=.94;
+    float occlusion=1.;
     vec3 bend=leaf_normal;
     vec3 c;
     if (tag<3.5) {
@@ -456,7 +552,14 @@ void fragment() {
             if (pigment.z<.713) sprig.x=1.-sprig.x;
             sprig.x+=.38*sprig.x*(1.-sprig.x)*h*(pigment.z-.72);
             sprig.y+=.41*sprig.y*(1.-sprig.y)*(sprig.x-.5)*(life-.55);
-            vec3 texel=texture(atlas,(sprig*.993+.0035+q)*.5,-.17).rgb;
+            vec2 lookup=(sprig*.993+.0035+q)*.5;
+            vec3 texel=texture(atlas,lookup,-.17).rgb;
+            vec2 veins=texture(leaves_normal,lookup).rg*2.-1.;
+            vec3 surface=texture(leaves_orm,lookup).rgb;
+            if (pigment.z<.713) veins.x=-veins.x;
+            bend+=.64*(leaf_right*veins.x+leaf_up*veins.y);
+            wax=surface.g;
+            occlusion=surface.r;
             float mask=max(texel.r,max(texel.g,texel.b));
             float softness=smoothstep(.002,.062,fwidth(sprig.x)+fwidth(sprig.y));
             if (mask<.241-.062*softness) discard;
@@ -471,40 +574,52 @@ void fragment() {
         c=mix(vec3(.012,.029,.031),vec3(.035,.085,.044),smoothstep(.075,.205,l));
         c=mix(c,vec3(.092,.182,.049),smoothstep(.22,.314,l));
         c=mix(c,vec3(.224,.351,.061),smoothstep(.35,.513,l));
-        c=mix(c,vec3(.44,.55,.103),smoothstep(.552,.716,l));
-        c=mix(c,vec3(.748,.787,.209),smoothstep(.803,.871,l));
+        c=mix(c,vec3(.33,.48,.124),smoothstep(.552,.716,l));
+        c=mix(c,vec3(.486,.582,.206),smoothstep(.803,.915,l));
         float bright=smoothstep(.68,.90,ink+.13*h);
         c*=mix(.82,1.02,pigment.z)*(.81+.21*bright)*tint;
-        c+=bright*max(.0,l-.53)*vec3(.21,.17,.047);
-        through=(.18+.24*ink)*smoothstep(.08,.61,l);
+        c*=mix(vec3(.71,.78,.96),vec3(.58,.66,.74),bright);
+        through=(.21+.29*ink)*smoothstep(.04,.58,l);
+        c*=mix(vec3(.76,.91,1.03),vec3(1.04,.99,.86),smoothstep(.14,.61,l));
     } else if (tag<4.5) {
         c=vec3(.043,.065,.024);
     } else if (tag<5.5) {
         float u=UV.x;
-        float m=(8.+floor(4.*life))*u-3.2*(u-.5)*h*h+(.93*life-.44)*h;
+        // Fan blades outward from irregular, clustered basal sheaths.
+        float m=(14.+floor(7.*life))*(.5+(u-.5)*(1.-h*.41-h*h*.34));
+        m+=(1.65*life-.89)*h+.31*sin(7.*u+value*5.+h*3.)*h;
         float n=fract(floor(m)*.618+pigment.z*1.43);
         float y=h/(.42+.55*n+.06*life);
-        float blade=.31*(1.-y*y)*(.81+.37*n)+.026;
-        float ridge=fract(m)-.5+.26*(n-.5)*y*y;
+        float blade=.143*(1.-y*y)*(.61+.56*n)+.007;
+        float ridge=fract(m)-.5+.54*(n-.5)*y*y+.14*sin(n*19.+3.4*y)*y;
         if (abs(ridge)>blade || y>=1.) discard;
         float rib=1.-smoothstep(.005,.076,abs(ridge));
-        bend.xz+=vec2(ridge,n-.47)*(.35+.64*y);
-        c=mix(vec3(.016,.069,.035),vec3(.146,.333,.062),value);
-        c=mix(c,vec3(.404,.525,.102),y*(.32+.37*n));
-        c*=mix(.25,1.04,smoothstep(.0,.57,y))*(.63+.39*n+.095*ridge+.08*rib);
+        bend.xz+=vec2(ridge*2.1,n-.47)*(.45+.74*y);
+        c=mix(vec3(.016,.069,.035),vec3(.106,.219,.061),value);
+        c=mix(c,vec3(.227,.326,.088),y*(.34+.47*n));
+        c=mix(c,vec3(.302,.223,.086),smoothstep(.59,.98,life)*smoothstep(.55,.97,y));
+        c*=mix(.25,1.04,smoothstep(.0,.57,y))*(.48+.49*n+.094*ridge+.11*rib);
         through=.28*y;
     } else {
         vec2 p=world_pos.xz;
         float wet=.61*mottling(p*2.86)+.39*mottling(p*11.43);
-        if (length(UV-.5)>.29+.24*wet || wet<.16) discard;
-        c=mix(vec3(.042,.054,.031),vec3(.118,.169,.045),wet)*(.69+value*.47);
+        float grains=mottling(p*51.7);
+        if (length(UV-.5)>.19+.32*wet+.061*grains || wet+.26*grains<.51) discard;
+        c=mix(vec3(.042,.038,.023),vec3(.081,.114,.035),wet)*(.48+value*.32+.69*grains);
+        bend.xz+=vec2(grains-.5,wet-.5)*.43;
     }
     c=mix(c,c*vec3(1.31,.81,.62),smoothstep(.49,.93,life)*.67);
     NORMAL=normalize((VIEW_MATRIX*vec4(bend,0.)).xyz);
     ALBEDO=c*.85;
     BACKLIGHT=c*vec3(1.16,.99,.62)*through;
-    EMISSION=c*(tag<3.5 ? .173 : .078);
-    ROUGHNESS=.94;
+    EMISSION=c*(tag<3.5 ? .103 : .053);
+    ROUGHNESS=wax;
+    vec3 coat=weather_layer(world_pos,normalize(bend),.2,TIME);
+    weather_finish(coat,world_pos,ALBEDO,ROUGHNESS);
+    BACKLIGHT*=1.-coat.y;
+    EMISSION*=1.-coat.y;
+    AO=occlusion;
+    SPECULAR=tag<3.5 ? .18 : .0;
 }
 """;
 }
