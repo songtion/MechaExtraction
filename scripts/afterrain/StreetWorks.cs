@@ -32,7 +32,7 @@ internal sealed class StreetWorks
         bucket.Add(size.HasValue ? pose.ScaledLocal(size.Value/Extent(kind)) : pose);
     }
 
-    internal void Emit(Node3D root)
+    internal void Emit(Node3D root,ShaderMaterial road=null,List<Vector4> contacts=null)
     {
         var material=new ShaderMaterial { Shader=GD.Load<Shader>("res://scripts/afterrain/works.gdshader") };
         AfterRain.BindStone(material);
@@ -40,12 +40,13 @@ internal sealed class StreetWorks
         material.SetShaderParameter("chips",GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));
         material.SetShaderParameter("aggregate",GD.Load<Texture2D>("res://scripts/afterrain/road.png"));
         root.Call("bind_field",material);
+        var bevels=AfterRain.Detailed && ClassDB.ClassExists("AfterRainDetail") ? root : null;
         var meshes=new Dictionary<Kind,ArrayMesh>();
         var totals=new Dictionary<Kind,int>();
         foreach(var (key,list) in cells)
         {
             var type=key.type;
-            if (!meshes.TryGetValue(type,out var mesh)) meshes[type]=mesh=Build(type);
+            if (!meshes.TryGetValue(type,out var mesh)) meshes[type]=mesh=Build(type,bevels);
             totals[type]=totals.GetValueOrDefault(type)+list.Count;
             var center=new Vector3((key.x+.5f)*Cell,0,(key.z+.5f)*Cell);
             var batch=new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,
@@ -59,6 +60,18 @@ internal sealed class StreetWorks
                     pose=pose.RotatedLocal(Y,(seed-.5f)*1.46f);
                     pose=pose.ScaledLocal(new Vector3(.74f+.47f*seed,.69f+.62f*seed,1.26f-.37f*seed));
                 }
+                if (contacts!=null && bevels!=null && type is Kind.Tyre or Kind.Post or Kind.Median or Kind.Cargo
+                    or Kind.Chunk or Kind.Refuse or Kind.Skip or Kind.Sacks or Kind.Bundle)
+                {
+                    var half=Extent(type)*pose.Basis.Scale.Abs()*.5f;
+                    if (pose.Origin.Y>=-.1f && pose.Origin.Y<half.Y+.21f)
+                    {
+                        var x=pose.Basis.X;
+                        bool round=type is Kind.Tyre or Kind.Chunk or Kind.Refuse;
+                        contacts.Add(new Vector4(pose.Origin.X,pose.Origin.Z,half.X,half.Z));
+                        contacts.Add(new Vector4(x.X,x.Z,round?1f:.18f,type==Kind.Post?.68f:.89f));
+                    }
+                }
                 batch.SetInstanceTransform(i,pose.Translated(-center));
                 batch.SetInstanceCustomData(i,new Color(seed,.86f+seed*.24f,0,1));
             }
@@ -70,6 +83,8 @@ internal sealed class StreetWorks
                 CastShadow=ground?GeometryInstance3D.ShadowCastingSetting.Off:GeometryInstance3D.ShadowCastingSetting.On,
                 VisibilityRangeEnd=small?57:fixture?92:195, VisibilityRangeEndMargin=5 });
         }
+        if (contacts is { Count: >0 } && bevels!=null && road!=null)
+            root.Call("bind_ground_contacts",road,contacts.ToArray());
         if(Array.IndexOf(OS.GetCmdlineUserArgs(),"--rain-study")>=0)
             foreach(var (type,count) in totals) GD.Print($"STREET_KIT {type} instances={count} tris={meshes[type].SurfaceGetArrayIndexLen(0)/3}");
         cells.Clear();
@@ -78,7 +93,7 @@ internal sealed class StreetWorks
     readonly List<Vector3> vertices=new(), normals=new();
     readonly List<Vector2> uv=new(), ids=new();
     readonly List<Color> tint=new();
-    readonly List<int> triangles=new(), reduced=new();
+    readonly List<int> triangles=new(), reduced=new(), boxes=new();
     bool detail;
     void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 outward,Color paint,Surface surface)
     {
@@ -100,6 +115,10 @@ internal sealed class StreetWorks
 
     void Box(Vector3 center,Vector3 size,Color paint,Surface surface=Surface.Steel,Basis? rotation=null)
     {
+        // Keep foil, labels and individual grille wires thin. Send major
+        // housings and rails to the engine as runs of six oriented faces.
+        if (Mathf.Min(size.X,Mathf.Min(size.Y,size.Z))>=.034f && surface!=Surface.Recess)
+            boxes.Add(vertices.Count);
         var b=(rotation??Basis.Identity).ScaledLocal(size*.5f);
         for (int axis=0;axis<3;axis++)
         for (int s=-1;s<=1;s+=2)
@@ -113,6 +132,7 @@ internal sealed class StreetWorks
 
     void Tube(Vector3 a,Vector3 b,float radius,Color paint,Surface surface=Surface.Steel,int sides=10)
     {
+        if (radius>.052f) sides=Math.Max(18,sides);
         var axis=(b-a).Normalized();
         var x=axis.Cross(Mathf.Abs(axis.Y)>.9f?X:Y).Normalized();
         var z=x.Cross(axis);
@@ -121,6 +141,9 @@ internal sealed class StreetWorks
         {
             var u=Ray(i); var v=Ray((i+1)%sides);
             Quad(a+u,b+u,b+v,a+v,u+v,paint,surface);
+            // Smooth only the cylindrical wall, keeping a sharp cap.
+            normals[^4]=normals[^3]=u.Normalized();
+            normals[^2]=normals[^1]=v.Normalized();
             Quad(a+u,a+v,a,a,-axis,paint,surface);
             Quad(b+u,b+v,b,b,axis,paint,surface);
         }
@@ -307,6 +330,19 @@ internal sealed class StreetWorks
         Box(new(0,0,.287f),new(1.17f,.66f,.539f),Bone,Surface.Paint);
         Tube(new(-.214f,0,.54f),new(-.214f,0,.58f),.289f,Tar,Surface.Recess,20);
         detail=true;
+        // Rolled fan guard and the recessed service door, all in the shared LOD.
+        var hub=new Vector3(-.214f,0,.622f);
+        for(int j=0;j<28;j++)
+        {
+            Vector3 Rim(int index)=>hub+new Basis(Z,Mathf.Tau*index/28).X*.285f;
+            Tube(Rim(j),Rim(j+1),.011f,Zinc,Surface.Steel,5);
+        }
+        Box(new(.332f,.0f,.557f),new(.389f,.577f,.021f),Zinc,Surface.Paint);
+        foreach(int sx in new[]{-1,1}) foreach(int sy in new[]{-1,1})
+        {
+            var pin=new Vector3(.332f+sx*.163f,sy*.26f,.57f);
+            Tube(pin,pin+Z*.012f,.013f,Rust,Surface.Steel,6);
+        }
         for(int j=0;j<6;j++)
         {
             var rot=new Basis(Z,Mathf.Tau*j/6);
@@ -317,7 +353,7 @@ internal sealed class StreetWorks
         {
             float w=Mathf.Sqrt(.0784f-i*i*.00173f)*2;
             Box(new(-.214f,i*.0416f,.618f),new(w,.012f,.01f),Zinc);
-            Box(new(.328f,i*.037f,.559f),new(.328f,.015f,.018f),Tar,Surface.Recess);
+            Box(new(.328f,i*.037f,.576f),new(.328f,.015f,.018f),Tar,Surface.Recess);
         }
         foreach(float x in new[]{-.43f,.43f})
         {
@@ -352,7 +388,7 @@ internal sealed class StreetWorks
         // Closed radial section with a real opening, shoulder and tread blocks.
         Vector2[] profile=[new(.166f,-.096f),new(.18f,-.128f),new(.268f,-.122f),new(.31f,-.085f),
             new(.31f,.085f),new(.269f,.122f),new(.206f,.13f),new(.168f,.103f)];
-        const int segments=24;
+        const int segments=40;
         static Vector3 Radial(int i)=>new(Mathf.Sin(Mathf.Tau*i/segments),0,Mathf.Cos(Mathf.Tau*i/segments));
         for(int i=0;i<segments;i++)
         {
@@ -362,6 +398,11 @@ internal sealed class StreetWorks
                 var u=profile[j]; var v=profile[(j+1)%profile.Length];
                 var n=a*(v.Y-u.Y)-Y*(v.X-u.X);
                 Quad(a*u.X+Y*u.Y,b*u.X+Y*u.Y,b*v.X+Y*v.Y,a*v.X+Y*v.Y,n,Tar,Surface.Rubber);
+                Vector3 Side(Vector3 dir,Vector2 section)=> (dir*section.Y-Y*section.X).Normalized();
+                var first=v-profile[(j+profile.Length-1)%profile.Length];
+                var last=profile[(j+2)%profile.Length]-u;
+                normals[^4]=Side(a,first); normals[^3]=Side(b,first);
+                normals[^2]=Side(b,last); normals[^1]=Side(a,last);
             }
             detail=true;
             var tangent=a.Cross(Y)*.018f;
@@ -519,7 +560,7 @@ internal sealed class StreetWorks
         }
     }
 
-    ArrayMesh Build(Kind type)
+    ArrayMesh Build(Kind type,GodotObject builder)
     {
         detail=false;
         switch(type)
@@ -546,8 +587,15 @@ internal sealed class StreetWorks
         data[(int)Mesh.ArrayType.Index]=triangles.ToArray();
         using var lod=new Godot.Collections.Dictionary();
         if (reduced.Count<triangles.Count) lod[.059f]=reduced.ToArray();
-        var mesh=new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,data,null,lod);
+        ArrayMesh mesh;
+        if (builder!=null && boxes.Count>0)
+            mesh=builder.Call("prop_mesh",data,boxes.ToArray(),reduced.ToArray()).As<ArrayMesh>();
+        else
+        {
+            mesh=new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,data,null,lod);
+        }
+        boxes.Clear();
         vertices.Clear(); normals.Clear(); uv.Clear(); ids.Clear(); tint.Clear(); triangles.Clear(); reduced.Clear();
         return mesh;
     }

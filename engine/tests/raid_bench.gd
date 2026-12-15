@@ -1012,7 +1012,8 @@ func weather_study(raid: Node, district: Node, camera: Camera3D):
 func light_study(raid: Node, district: Node, camera: Camera3D):
 	# Extra camera angles for the fixed test seed. Preserve the in-world
 	# lighting pass and hide HUD layers only for these diagnostic images.
-	var lighting := "--rain-lighting" in OS.get_cmdline_user_args()
+	var detail := "--rain-detail" in OS.get_cmdline_user_args()
+	var lighting := "--rain-lighting" in OS.get_cmdline_user_args() or detail
 	for i in (84 if lighting else 170): await get_tree().process_frame
 	get_tree().paused = true
 	for layer in raid.find_children("*","CanvasLayer",true,false):
@@ -1040,11 +1041,21 @@ func light_study(raid: Node, district: Node, camera: Camera3D):
 	if "--rain-props" in OS.get_cmdline_user_args():
 		views={"corner":views.corner,"masonry":views.masonry,"avenue":views.avenue,"verge":views.verge,"glass":views.glass}
 	var props := ["Median","Skip","Cargo","Sacks","Shutter","Condenser","Riser","Drain","Debris","Tyre","Chunk","Post"]
-	if lighting:
+	if lighting and not detail:
 		# Exposure is temporal, so use the same camera order and dwell time.
 		views={"avenue":views.avenue,"glass":views.glass,"verge":views.verge,"treelight":views.treelight,
 			"masonry":views.masonry,"road":views.road,"sunshafts":views.sunshafts}
 		props.clear()
+	if detail:
+		views={
+			"avenue":views.avenue,"verge":views.verge,"treelight":views.treelight,"bark":views.bark,
+			"fork":[Vector3(409.22,2.15,416.28),Vector3(409.53,4.85,413.3)],
+			"leaves":[Vector3(409.25,4.47,416.55),Vector3(409.3,5.61,413.1)],
+			"wall":[Vector3(411.6,1.52,415.42),Vector3(405.5,2.8,411.55)],
+			"cornice":[Vector3(410.,3.32,417.5),Vector3(420.5,6.,425.5)],
+			"skyline":[Vector3(398.,11.4,416.5),Vector3(531.,31.8,419.)]
+		}
+		props=["Median","Condenser","Riser","Tyre"]
 	for kind in props:
 		var near_point:=Vector3(418,0,418)
 		var best:=INF
@@ -1090,6 +1101,10 @@ func light_study(raid: Node, district: Node, camera: Camera3D):
 		var frame := vp.get_texture().get_image()
 		if lighting:
 			check_lighting(frame,shot)
+			if detail and shot=="avenue":
+				var stats: Dictionary=district.renderer.stats()
+				if stats.get("pages",0)>0 and (stats.resident_triangles<1 or stats.resident_triangles>=stats.source_triangles):
+					push_error("Street detail pages are not being culled")
 		var result := frame.save_png(here + shot + ".png")
 		if result != OK:
 			push_error("Cannot save " + shot + " " + error_string(result))

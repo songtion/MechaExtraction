@@ -43,7 +43,7 @@ bool GeometryClusters::select(int p_node, const Vector3 &p_eye, const Plane *p_p
 	// Prefetch just outside the frustum. Hysteresis avoids repeated uploads on
 	// a camera sway or an orbit along a streaming boundary.
 	bool cold = c.level == 3;
-	bool outside = p_culled || distance > (cold ? 126 : 143);
+	bool outside = p_culled || distance > (cold ? 171 : 189);
 	for (int i = 0; i < 6 && !outside; ++i) {
 		const Plane &plane = p_planes[i];
 		outside = plane.distance_to(c.bounds.get_support(-plane.normal)) > (cold ? 6 : 12);

@@ -19,7 +19,7 @@ public static class RainSkyline
         root.AddChild(group);
         var box = new BoxMesh { Size = Vector3.One };
         var card = new QuadMesh { Size = Vector2.One };
-        var facade = new ShaderMaterial { Shader = new Shader { Code = FacadeShader } };
+        var facade = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/skyline.gdshader") };
         var detail = new ShaderMaterial { Shader = new Shader { Code = DetailShader } };
         if (ResourceLoader.Exists("res://scripts/afterrain/wall.png"))
             facade.SetShaderParameter("masonry", GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));
@@ -35,8 +35,8 @@ public static class RainSkyline
                 bool landmark = (side < 2 && cell == 4) || (side == 2 && cell == 0) || (side == 3 && cell == 9);
                 sector.Build(landmark, cell == 9, side);
                 var at = new Transform3D(facing, facing * new Vector3(x, 0, -SectorDepth));
-                sector.WallsBatch.Draw(group, at, box, facade, 355);
-                sector.DetailBatch.Draw(group, at, card, detail, 215);
+                sector.WallsBatch.Draw(group, at, box, facade, 430);
+                sector.DetailBatch.Draw(group, at, card, detail, 268);
             }
         }
     }
@@ -110,7 +110,23 @@ public static class RainSkyline
                 float w = R(15, 28), d = R(14, 29), h = Storey * rng.Next(10, 34);
                 var c = Cement * R(.63f, .97f);
                 Block(Vector3.Up * (h * .5f), new Vector3(w,h,d), c, true);
-                Block(Vector3.Up * (h + 1.12f), new Vector3(w * .61f, 2.34f, d * .74f), c);
+                // Stagger roof decks and clustered service stacks independently
+                // of the placement random stream so existing landmarks stay put.
+                float sideSign=(i&1)==0 ? -1f : 1f;
+                var deck=new Vector3(sideSign*w*.125f,h+1.12f,0);
+                Block(deck, new Vector3(w * .61f, 2.34f, d * .74f), c);
+                Block(deck+Vector3.Up*1.25f, new Vector3(w*.64f,.24f,d*.77f),Iron);
+                if (i%3!=1)
+                {
+                    var tower=deck+new Vector3(-sideSign*w*.137f,3.9f,.16f*d);
+                    Block(tower,new Vector3(.25f*w,5.47f,.27f*d),c*.76f);
+                    Block(tower+Vector3.Up*2.82f,new Vector3(.26f*w,.31f,.28f*d),Cement);
+                    for(int stack=0;stack<3;stack++)
+                        Block(tower+new Vector3(stack*1.18f-1.16f,4.43f,0),
+                            new Vector3(.62f,3.46f+.7f*stack,.72f),Iron);
+                }
+                for(int f=2;f*Storey<h-.1f;f+=4)
+                    Block(Vector3.Up*(f*Storey),new Vector3(w+.46f,.34f,d+.46f),c*.64f);
             }
         }
 
@@ -189,6 +205,12 @@ public static class RainSkyline
             var roof = Vector3.Up * (n * Storey);
             Block(roof, new Vector3(w - 1.1f, .29f, d - 1.48f), Cement);
             Block(roof + Vector3.Up * 1.37f, new Vector3(w * .42f, 2.92f, d * .4f), wall);
+            Block(roof + Vector3.Up * 2.93f, new Vector3(w * .46f,.26f,d * .44f), Iron);
+            var mast=roof+new Vector3(-w*.27f,0,d*.28f);
+            Block(mast+Vector3.Up*3.9f,new Vector3(.24f,7.84f,.24f),Rust);
+            for(int k=0;k<4;k++)
+                Block(mast+Vector3.Up*(4.9f+.8f*k),new Vector3(3.6f-k*.69f,.11f,.12f),Iron);
+            Rod(mast+Vector3.Up*5.8f,mast+Vector3.Right*3.6f,.087f,Iron);
             for (int j = 0; j < 7; j++)
             {
                 var foot = roof + new Vector3(R(-w*.39f,w*.39f), 0, R(-d*.39f,d*.39f));
@@ -198,67 +220,6 @@ public static class RainSkyline
             }
         }
     }
-
-    // FAR_FACE: MODEL_MATRIX에서 실제 폭과 층고를 읽는다. 원거리 창의 결손부는
-    // 뒷면의 하늘이 보이지 않도록 discard 대신 어두운 내부 색으로 처리한다.
-    const string FacadeShader = """
-        shader_type spatial;
-        uniform sampler2D masonry : source_color, repeat_enable, filter_linear_mipmap, hint_default_white;
-        varying vec2 p;
-        varying float cap;
-        varying float phase;
-        void vertex() {
-            vec3 dim=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
-            vec3 local=(VERTEX+.5)*dim;
-            p=vec2(abs(NORMAL.z)>.5?local.x:local.z,local.y);
-            cap=abs(NORMAL.y);
-            phase=dot(MODEL_MATRIX[3].xyz,vec3(.332,.744,.123));
-        }
-        float rnd(vec2 v){
-            vec3 h=fract(v.xyx*vec3(.1101,.1143,.1327));
-            h+=dot(h,h.zxy+18.46);
-            return fract((h.x+h.y)*h.z);
-        }
-        void fragment() {
-            vec2 tile=p/vec2(3.48,3.25);
-            vec2 uv=fract(tile);
-            vec2 cell=floor(tile)+floor(phase*7.);
-            float ruin=rnd(cell);
-            float pane=rnd(cell+vec2(.5,floor(uv.x*3.)));
-            float age=rnd(floor(p*vec2(6.27,.78))+floor(phase));
-            float jag=rnd(floor(p*7.82));
-            float ledge=rnd(floor(vec2(p.x*.41,phase)));
-            float erosion=sin(p.y*1.7+phase)+sin(p.x*2.2)+age*.88+jag*.42;
-            float broken=step(.766,ruin)*step(.91,erosion)*step(abs(uv.y-.55),.28+.05*jag);
-            float margins=min(min(uv.x,1.-uv.x)-.054,min(uv.y-.26,.88-uv.y));
-            float span=max(.007,fwidth(tile.x)+fwidth(tile.y));
-            float glass=smoothstep(-.45*span,.45*span,margins)*(1.-cap)*COLOR.a;
-            float bars=min(abs(fract(uv.x*3.+.5)-.5)/3.,abs(.715-uv.y));
-            glass*=.46+.54*smoothstep(.0,.032,bars);
-            float drip=.065*cos(p.x*14.+phase)+.11*sin(p.x*.77+phase+sin(p.y*.82))+.033*sin(p.x*46.);
-            vec3 wall=COLOR.rgb*(.7+.43*ruin+drip);
-            wall*=1.-.33*smoothstep(.07,.28,uv.y)*(1.-glass)*(1.-cap);
-            vec3 pane_col=mix(vec3(.024,.037,.042),vec3(.096,.124,.118),step(.33,ruin)*pane);
-            float wear=smoothstep(.39,.75,age*.51+.26*jag+.23*ruin);
-            wall*=mix(vec3(1.07,1.05,.94),vec3(.29,.26,.192),wear);
-            float cement=texture(masonry,p*.22+vec2(.13*phase,.0)).g;
-            wall*=.67+.52*smoothstep(.035,.59,cement);
-            pane_col=mix(pane_col,vec3(.009,.013,.015),broken);
-            vec3 c=mix(wall,pane_col,glass);
-            float ivy=smoothstep(.72,.86,.61*ledge+.17*age+.11*jag+.11*sin(p.y*1.14+phase));
-            c=mix(c,vec3(.092,.138,.05)*(.82+jag),ivy);
-            ALBEDO=c;
-            EMISSION=(vec3(.147,.189,.215)*smoothstep(.65,.97,pane)*step(ruin,.52)*(.5+.5*uv.y)+vec3(.088,.082,.075)*step(.8,age)*step(ruin,.084))*glass*(1.-broken);
-            ROUGHNESS=1.-.42*glass*pane;
-        }
-        void light(){
-            float lit=dot(NORMAL,LIGHT);
-            float cast=smoothstep(.245,.684,ATTENUATION);
-            float sun=smoothstep(.035,.183,lit)*.59+smoothstep(.48,.558,lit)*.19+max(0.,lit)*.22;
-            vec3 tint=mix(vec3(1.,.84,.709),vec3(1.,.977,.976),smoothstep(.12,.87,lit));
-            DIFFUSE_LIGHT+=LIGHT_COLOR*tint*(sun*cast/PI);
-        }
-        """;
 
     const string DetailShader = """
         shader_type spatial;

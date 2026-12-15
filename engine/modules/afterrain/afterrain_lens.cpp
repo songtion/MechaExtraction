@@ -48,15 +48,15 @@ float AfterRainLens::update(Camera3D *camera, Vector3 subject, float delta, bool
 	// Smooth diopters to avoid a sudden rack to infinity on a miss.
 	focus = 1.f / Math::lerp(1.f / focus, 1.f / target, ease(8 + 6 * zoom));
 	float close = 1.f - Math::smoothstep(2.4f, 8.f, focus);
-	float amount = framed ? .131f : Math::lerp(.034f, .072f, zoom) + close * (.027f + .052f * zoom);
+	float amount = framed ? .131f : Math::lerp(.011f, .072f, zoom) + close * (.009f + .070f * zoom);
 	aperture = Math::lerp(aperture, amount * CLAMP(viewport_height / 1080.f, .7f, 1.8f), ease(9));
 	float near_limit = CLAMP(focus * .5f, .28f, MAX(.3f, distance - .75f));
 	lens->set_dof_blur_near_enabled(true);
 	lens->set_dof_blur_far_enabled(true);
 	lens->set_dof_blur_near_distance(near_limit);
 	lens->set_dof_blur_near_transition(near_limit * .87f);
-	lens->set_dof_blur_far_distance(focus + (framed ? 1.2f : Math::lerp(6.7f, 1.05f, zoom)));
-	lens->set_dof_blur_far_transition(framed ? 13.f : Math::lerp(47.f, 12.f, zoom) + focus * .41f);
+	lens->set_dof_blur_far_distance(focus + (framed ? 1.2f : Math::lerp(13.5f, 1.05f, zoom)));
+	lens->set_dof_blur_far_transition(framed ? 13.f : Math::lerp(86.f, 12.f, zoom) + focus * .41f);
 	lens->set_dof_blur_amount(aperture);
 	return focus;
 }

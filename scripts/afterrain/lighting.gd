@@ -5,6 +5,7 @@ const FILM = preload("res://scripts/afterrain/print.gdshader")
 const SHELTER = preload("res://scripts/afterrain/shelter.gd")
 const FLOCK = preload("res://scripts/afterrain/flock.gd")
 var film := ShaderMaterial.new()
+var detail_builder: RefCounted = ClassDB.instantiate(&"AfterRainDetail") if ClassDB.class_exists(&"AfterRainDetail") else null
 var renderer = preload("res://scripts/afterrain/renderer.gd").new()
 var sun := DirectionalLight3D.new()
 var environment := Environment.new()
@@ -72,6 +73,23 @@ func weather_light(state:Vector4,storm:float,overcast:float):
 	environment.ambient_light_energy=.445+.115*overcast
 	sun.light_color=Color("ffe6ba").lerp(Color("e1ecf6"),overcast)
 	sun.shadow_blur=1.10+.76*overcast
+
+# The stock .NET assembly has no wrapper for module-specific RefCounteds.
+# Only built-in containers and meshes cross the game/engine boundary.
+func tree_meshes(paths: Array) -> Array:
+	return detail_builder.call("forest",paths)
+
+func leaf_mesh() -> Mesh:
+	return detail_builder.call("sprig")
+
+func prop_mesh(data: Array, boxes: PackedInt32Array, reduced: PackedInt32Array) -> Mesh:
+	return detail_builder.call("prop",data,boxes,reduced)
+
+func bind_ground_contacts(material: ShaderMaterial, shapes: PackedVector4Array) -> void:
+	var field: Image = detail_builder.call("ground_contacts",shapes)
+	material.set_shader_parameter("ground_contacts",ImageTexture.create_from_image(field))
+	if "--rain-detail" in OS.get_cmdline_user_args():
+		print("GROUND_CONTACTS shapes=",shapes.size() >> 1," size=",field.get_size())
 
 func wants_pages() -> bool:
 	return renderer.stream

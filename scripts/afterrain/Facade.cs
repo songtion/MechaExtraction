@@ -57,7 +57,8 @@ public sealed class RainFacade
             indices.Add(i); indices.Add(i + 2); indices.Add(i + 3);
         }
 
-        public void Flush(Node3D root, Vector3 origin, ShaderMaterial material, int range, string label, bool stream = false)
+        public void Flush(Node3D root, Vector3 origin, ShaderMaterial material, int range, string label,
+            bool stream = false, bool castsShadow = false)
         {
             if (positions.Count == 0) return;
             using var data = new Godot.Collections.Array();
@@ -70,7 +71,7 @@ public sealed class RainFacade
             {
                 Name = label, MaterialOverride = material, Position = origin,
                 GIMode = GeometryInstance3D.GIModeEnum.Disabled,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                CastShadow = castsShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off
             };
             if (!stream || !root.Call("attach_page", instance, data).AsBool())
             {
@@ -175,10 +176,20 @@ public sealed class RainFacade
             for (int j = 0; j <= bays; ++j)
             {
                 float x0 = Math.Max(.006f, j * bay - .215f), x1 = Math.Min(w - .006f, j * bay + .215f);
-                const float z = .165f;
-                trim.Quad(P(x0,0,z), P(x0,h,z), P(x1,h,z), P(x1,0,z), n, cement);
-                trim.Quad(P(x0,0,Skin), P(x0,h,Skin), P(x0,h,z), P(x0,0,z), -right, cement * .65f);
-                trim.Quad(P(x1,0,z), P(x1,h,z), P(x1,h,Skin), P(x1,0,Skin), right, cement * .65f);
+                // Broken arrises on projecting piers. A broad central face survives
+                // when the small stone profiles fall below the page LOD threshold.
+                float bevel = Math.Min(.041f+.015f*Mathf.Sin(j*3.7f+salt*14),.21f*(x1-x0));
+                float z = .161f+.031f*encoded;
+                void Pier(float left,float near,float end,float far,Color shade)
+                {
+                    var outside=(right*(end-left)+n*(far-near)).Cross(Vector3.Up).Normalized();
+                    trim.Quad(P(left,0,near),P(left,h,near),P(end,h,far),P(end,0,far),outside,shade);
+                }
+                Pier(x0,Skin,x0,z-bevel,cement*.71f);
+                Pier(x0,z-bevel,x0+bevel,z,cement*.91f);
+                Pier(x0+bevel,z,x1-bevel,z,cement);
+                Pier(x1-bevel,z,x1,z-bevel,cement*.94f);
+                Pier(x1,z-bevel,x1,Skin,cement*.71f);
             }
 
             // Flat rods stay attached to the wall plane and read as thin
@@ -209,11 +220,41 @@ public sealed class RainFacade
                 trim.Quad(P(l,top-.067f,z),P(l,top-.067f,z+.047f),
                     P(r,top-.067f,z+.047f),P(r,top-.067f,z),Vector3.Down,cement * .36f);
             }
+            // A shallow sloped lintel with an underside, fascia and a dark
+            // drip line. Follow the bay extents even on a clipped upper floor.
+            void Hood(float left,float end,float y,float depth)
+            {
+                float z=depth-.032f;
+                trim.Quad(P(left,y,Skin),P(left,y,z),P(end,y,z),P(end,y,Skin),Vector3.Down,cement*.51f);
+                trim.Quad(P(left,y,z),P(left,y+.029f,depth),P(end,y+.029f,depth),P(end,y,z),
+                    (n*.029f-Vector3.Up*.032f).Normalized(),cement*.69f);
+                trim.Quad(P(left,y+.029f,depth),P(left,y+.083f,depth),P(end,y+.083f,depth),P(end,y+.029f,depth),n,cement*.94f);
+                trim.Quad(P(left,y+.083f,depth),P(left,y+.143f,Skin),P(end,y+.143f,Skin),P(end,y+.083f,depth),
+                    (Vector3.Up*(depth-Skin)+n*.06f).Normalized(),cement*1.09f);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    float edge=side<0?left:end;
+                    var a=P(edge,y,Skin); var b=P(edge,y+.143f,Skin);
+                    var c=P(edge,y+.083f,depth); var d=P(edge,y,z);
+                    if (side>0) trim.Quad(d,c,b,a,right,cement*.7f);
+                    else trim.Quad(a,b,c,d,-right,cement*.7f);
+                }
+            }
+
             // Align with the clipped top-floor openings in facade.gdshader.
             // A 6.5 m shop gets a second row of low windows above its awning.
             for (int f = 0; f * Storey + 2.76f <= h; ++f)
             {
                 float y = f * Storey + 1.08f;
+                if (AfterRain.Detailed && w>2f && f<4)
+                {
+                    float top=f*Storey+(encoded>=.68f ? 3.16f : 3.28f);
+                    if (top+.24f<h)
+                    {
+                        float projection=.256f+.142f*value+(f==0?.061f:0);
+                        Hood(.012f,w-.012f,top+.038f,projection);
+                    }
+                }
                 if (r.NextSingle() > .34f)
                 {
                     Beam(.04f,w - .04f,y,0,0);
@@ -231,6 +272,44 @@ public sealed class RainFacade
             // A projecting coping closes off the open tops of the piers.
             Beam(.01f,w - .01f,h - .26f,0,0);
 
+            // Some upper windows keep their external steel sunshades.
+            // Their brackets and slats share this wall's cut mask and page.
+            if (AfterRain.Detailed && h>7 && bay>2.5f)
+            {
+                int rhythm=1+(int)(salt*3.91f);
+                for(int level=1;level<=3;level++)
+                {
+                    float y=level*Storey+2.94f;
+                    if (y+.45f>=h) break;
+                    for(int col=0;col<bays;col++)
+                    {
+                        if ((col*3+level+rhythm)%5>1) continue;
+                        float left=col*bay+.32f, end=(col+1)*bay-.32f;
+                        float slope=.15f+.11f*Mathf.Sin(salt*7+level+col);
+                        var steel=new Color(.12f,.115f,.094f)*(.72f+value*.35f);
+                        for(int s=0;s<4;s++)
+                        {
+                            float v=y-s*.117f;
+                            float dz=.13f+.054f*s;
+                            float tip=dz+.143f;
+                            float fall=.065f+slope*.21f;
+                            var a=P(left,v,dz); var b=P(end,v,dz);
+                            var c=P(left,v-fall,tip); var d=P(end,v-fall,tip);
+                            trim.Quad(c,a,b,d,(Vector3.Up*.143f+n*fall).Normalized(),steel);
+                            trim.Quad(c-Vector3.Up*.028f,c,d,d-Vector3.Up*.028f,n,steel*.63f);
+                        }
+                        for(int bracket=0;bracket<2;bracket++)
+                        {
+                            float mountX=bracket==0 ? left+.036f : end-.036f;
+                            var foot=P(mountX,y-.52f,.365f);
+                            var head=P(mountX,y+.087f,.118f);
+                            trim.Quad(foot,head,head+right*.052f,foot+right*.052f,n,rust);
+                            var anchor=P(mountX,y-.66f,Skin);
+                            trim.Quad(anchor,foot,foot+right*.052f,anchor+right*.052f,Vector3.Down,wire);
+                        }
+                    }
+                }
+            }
             // Loose utility lines with one snapped lead and ceramic sockets.
             if (h < 5 || r.NextSingle() > .7f) return;
             float x = .51f + (w - 2 * bay) * r.NextSingle();
@@ -268,7 +347,7 @@ public sealed class RainFacade
         {
             var origin = Center(key);
             cell.Walls.Flush(root, origin, material, 344, $"RainWalls_{key.X}_{key.Y}");
-            cell.Trim.Flush(root, origin, material, 124, $"RainSills_{key.X}_{key.Y}", stream);
+            cell.Trim.Flush(root, origin, material, 171, $"RainSills_{key.X}_{key.Y}", stream,AfterRain.Detailed);
         }
         sashes.Emit(root);
         fixtures.Emit(root);

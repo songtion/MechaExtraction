@@ -338,7 +338,7 @@ public sealed class AfterRain
         Approach(spawns[1], 0, 8.6f);
         Approach(spawns[2], -Mathf.Pi / 2, 13.3f);
         facades.Emit(district);
-        streetWorks.Emit(district);
+        streetWorks.Emit(district,Street,Plants.Contacts);
         Plants.Emit(district);
         wrecks.Emit(district);
         RainSkyline.Emit(district);

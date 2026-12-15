@@ -38,10 +38,16 @@ func run():
 	var result:=Probe.new().measure(system.released)
 	var passed:bool=result.count==31 and result.through==0 and result.stacked>=8 and result.contacts>=16 and result.deep_pairs==0 and result.sleeping>=18
 	var block:Dictionary=system.blocks[0]
+	# The earlier stack can still report a ground contact while the target
+	# is being solved. Wait for this tower, keeping the same 80-tick timeout.
+	system.world.last_change={}
 	system.world.submit(block.base+Vector3(2.7,3.75,5.38),Vector3.BACK,1.56,0,false,true)
 	for tick in 80:
+		# Fixed-FPS headless frames can all run in a single OS timeslice.
+		# Yield CPU time to the native solver without advancing simulation time.
+		if not system.world.native.call("idle"): OS.delay_msec(2)
 		await physics_frame
-		if not system.world.last_change.is_empty(): break
+		if system.world.last_change.get("tower",-1)==0: break
 	var change:Dictionary=system.world.last_change
 	var lower:Color=block.losses[0]
 	var hit:Color=block.losses[4]

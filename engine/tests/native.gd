@@ -20,10 +20,11 @@ func run() -> void:
 	test_fracture_bake()
 	# Includes share the global namespace of the parent shader. Compile
 	# every receiver here, including glass, before starting a long capture.
-	for receiver in ["architecture","facade","foundry","pane","recess","sash","street","fx/structure","works","fx/breach"]:
+	for receiver in ["architecture","facade","skyline","sprig","bark","foundry","pane","recess","sash","street","fx/structure","works","fx/breach"]:
 		var program:Shader=load("res://scripts/afterrain/"+receiver+".gdshader")
 		check(program!=null and not program.get_shader_uniform_list().is_empty(),"Invalid fracture shader "+receiver)
 	test_geometry()
+	test_detail()
 	test_damage()
 	await test_buildings()
 	await test_load_paths()
@@ -32,6 +33,27 @@ func run() -> void:
 	await test_landings()
 	print("AFTER_RAIN_NATIVE failures=", failures)
 	quit(1 if failures else 0)
+
+func test_detail() -> void:
+	var builder:RefCounted=ClassDB.instantiate(&"AfterRainDetail")
+	if not builder:
+		check(false,"Missing detail builder")
+		return
+	var path:=PackedVector4Array([Vector4(3,11,.05,0),Vector4(0,0,0,.29),Vector4(.1,1,.1,.17),Vector4(0,2,.3,.07)])
+	var trees:Array=builder.call("forest",[path,PackedVector4Array(),path])
+	check(trees.size()==3 and trees[1]==null,"Empty forest cell lost its slot")
+	var a:Array=trees[0].surface_get_arrays(0)
+	var b:Array=trees[2].surface_get_arrays(0)
+	var vertices:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
+	check(vertices==b[Mesh.ARRAY_VERTEX] and a[Mesh.ARRAY_INDEX]==b[Mesh.ARRAY_INDEX],"Tree workers produced inconsistent meshes")
+	check(vertices.size()==9*21 and trees[0].surface_get_array_index_len(0)==8*20*6,"Unexpected trunk tessellation")
+	for i in range(0,vertices.size(),21):
+		check(vertices[i].is_equal_approx(vertices[i+20]),"Open tree bark UV seam")
+	var twig:ArrayMesh=builder.call("sprig")
+	check(twig.surface_get_array_index_len(0)>500,"Folded leaves missing")
+	var stamp:Image=builder.call("ground_contacts",PackedVector4Array([Vector4(.125,.125,.25,1.3),Vector4(0,1,.6,.9)]))
+	check(stamp.get_pixel(2051,2048).r>.7 and stamp.get_pixel(2048,2051).r<.01,"Street contact orientation")
+	print("DETAIL_GEOMETRY_OK rings=9 sprig_triangles=",twig.surface_get_array_index_len(0)/3)
 
 func test_buildings() -> void:
 	var world:RefCounted=ClassDB.instantiate(&"AfterRainBuildings")

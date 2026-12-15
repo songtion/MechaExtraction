@@ -33,7 +33,7 @@ bool AfterRainPage::build(const Array &p_arrays) {
 		face.normal = normals[i];
 		face.color = colors[i];
 		const real_t width = MIN(vertices[i].distance_to(vertices[i + 1]), vertices[i].distance_to(vertices[i + 3]));
-		face.last_level = width < 0.06 ? 0 : (width < 0.20 ? 1 : 2);
+		face.last_level = width < 0.06 ? 0 : (width < 0.155 ? 1 : 2);
 	}
 	clusters.split(0, clusters.faces.size());
 	return true;

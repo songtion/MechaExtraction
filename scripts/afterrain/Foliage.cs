@@ -13,6 +13,8 @@ public sealed class RainFoliage
     readonly Vector3 Sun = AfterRain.Detailed ? new Vector3(-.337f, .559f, .757f).Normalized() : new Vector3(.172f, .56f, .81f).Normalized();
     readonly Dictionary<Vector2I, Cell> cells = new();
     readonly Understory herbs = new();
+    internal readonly List<Vector4> Contacts = new();
+    readonly bool sculpt = AfterRain.Detailed && ClassDB.ClassExists("AfterRainDetail");
     readonly Random random = new(451717);
     float R(float lo, float hi) => lo + (hi - lo) * random.NextSingle();
     static Vector3 Radial(float a) => new(Mathf.Cos(a), 0, Mathf.Sin(a));
@@ -25,12 +27,29 @@ public sealed class RainFoliage
         public readonly List<Color> Colors = new();
         readonly List<Vector2> barkUV = new();
         public readonly List<int> Indices = new();
-        public Cell(Vector2I key) => Center = new(key.X * Span, 0, key.Y * Span);
+        public readonly Cards Sprigs = new();
+        public readonly List<Vector4> Paths;
+
+        public Cell(Vector2I key, bool sculpt)
+        {
+            Center = new(key.X * Span, 0, key.Y * Span);
+            if (sculpt) Paths = new();
+        }
+
+        // Only send the authored branch path. The portable engine module
+        // sweeps all cells in parallel, with the stock editor path below.
+        void Knot(Vector3 p, float r) => Paths.Add(new Vector4(p.X,p.Y,p.Z,r));
 
         // Connected rings share normals. Slight longitudinal ridges give the
         // bark shape even when the tree sits entirely in a building's shade.
         public void Limb(ReadOnlySpan<Vector3> points, ReadOnlySpan<float> radii, int sides, float twist = .08f)
         {
+            if (Paths != null)
+            {
+                Paths.Add(new Vector4(points.Length,sides,twist,0));
+                for (int i=0;i<points.Length;i++) Knot(points[i],radii[i]);
+                return;
+            }
             int start = Points.Count, stride = sides + 1;
             float length = 0;
             float seed = points[0].X * .71f + points[0].Z * 1.12f;
@@ -65,6 +84,23 @@ public sealed class RainFoliage
         // four triangles and shares the trunk surface and shadow pass.
         public void Shoot(Vector3 a, Vector3 b, Vector3 c, float width)
         {
+            if (Paths != null)
+            {
+                // Round off the elbow of visible offshoots. Small twigs keep three rings.
+                if (width>.019f)
+                {
+                    Paths.Add(new Vector4(5,0,0,0));
+                    Knot(a,width*1.19f); Knot(a.Lerp(b,.58f),width*.72f);
+                    Knot(b.Lerp((a+c)*.5f,.21f),width*.56f);
+                    Knot(b.Lerp(c,.43f),width*.33f); Knot(c,width*.08f);
+                }
+                else
+                {
+                    Paths.Add(new Vector4(3,0,0,0));
+                    Knot(a,width); Knot(b,width*.56f); Knot(c,width*.08f);
+                }
+                return;
+            }
             var d = (c - a).Normalized();
             var lateral = d.Cross(Mathf.Abs(d.Y) < .91f ? Up : Vector3.Back).Normalized();
             var normal = lateral.Cross(d).Normalized();
@@ -87,7 +123,8 @@ public sealed class RainFoliage
             }
         }
 
-        public void Emit(Node3D root, Mesh card, Mesh folded, ShaderMaterial leaves, ShaderMaterial wood)
+        public void Emit(Node3D root, Mesh card, Mesh folded, ShaderMaterial leaves, ShaderMaterial wood,
+            Mesh trunks, Mesh spray, ShaderMaterial leaflets)
         {
             if (Points.Count > 0)
             {
@@ -98,13 +135,18 @@ public sealed class RainFoliage
                 buffers[(int)Mesh.ArrayType.Color] = Colors.ToArray();
                 buffers[(int)Mesh.ArrayType.TexUV] = barkUV.ToArray();
                 buffers[(int)Mesh.ArrayType.Index] = Indices.ToArray();
-                var trunks = new ArrayMesh();
-                trunks.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, buffers);
+                var fallback = new ArrayMesh();
+                fallback.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, buffers);
+                trunks = fallback;
+            }
+            if (trunks != null)
+            {
                 root.AddChild(new MeshInstance3D { Mesh = trunks, MaterialOverride = wood,
-                    Position = Center, VisibilityRangeEnd = 164f, VisibilityRangeEndMargin = 9f,
+                    Position = Center, VisibilityRangeEnd = 204f, VisibilityRangeEndMargin = 9f,
                     GIMode = GeometryInstance3D.GIModeEnum.Disabled });
             }
-            Crown.Emit(root, Center, folded, leaves, 164, true);
+            Crown.Emit(root, Center, folded, leaves, 204, true);
+            if (spray != null) Sprigs.Emit(root, Center, spray, leaflets, 64, false);
             Drapes.Emit(root, Center, card, leaves, 116, false);
             Ground.Emit(root, Center, card, leaves, 88, false);
         }
@@ -151,17 +193,17 @@ public sealed class RainFoliage
     Cell At(Vector3 p)
     {
         var key = new Vector2I(Mathf.RoundToInt(p.X / Span), Mathf.RoundToInt(p.Z / Span));
-        if (!cells.TryGetValue(key, out var cell)) cells[key] = cell = new Cell(key);
+        if (!cells.TryGetValue(key, out var cell)) cells[key] = cell = new Cell(key,sculpt);
         return cell;
     }
 
     public void Emit(Node3D root)
     {
         if (cells.Count == 0) return;
-        var wood = new ShaderMaterial { Shader = new Shader { Code = BarkShader } };
+        var wood = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/bark.gdshader") };
         AfterRain.BindSurface(wood, "bark");
         var quad = new QuadMesh { Size = Vector2.One };
-        var folded = new QuadMesh { Size = Vector2.One, SubdivideWidth = 1 };
+        var folded = new QuadMesh { Size = Vector2.One, SubdivideWidth = 1, SubdivideDepth = sculpt ? 1 : 0 };
         var leaves = new ShaderMaterial { Shader = new Shader { Code = FoliageShader } };
         AfterRain.BindSurface(leaves, "leaves");
         leaves.SetMeta("building_plants", true);
@@ -174,7 +216,23 @@ public sealed class RainFoliage
         }
         var group = new Node3D { Name = "RainFoliage" };
         root.AddChild(group);
-        foreach (var cell in cells.Values) cell.Emit(group, quad, folded, leaves, wood);
+        using var paths = new Godot.Collections.Array();
+        var batch = new List<Cell>(cells.Values);
+        Mesh spray = null;
+        ShaderMaterial leaflets = null;
+        Godot.Collections.Array results = null;
+        if (sculpt)
+        {
+            foreach (var cell in batch) paths.Add(cell.Paths.ToArray());
+            results = root.Call("tree_meshes",paths).AsGodotArray();
+            if (results.Count != batch.Count) throw new InvalidOperationException("Incomplete native forest batch");
+            spray = root.Call("leaf_mesh").As<Mesh>();
+            leaflets = new ShaderMaterial { Shader=GD.Load<Shader>("res://scripts/afterrain/sprig.gdshader") };
+            root.Call("bind_weather",leaflets);
+        }
+        for (int i=0; i<batch.Count; i++)
+            batch[i].Emit(group,quad,folded,leaves,wood,results?[i].As<Mesh>(),spray,leaflets);
+        results?.Dispose();
         herbs.Emit(root);
         cells.Clear();
     }
@@ -185,6 +243,11 @@ public sealed class RainFoliage
         var root = p - cell.Center;
         float phase = R(0, Mathf.Tau), age = R(.02f, .59f);
         var side = Radial(phase);
+        if (sculpt && Mathf.Abs(p.Y)<.28f)
+        {
+            Contacts.Add(new Vector4(p.X,p.Z,.49f*k,.49f*k));
+            Contacts.Add(new Vector4(side.X,side.Z,1,.88f));
+        }
         var lean = Radial(phase + 1.2f) * R(.16f, .48f);
         float Shape(float x) => Mathf.Sin(phase * 2.17f + x * 3.73f);
         float height = 1.05f + .185f * Shape(2.1f);
@@ -235,8 +298,11 @@ public sealed class RainFoliage
             // Bend around the fork instead of joining two straight branch segments at a hard elbow.
             cell.Limb([a, a.Lerp(b,.73f), b.Lerp(crook,.27f), b.Lerp(crook,.81f), crook.Lerp(c,.29f), c],
                 [thickness, thickness*.85f, thickness*.71f, thickness*.56f, thickness*.39f, .014f*k], i < 2 ? 5 : 4);
-            cell.Limb([b, elbow], [thickness * .57f, thickness * .27f], 3);
-            cell.Shoot(elbow, elbow.Lerp(fork, .57f) + d * (.103f * k), fork, thickness * .31f);
+            // Swell at the union and turn continuously into the secondary leader.
+            var baseFork=b.Lerp(crook,.075f);
+            var spurBase=baseFork.Lerp(elbow,.25f)+Up*(.062f*k)+bend*(.04f*k);
+            cell.Limb([baseFork,spurBase,elbow,elbow.Lerp(fork,.57f)+d*(.103f*k),fork],
+                [thickness*.77f,thickness*.49f,thickness*.32f,thickness*.19f,.006f*k],3);
             var spur = crook + (d * .21f - branch * .46f + Up * Shape(i * 3f) * .18f) * k;
             cell.Shoot(crook, spur, spur + (Up * .38f - bend * .13f - branch * .23f) * k, thickness * .28f);
             // Opposite lateral twigs carry smaller sprays above and below the main lobe.
@@ -251,6 +317,14 @@ public sealed class RainFoliage
                 cell.Shoot(shoot,shoot.Lerp(twig,.57f)+Up*.038f*k,twig,k*.012f);
                 var n = (along+.54f*Up).Normalized();
                 float value = .31f+.17f*n.Dot(Sun)+.1f*Shape(i+j);
+                if (sculpt)
+                {
+                    // Anchor the new shoot to the end of a real woody branch.
+                    cell.Sprigs.Add(end, along.Cross(Up)*(.74f*k), (end-shoot).Normalized()*(.86f*k),
+                        value,age,Shape(i+j),0);
+                    cell.Sprigs.Add(twig, d.Cross(Up)*(.62f*k), (twig-shoot).Normalized()*(.7f*k),
+                        value+.07f,age,Shape(i-j),0);
+                }
                 cell.Crown.Add(end, along.Cross(Up)*(.69f*k), (along*.65f+Up*.34f)*k,
                     value,age,1,(i+1+j)%4,n);
                 cell.Crown.Add(twig, d.Cross(Up)*(.52f*k), (d*.42f+Up*.37f)*k,
@@ -289,6 +363,18 @@ public sealed class RainFoliage
                 var rot = Basis.FromEuler(new Vector3(R(-.92f, .95f), R(0, Mathf.Tau), R(-1.1f, 1.1f)));
                 float width = k * R(1.33f, 2.06f) * (1 + Shape(i * 1.7f) * .1f);
                 width *= .77f + .18f * (h + 1f);
+                if (sculpt)
+                {
+                    // Open gaps at the crown perimeter and carry fine leaves into them.
+                    width *= .84f-.08f*h;
+                    if (j % 3 == 1)
+                    {
+                        var branch = q-centers[i];
+                        var across = n.Cross(Up).Normalized();
+                        cell.Sprigs.Add(centers[i],across*(.9f*k),branch+n*(.32f*k),
+                            Mathf.Clamp(light,.045f,.89f),localAge,Shape(i+j),0);
+                    }
+                }
                 float stretch = R(.76f, 1.12f);
                 int slot = j % 3 == 0 ? random.Next(4) : (j % 2 == 0 ? 0 : 3);
                 cell.Crown.Add(q, rot.X * width, rot.Y * (width * stretch), Mathf.Clamp(light, .025f, .97f),
@@ -385,74 +471,6 @@ public sealed class RainFoliage
         }
     }
 
-    // Grain runs along the length of each limb. Periodic lattice coordinates
-    // keep the bark continuous where the two edges of a ring meet.
-    const string BarkShader = """
-shader_type spatial;
-#include "res://scripts/afterrain/wind.gdshaderinc"
-#include "res://scripts/afterrain/exposure.gdshaderinc"
-render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
-uniform sampler2D bark_normal:hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D bark_orm:filter_linear_mipmap_anisotropic, repeat_enable;
-varying float altitude;
-void vertex() {
-    vec3 pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
-    altitude=pos.y;
-    float flex=(1.-smoothstep(.06,.67,COLOR.g))*smoothstep(1.25,5.8,altitude);
-    VERTEX.xz+=city_wind(pos,TIME-.26)*flex*(.12+.064*climate.x);
-}
-float bark_hash(vec2 p) {
-    vec3 a=fract(p.xyx*vec3(.1031,.1067,.0973));
-    a+=dot(a,a.yzx+33.33);
-    return fract((a.x+a.y)*a.z);
-}
-float grain(vec2 uv,float ribs,float hz) {
-    vec2 p=uv*vec2(ribs,hz);
-    vec2 i=floor(p),f=fract(p);
-    f=f*f*(3.-2.*f);
-    vec2 a=vec2(mod(i.x,ribs),i.y),b=vec2(mod(i.x+1.,ribs),i.y);
-    return mix(mix(bark_hash(a),bark_hash(b),f.x),
-               mix(bark_hash(a+vec2(0.,1.)),bark_hash(b+vec2(0.,1.)),f.x),f.y);
-}
-void fragment() {
-    float fold=grain(UV,9.,1.16);
-    vec2 bark=UV+vec2(.057*fold,0.);
-    float flake=grain(bark,31.,3.2);
-    float scab=grain(bark+vec2(.007*flake,.022*fold),67.,18.);
-    float fissure=smoothstep(.69,.88,1.-flake+.23*(scab-.5));
-    float pale=grain(bark,17.,11.);
-    float closeup=1.-smoothstep(.007,.044,fwidth(UV.x));
-    float ridge=mix(.46,smoothstep(.22,.68,flake),closeup);
-    float exposure=COLOR.r*(.72+.64*fold);
-    vec3 c=mix(vec3(.065,.043,.036),vec3(.236,.164,.104),ridge)*exposure;
-    c=mix(c,vec3(.245,.223,.178),smoothstep(.71,.91,pale)*.46*closeup);
-    float moss=smoothstep(.55,.84,fold*.52+pale*.35+COLOR.g*.26+COLOR.b*.085);
-    c=mix(c,vec3(.067,.099,.038)*(.46+.81*flake),moss*.79);
-    vec2 uv=UV*vec2(1.,.61)+vec2(.016*fold,0.);
-    vec3 surface=texture(bark_orm,uv).rgb;
-    vec2 relief=texture(bark_normal,uv).rg*2.-1.;
-    vec3 a=dFdx(VERTEX),b=dFdy(VERTEX);
-    vec2 du=dFdx(uv),dv=dFdy(uv);
-    vec3 side=cross(b,NORMAL),up=cross(NORMAL,a);
-    vec3 x=side*du.x+up*dv.x;
-    vec3 y=side*du.y+up*dv.y;
-    float inv=inversesqrt(max(1e-16,max(dot(x,x),dot(y,y))));
-    float wet=(1.-smoothstep(.12,1.85,altitude))*(.48+.52*fold);
-    NORMAL=normalize(NORMAL+(relief.x*x-relief.y*y)*(inv*.91*sign(dot(a,side))));
-    vec3 lichen=vec3(.086,.126,.045)*(.58+.72*pale);
-    c=mix(c,lichen,wet*smoothstep(.41,.73,flake)*.72);
-    float fine=grain(bark,126.,71.);
-    float relief_light=1.+closeup*(.43*(scab-.5)-.31*fissure+.29*(fine-.5));
-    ALBEDO=c*(.18+1.17*surface.r)*(1.-wet*.22)*relief_light;
-    AO=surface.r;
-    SPECULAR=.27;
-    ROUGHNESS=clamp(surface.g-.32*wet,.41,.99);
-    vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
-    vec3 coat=weather_layer(world,mat3(INV_VIEW_MATRIX)*NORMAL,1.-surface.r,TIME);
-    weather_finish(coat,world,ALBEDO,ROUGHNESS);
-}
-""";
-
     // Leaves use the four painted atlas quadrants (0-3). Stem, grass and
     // moss are 4-6. All passes stay opaque and share a world-space wind.
     const string FoliageShader = """
@@ -468,6 +486,7 @@ varying vec3 leaf_right;
 varying vec3 leaf_up;
 uniform bool painted = false;
 varying vec4 pigment;
+varying flat float canopy;
 varying vec3 world_pos;
 varying vec3 leaf_normal;
 
@@ -486,6 +505,7 @@ float mottling(vec2 p) {
 
 void vertex() {
     pigment=INSTANCE_CUSTOM;
+    canopy=step(7.5,pigment.w);
     vec3 anchor=MODEL_MATRIX[3].xyz;
     float seed=dot(anchor.xz,vec2(1.18,.72))+anchor.y*.71;
     float gust=sin(seed-TIME*1.64)+.33*sin(seed*2.3-TIME*3.62);
@@ -505,7 +525,8 @@ void vertex() {
         // Arch the sprig on its midrib and twist its two tips independently.
         float wing=UV.x-.5;
         VERTEX.z+=length(MODEL_MATRIX[0].xyz)*wing*
-            (.48*wing*(.74+.22*flutter)+.36*(UV.y-.5)*sin(seed));
+            (.71*wing*(.74+.22*flutter)+.48*(UV.y-.5)*sin(seed));
+        VERTEX.z+=length(MODEL_MATRIX[1].xyz)*.155*sin(UV.y*3.14159)*cos(seed);
         float slot=floor(pigment.w);
         pigment.y=(pigment.w-slot)/.875;
         pigment.z=.45+.55*hash2(anchor.xz+anchor.y);
@@ -534,7 +555,7 @@ void vertex() {
     pigment.x+=.014*gust+.04*dot(curve,vec3(-.337,.559,.757));
     // Use the fixed attachment, not the wind-deformed vertices.
     // Drop whole ivy, grass and moss cards with their host surface.
-    if (pigment.w<7.5 && anchor.y>.2 && wall_removed(anchor-vec3(0.,.045,0.))) {
+    if (canopy<.5 && anchor.y>.2 && wall_removed(anchor-vec3(0.,.045,0.))) {
         VERTEX=vec3(0.);
     }
 }
@@ -569,7 +590,9 @@ void fragment() {
             occlusion=surface.r;
             float mask=max(texel.r,max(texel.g,texel.b));
             float softness=smoothstep(.002,.062,fwidth(sprig.x)+fwidth(sprig.y));
-            if (mask<.241-.062*softness) discard;
+            // Distance-filtered coverage keeps the smaller canopy sprays legible.
+            float far_leaf=smoothstep(21.,86.,length(VERTEX))*canopy;
+            if (mask<.242-.057*softness-.059*far_leaf) discard;
             ink=smoothstep(.19,.95,mask);
             tint=mix(vec3(1.),texel/max(.2,mask),.26);
             bend.y+=.26*(ink-.48);
@@ -586,7 +609,8 @@ void fragment() {
         float bright=smoothstep(.68,.90,ink+.13*h);
         c*=mix(.82,1.02,pigment.z)*(.81+.21*bright)*tint;
         c*=mix(vec3(.71,.78,.96),vec3(.58,.66,.74),bright);
-        through=(.21+.29*ink)*smoothstep(.04,.58,l);
+        through=(.29+.39*ink)*smoothstep(.04,.58,l);
+        c*=mix(vec3(.81,.91,1.),vec3(1.06,1.,.89),smoothstep(.13,.8,l));
         c*=mix(vec3(.76,.91,1.03),vec3(1.04,.99,.86),smoothstep(.14,.61,l));
     } else if (tag<4.5) {
         c=vec3(.043,.065,.024);

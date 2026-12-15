@@ -87,6 +87,33 @@ vec3 shafts(ivec2 p,ivec2 dims,float z) {
 float distant(float d) {
     return d>0. ? 1.-smoothstep(sun.w/950.,sun.w/340.,d) : 0.;
 }
+// Opposing samples cancel the slope of any plane in reverse Z. Only
+// concavities contribute. Reject depth discontinuities beyond the contact
+// radius so a foreground leaf cannot cast a dark halo on a distant wall.
+float contact_pair(ivec2 p,ivec2 limit,ivec2 step_uv,float z,float meters,float span) {
+    vec2 depths=vec2(texelFetch(depth_tex,clamp(p+step_uv,ivec2(0),limit),0).r,
+                      texelFetch(depth_tex,clamp(p-step_uv,ivec2(0),limit),0).r);
+    vec2 delta=(depths-z)/z;
+    float gap=max(abs(delta.x),abs(delta.y))*meters;
+    float weight=1.-smoothstep(.105,.39,gap);
+    vec2 slope=delta*span;
+    vec2 horizon=slope*inversesqrt(1.+slope*slope);
+    return weight*clamp(horizon.x+horizon.y-.064,0.,1.);
+}
+float contact(ivec2 p,ivec2 size,float depth) {
+    if(depth<=sun.w/28.) return 1.;
+    float meters=sun.w/depth;
+    float px=.87*float(size.y);
+    float radius=clamp(.041*px/meters,1.,11.);
+    int near_px=max(1,int(radius*.53+.5));
+    int far_px=int(radius+.5);
+    ivec2 limit=size-1;
+    float edge=contact_pair(p,limit,ivec2(near_px,0),depth,meters,px/float(near_px));
+    edge+=contact_pair(p,limit,ivec2(0,near_px),depth,meters,px/float(near_px));
+    edge+=contact_pair(p,limit,ivec2(far_px,far_px),depth,meters,px*.707/float(far_px));
+    edge+=contact_pair(p,limit,ivec2(-far_px,far_px),depth,meters,px*.707/float(far_px));
+    return 1.-min(.365,.123*edge)*(1.-smoothstep(13.,28.,meters));
+}
 // Lens-space effects are generated only from visible HDR peaks. The
 // diffuse threshold in the extraction pass keeps white walls out.
 vec3 highlight(vec2 uv,ivec2 coarse) {
@@ -287,6 +314,10 @@ void main() {
         spread+=weight;
     }
     vec4 raw=imageLoad(hdr,p);
+    float code=texelFetch(surface,p,0).a;
+    float matte=smoothstep(.11,.31,min(code,1.-code)*(255./127.));
+    float receiver=matte*(1.-smoothstep(.46,1.44,max(raw.r,max(raw.g,raw.b))));
+    if(receiver>.01) raw.rgb*=mix(1.,contact(p,dims,z/512.),receiver);
     float haze=distant(z/512.);
     if(haze>0.) {
         vec3 color=max(raw.rgb,vec3(0.));
