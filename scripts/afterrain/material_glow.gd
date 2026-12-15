@@ -317,6 +317,7 @@ void main() {
     imageStore(hdr,p,raw);
 }
 """
+var native_pass: RefCounted
 var rd: RenderingDevice
 var shader: RID
 var pipeline: RID
@@ -351,6 +352,11 @@ func setup() -> void:
 	rd = RenderingServer.get_rendering_device()
 	if not rd:
 		return
+	if ClassDB.class_exists(&"AfterRainScreenEffects"):
+		native_pass=ClassDB.instantiate(&"AfterRainScreenEffects")
+		if not native_pass.call("setup",COMPUTE): push_error("Native optics pipeline failed")
+		return
+	# Stock editor compatibility.
 	var source := RDShaderSource.new()
 	source.source_compute = COMPUTE
 	var spirv := rd.shader_compile_spirv_from_source(source)
@@ -381,6 +387,9 @@ func binding(slot: int, image: RID) -> RDUniform:
 	return uniform
 
 func _render_callback(_stage: int, data: RenderData) -> void:
+	if native_pass:
+		dispatched=native_pass.call("render",data.get_render_scene_buffers(),light,frame_seconds,render_lens,render_shafts,adaptive)
+		return
 	if not pipeline.is_valid():
 		return
 	var buffers := data.get_render_scene_buffers() as RenderSceneBuffersRD

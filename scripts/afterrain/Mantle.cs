@@ -15,6 +15,7 @@ internal sealed class Mantle
     readonly Node3D model;
     readonly ShaderMaterial skin;
     readonly Loadout loadout;
+    readonly bool articulated;
     static Color Finish(string hex, float type = 1) => new(new Color(hex).SrgbToLinear(), type);
     static readonly Color Ivory = Finish("dbd8ca"), Edge = Finish("eee8d6"), Gunmetal = Finish("3c4048",.8f),
         Charcoal = Finish("21252e"), Seal = Finish("1c1b23",.5f), Gold = Finish("c19351",.8f),
@@ -26,6 +27,7 @@ internal sealed class Mantle
         model = root;
         skin = surface;
         loadout = parts;
+        articulated = root.HasNode("Slot3/Waist");
     }
 
     Color Paint(int slot) => new(loadout.D[slot].Col.SrgbToLinear().Lerp(Charcoal, .18f), 1);
@@ -114,6 +116,8 @@ internal sealed class Mantle
         Band(Seal,0,1310,0,56,50,51,power:1);
         Loft(Seal,.84f,new(826,100,72),new(874,136,90),new(995,93,71),new(1140,124,85),new(1240,148,87),new(1290,76,52));
         for(int i=0;i<4;i++) Band(Gunmetal,0,948+i*34,0,107-i*2,12,77,power:.72f);
+        // The bay's belt rotates with the pelvis, independently of the ribcage.
+        if (articulated) Mount("Upper/Body");
         Band(Charcoal,0,919,2,144,27,94);
         Band(Gold,0,932,2,144,4,95);
         foreach(int s in new[]{-1,1})
@@ -124,7 +128,7 @@ internal sealed class Mantle
             Band(Gold,89*s,786,155,5,54,4,-s*12,-13);
             Band(Gunmetal,63*s,828,-96,55,77,22,-17*s,15);
         }
-        Mount("Upper/Body");
+        Mount(articulated ? "Slot3/Waist" : "Upper/Body");
         Loft(Finish("f9cdb2",.4f),.93f,new(4,21,28,0,-53),new(14,43,48,0,-41),new(31,66,69,0,-30),
             new(59,86,89,0,-17),new(80,97,96,0,-13),new(111,104,103,0,-6),
             new(143,105,106,0,-6),new(176,101,102),new(213,71,83),new(226,36,41));
@@ -254,12 +258,13 @@ internal sealed class Mantle
             Band(Amber,0,-201,117,26,6,6);
             Band(Gold,0,-335,0,54,9,67);
             Band(Charcoal,0,-385,0,63,27,76);
+            if (articulated) Mount("Slot3/Leg"+side+"/Knee");
             Band(Seal,0,-446,-38,77,14,146);
             Loft(Paint(3),.54f,new(-435,71,143,0,-39),new(-414,77,134,0,-39),
                 new(-373,61,82,0,-12),new(-351,51,69));
             Band(Gunmetal,0,-412,90,49,32,23);
         }
-        Mount("Slot3/Leg"+side+"/Knee",standard);
+        Mount("Slot3/Leg"+side+"/Knee"+(articulated && standard ? "/Boot" : ""),standard);
 
         float tip = loadout.D[4].Id==17 ? 545 : 470;
         float x=112*s;

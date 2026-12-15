@@ -11,6 +11,7 @@ param(
     [switch] $Flow,
     [switch] $Damage,
     [switch] $Buildings,
+    [switch] $Bearing,
     [switch] $Wild,
     [switch] $PropsOnly,
     [switch] $WeatherOnly
@@ -43,11 +44,14 @@ function Invoke-AfterRainTest([string] $Name, [string[]] $Options, [string] $Req
     Select-String -LiteralPath $log -Pattern '^TEST |^CAPTURE |^AFTER_RAIN_NATIVE|^RENDER_SMOKE|^TRAVEL_CPU_US |^DEVICE |^SLOWEST ' | ForEach-Object Line
 }
 
-foreach ($item in 'Main.tscn','MechaExtraction.csproj','MechaExtraction.sln','project.godot','scripts') {
+foreach ($item in 'Main.tscn','MechaExtraction.csproj','MechaExtraction.sln','project.godot','scripts','addons') {
     Copy-Item -LiteralPath (Join-Path $root $item) -Destination $project -Recurse
 }
 Copy-Item -LiteralPath "$PSScriptRoot/tests/raid_bench.gd" -Destination "$project/bench.gd"
+Copy-Item -LiteralPath "$PSScriptRoot/tests/bearing_study.gd" -Destination "$project/bearing_study.gd"
 Copy-Item -LiteralPath "$PSScriptRoot/tests/native.gd" -Destination $project
+Copy-Item -LiteralPath "$PSScriptRoot/tests/rubble.gd" -Destination $project
+Copy-Item -LiteralPath "$PSScriptRoot/tests/rubble_measure.gd" -Destination $project
 Set-AfterRainFixture 'scripts/Net.cs' '(int)(GD.Randi() % 100000)' '1215'
 Set-AfterRainFixture 'scripts/Player.cs' 'Input.MouseMode = Input.MouseModeEnum.Captured;' 'Input.MouseMode = Input.MouseModeEnum.Visible;'
 Set-AfterRainFixture 'project.godot' 'config/name="MechaExtraction"' 'config/name="MechaExtraction_Rain_QA"'
@@ -68,7 +72,9 @@ try {
     $env:APPDATA = (New-Item -ItemType Directory -Path "$Output/appdata").FullName
     Invoke-AfterRainTest 'import' @('--headless','--import') ''
     if (!$Stock) {
+        Invoke-AfterRainTest 'bake' @('--headless','--script','res://addons/afterrain_bake/bake.gd') 'AFTER_RAIN_BAKED'
         Invoke-AfterRainTest 'native-tests' @('--headless','--script','res://native.gd') 'AFTER_RAIN_NATIVE failures=0'
+        Invoke-AfterRainTest 'rubble' @('--headless','--fixed-fps','60','--script','res://rubble.gd') 'RUBBLE_STACK bodies=31'
     }
     $run = @('--no-focus','--resolution','1920x1080','--disable-vsync','--rendering-method','forward_plus',
              '--rendering-driver','vulkan','--quit-after','2000','--','--map=0','--autoraid','--bot=0:god;160:quit')
@@ -76,9 +82,17 @@ try {
         Invoke-AfterRainTest 'study' ($run + @('--rain-study','--rain-props')) 'STUDY_COMPLETE'
         return
     }
-    if ($Motion -or $Wild -or $Velocity -or $Optics -or $Flow -or $Damage -or $Buildings) {
+    if ($Motion -or $Wild -or $Velocity -or $Optics -or $Flow -or $Damage -or $Buildings -or $Bearing) {
         $record = @('--no-focus','--resolution','1280x720','--disable-vsync','--audio-driver','Dummy',
                     '--rendering-method','forward_plus','--rendering-driver','vulkan','--quit-after','1800','--fixed-fps','30','--','--autoraid')
+    }
+    if ($Bearing) {
+        foreach ($take in 'bay','corner','upper','edge') {
+            New-Item -ItemType Directory -Path "$Output/$take" | Out-Null
+            Invoke-AfterRainTest $take ($record + @('--map=0','--bot=0:god;160:quit','--rain-buildings',"--bearing=$take")) "BEARING_OK $take"
+            if ((Get-ChildItem -LiteralPath "$Output/$take" -Filter '*.jpg').Count -ne 120) { throw "Incomplete $take capture" }
+        }
+        if (!$Buildings -and !$Damage -and !$Flow -and !$Optics -and !$Velocity -and !$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
     }
     if ($Buildings) {
         foreach ($level in 0,1,2,3) {
@@ -93,6 +107,7 @@ try {
             Invoke-AfterRainTest "damage$level" ($record + @("--map=$level",'--bot=0:god;160:quit','--rain-damage')) 'DAMAGE_OK'
         }
         if ((Get-ChildItem -LiteralPath "$Output/collapse" -Filter '*.jpg').Count -ne 240) { throw 'Missing collapse frames' }
+        if ((Get-ChildItem -LiteralPath $Output -Filter 'pile_*.jpg').Count -ne 90) { throw 'Missing pile frames' }
         if (!$Flow -and !$Optics -and !$Velocity -and !$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
     }
     if ($Flow) {

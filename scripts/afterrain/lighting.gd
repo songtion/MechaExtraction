@@ -24,7 +24,7 @@ func wants_weather() -> bool:
 	return not renderer.legacy and RenderingServer.get_current_rendering_method() == "forward_plus" and RenderingServer.get_rendering_device() != null
 
 func bind_weather(surface: ShaderMaterial):
-	if surface.shader.resource_path.get_file() in ["street.gdshader","facade.gdshader","pane.gdshader","recess.gdshader","sash.gdshader"]:
+	if surface.has_meta("building_plants") or surface.shader.resource_path.get_file() in ["street.gdshader","facade.gdshader","pane.gdshader","recess.gdshader","sash.gdshader"]:
 		architectural_surfaces.append(surface)
 	if surface.shader.resource_path.get_file() in ["street.gdshader","facade.gdshader","pane.gdshader"]:
 		damage_surfaces.append(surface)

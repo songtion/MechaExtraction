@@ -14,6 +14,7 @@ public sealed class RainFacade
     // Preserve the procedural facade parameters for the engine. No per-hit
     // scene traversal or managed reconstruction of the window positions.
     readonly List<Vector3> layout = new();
+    readonly List<Color> facadeCodes = new();
     // Only cores behind real ground-level window bays may recede. Keep the
     // original footprint for roof coverage, GI, gameplay and FX collision.
     readonly HashSet<Vector3> cores = new();
@@ -150,13 +151,14 @@ public sealed class RainFacade
             // marks the bays with physical posts and transoms at street level.
             bool framed = AfterRain.Detailed && bay>2 && Mathf.Abs(corner.Y)<.3f && h>=2.76f;
             float encoded = Mathf.Floor(style*255f)/255f;
+            float salt = r.NextSingle();
             if (h >= 2.76f && bay > 1.16f)
             {
                 layout.Add(Center(key) + P(0,0,0));
                 layout.Add(right*w);
                 layout.Add(new Vector3(bay,h,encoded));
+                facadeCodes.Add(new Color(salt,encoded+.0001f,value,framed ? 1f : 0f));
             }
-            float salt = r.NextSingle();
             if (framed)
             {
                 for (int floor=0;floor<2 && h-floor*Storey>=2.76f;floor++)
@@ -253,6 +255,7 @@ public sealed class RainFacade
     {
         if (cells.Count == 0) return;
         root.SetMeta("facade_layout",layout.ToArray());
+        root.SetMeta("facade_codes",facadeCodes.ToArray());
         var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/facade.gdshader") };
         material.SetShaderParameter("open_bays", WindowSashes.Transmission);
         material.SetShaderParameter("masonry", GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));

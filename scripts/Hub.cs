@@ -89,38 +89,45 @@ public partial class Hub : Node
     public override void _Ready()
     {
         stage = new Node3D(); AddChild(stage);
-        var backdrop = ServiceBay.Build(stage);
+        var backdrop = ServiceBay.Build(stage, out rim, out strip);
         cam = new Camera3D { Near = .045f }; stage.AddChild(cam);
         modelRoot = new Node3D { Position = new Vector3(0, .13f, 0) }; stage.AddChild(modelRoot);
         view = new BayCamera(cam, modelRoot, backdrop);
+        pose.ChangePilot(Main.S.PilotStyle);
         cam.MakeCurrent();
         var layer = new CanvasLayer(); AddChild(layer);
         ui = new WingCanvas { Name = "WingLink", MouseFilter = Control.MouseFilterEnum.Ignore, Paint = PaintHub };
         layer.AddChild(ui);
         Wing.Center(ui);
+        Frame(BayAction.Enter);
     }
 
     // Use the posed, visible geometry. Empty space between a limb and the
     // torso shouldn't select either part, even after a manual orbit.
-    readonly List<(MeshInstance3D node, Aabb bounds, int slot)> pickMeshes = new();
-    void IndexParts(Node parent, int index = -1)
+    readonly List<(MeshInstance3D node, Aabb bounds, int slot, bool mirror)> pickMeshes = new();
+    void IndexParts(Node parent, int index = -1, bool mirror = false)
     {
         string name = parent.Name;
         if (name.StartsWith("Slot") && int.TryParse(name.AsSpan(4), out int socket)) index = socket;
         else if (name == "Head") index = 0;
         else if (name == "Body") index = 1;
+        // Both arms share one inventory slot, as do both legs. Retain the
+        // selected side even after rotating the preview through 180 degrees.
+        if (name is "ArmL" or "LegR") mirror = true;
         if (parent is MeshInstance3D mesh && index >= 0 && mesh.Visible)
-            pickMeshes.Add((mesh,mesh.GetAabb(),index));
-        foreach (var child in parent.GetChildren()) IndexParts(child,index);
+            pickMeshes.Add((mesh,mesh.GetAabb(),index,mirror && index is 2 or 3));
+        foreach (var child in parent.GetChildren()) IndexParts(child,index,mirror);
     }
-    static readonly Rect2 InspectionArea = new(445,80,710,729);
-    int PickPart(Vector2 point)
+    static readonly Rect2 InspectionArea = new(0,80,BayCamera.StageWidth,729);
+    static bool OnStage(Vector2 point) => point.X < InspectionArea.End.X
+        && point.Y >= InspectionArea.Position.Y && point.Y < InspectionArea.End.Y;
+    (int slot, bool mirror, bool rear) PickPart(Vector2 point)
     {
         var from = cam.ProjectRayOrigin(point);
-        var direction = cam.ProjectRayNormal(point);
-        int closest = -1;
+        var direction = view.Ray(point);
+        var closest = (-1, false, false);
         float distance = 12;
-        foreach (var (mesh, bounds, index) in pickMeshes)
+        foreach (var (mesh, bounds, index, mirror) in pickMeshes)
         {
             var world = mesh.GlobalTransform;
             var inverse = world.AffineInverse();
@@ -131,7 +138,9 @@ public partial class Hub : Node
             using var hit = triangles.IntersectSegment(a,b);
             if (hit.Count == 0) continue;
             distance = from.DistanceTo(world*hit["position"].AsVector3());
-            closest = index;
+            var local = model.ToLocal(world * hit["position"].AsVector3());
+            bool rearHit = index is 1 or 3 && local.Y is > .67f and < .94f && local.Z > .04f;
+            closest = rearHit ? (3,false,true) : (index,mirror,false);
         }
         return closest;
     }
@@ -148,21 +157,35 @@ public partial class Hub : Node
     {
         var lo = Lo(over); string key = string.Join(",", lo.D.Select(d => d.Id)); if (key == shownKey && !pop) return; shownKey = key;
         model?.QueueFree(); model = MechModel.Build(modelRoot, lo);
+        BayPose.AddJoints(model,lo);
         AfterRain.FinishModel(model, lo, true);
-        pose = new ServiceBay.Stand(model);
+        pose.Bind(model, lo);
         pickMeshes.Clear();
         IndexParts(model);
-        int ps = over != null ? SlotFor(over) : slot;
-        if (pop && ps >= 0)
-        {   // 갈아 끼우는 연출: 부품이 위에서 내려와 끼워진다
-            var g = MechModel.SlotNode(model, ps);
-            var rest = g.Position;
-            g.Position = rest + new Vector3(0, 0, -.6f);
-            var tw = g.CreateTween(); tw.TweenProperty(g, "position", rest, .28f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-        }
+        if (slot >= 0) view.Preview(lo.D[slot]);
+        if (pop && slot >= 0) Accent(BayAction.Equip);
     }
 
-    ServiceBay.Stand pose;
+    readonly BayPose pose = new();
+    OmniLight3D rim;
+    StandardMaterial3D strip;
+    bool mirrored, rearGuard;
+    bool fromBack;
+    BayCue Cue(BayAction action) => new(action, Main.S.PilotStyle, group, slot, mirrored, rearGuard, fromBack);
+    void Frame(BayAction action = BayAction.Repeat, bool front = false)
+    {
+        if (slot < 0) mirrored = rearGuard = false;
+        var beat = Cue(action);
+        float seconds = view.Frame(beat, front, slot < 0 ? null : Lo().D[slot]);
+        pose.Select(beat, seconds, view.Direction);
+    }
+    void Accent(BayAction action)
+    {
+        var beat = Cue(action);
+        view.Accent(beat);
+        pose.Accent(beat);
+    }
+
     public override void _Process(double d)
     {
         if (cam == null) return;
@@ -176,13 +199,16 @@ public partial class Hub : Node
             ShowModel(preview);
             shown = preview;
         }
-        if ((page == 0 || page == 3) && model is MechRig rig)
+        if ((page == 0 || page == 3) && model is MechRig)
         {
-            rig.Anim.Apply((float)d, new Pose { Ground = true, Swing = -1 });
-            pose.Apply();
-            view.Update((float)d);
+            pose.Attend(page == 0 && !dragging ? ui.GetLocalMousePosition()-InspectionArea.GetCenter() : Vector2.Zero);
+            pose.Apply((float)d);
+            rim.LightColor = pose.RimColor;
+            rim.LightEnergy = pose.RimEnergy;
+            strip.AlbedoColor = (pose.RimColor*(.34f*pose.RimEnergy)) with { A = 1 };
+            view.Update((float)d,pose.Track,page == 0);
             if (page == 0 && hoverTime > 0 && !dragging && !view.Moving)
-                hoverSlot = InspectionArea.HasPoint(ui.GetLocalMousePosition()) ? PickPart(GetViewport().GetMousePosition()) : -1;
+                hoverSlot = OnStage(ui.GetLocalMousePosition()) ? PickPart(GetViewport().GetMousePosition()).slot : -1;
         }
     }
     public override void _Input(InputEvent e)
@@ -218,12 +244,12 @@ public partial class Hub : Node
         if (page != 0) return;
         if (e is InputEventMouseMotion mm && mm.Relative.LengthSquared() > 0) hoverTime = 1.6f;
         if (e is not InputEventMouseButton { Pressed: true } mb) return;
-        if (!InspectionArea.HasPoint(ui.GetGlobalTransformWithCanvas().AffineInverse()*mb.Position)) return;
+        if (!OnStage(ui.GetGlobalTransformWithCanvas().AffineInverse()*mb.Position)) return;
         switch (mb.ButtonIndex)
         {
             case MouseButton.Left:
-                int picked = PickPart(mb.Position);
-                if (picked >= 0) SelectSlot(picked);
+                var picked = PickPart(mb.Position);
+                if (picked.slot >= 0) SelectSlot(picked.slot, picked.mirror, picked.rear);
                 break;
             case MouseButton.Right:
                 dragStart = mb.Position;
@@ -273,19 +299,32 @@ public partial class Hub : Node
     void Overview(bool front = false)
     {
         group = 0; slot = -1;
-        view.Frame(group,slot,front);
+        fromBack = false;
+        Frame(BayAction.Return,front);
         Refresh();
     }
     void SelectGroup(int index)
     {
+        bool replay = group == index && slot < 0;
+        if (!replay) fromBack = group == 2 || rearGuard;
         group = index;
-        SelectSlot(-1);
+        slot = -1;
+        Frame(replay ? BayAction.Repeat : BayAction.Tab);
+        Refresh();
     }
-    void SelectSlot(int index)
+    void SelectSlot(int index, bool mirror = false, bool rear = false)
     {
+        bool replay = slot == index && mirrored == mirror && rearGuard == rear;
         slot = index;
-        if (index >= 0) group = Array.FindIndex(SlotGroups, g => Array.IndexOf(g.slots, index) >= 0);
-        view.Frame(group, slot);
+        mirrored = mirror;
+        rearGuard = rear;
+        if (index >= 0)
+        {
+            int next = Array.FindIndex(SlotGroups, g => Array.IndexOf(g.slots, index) >= 0);
+            if (group != next) fromBack = group == 2;
+            group = next;
+        }
+        Frame(index < 0 ? BayAction.Return : replay ? BayAction.Repeat : BayAction.Inspect);
         Refresh();
     }
     void StepView(int step)
@@ -307,7 +346,7 @@ public partial class Hub : Node
     void Changed() { Main.S.Write(); Refresh(); }
     string CostText(List<(int item, int n)> cost, int credits = 0) => (credits > 0 ? $"{credits} 크레딧, " : "") + string.Join(", ", cost.Select(c => $"{Items.Name(new Stack { Item = c.item })} {Main.S.StashGrid.Count(c.item)}/{c.n}"));
     bool CanPay(List<(int item, int n)> cost, int credits = 0) => Main.S.Credits >= credits && cost.All(c => Main.S.StashGrid.Count(c.item) >= c.n);
-    void Upgrade(Stack p, int basicSlot = -1) { Main.S.Credits -= Items.UpgradeCredits(p); var sg = Main.S.StashGrid; foreach (var c in Items.UpgradeCost(p)) sg.Take(c.item, c.n); p.Lv++; if (basicSlot >= 0) Main.S.BasicLv[basicSlot] = p.Lv; shownKey = ""; Changed(); }
+    void Upgrade(Stack p, int basicSlot = -1) { Main.S.Credits -= Items.UpgradeCredits(p); var sg = Main.S.StashGrid; foreach (var c in Items.UpgradeCost(p)) sg.Take(c.item, c.n); p.Lv++; if (basicSlot >= 0) Main.S.BasicLv[basicSlot] = p.Lv; shownKey = ""; Changed(); if (page == 0) Accent(BayAction.Equip); }
 
     // 장착: 창고의 부품(fromStash) 또는 기본 부품(basicId)을 자리 s에 끼운다. 빼낸 부품은 창고로
     void Equip(int s, Stack fromStash, int basicId = -1)
@@ -370,7 +409,8 @@ public partial class Hub : Node
     void Navigate(int next)
     {
         page = next; slot = -1; group = 0; stashSel = null;
-        if (page == 0 || page == 3) view.Frame(0, -1, page == 3);
+        fromBack = false;
+        if (page == 0 || page == 3) Frame(BayAction.Return, page == 3);
         filter = shopCategory = shopY = 0; preview = null;
         Refresh();
     }
@@ -378,20 +418,34 @@ public partial class Hub : Node
     {
         var shade = new Color("0a1018");
         var clear = shade with { A = 0 };
-        if (page is 0 or 3)
+        if (page == 0)
         {
-            float edge = page == 0 ? Mathf.Clamp((view.Magnification-1)*3.35f,0,1) : 0;
-            var dark = shade with { A = edge*.87f };
-            c.DrawRect(new Rect2(0,0,438,900),dark);
-            c.DrawRect(new Rect2(1162,0,438,900),dark);
-            Wing.Fade(c, new(438,0,151,900), dark, clear);
-            Wing.Fade(c, new(1011,0,151,900), clear, dark);
+            // Keep a continuous stage for the pilot, including the near arm.
+            var margin = (GetViewport().GetVisibleRect().Size-c.Size)*.5f;
+            const float edge = PartsX-16;
+            float height = c.Size.Y+2*margin.Y;
+            var panel = new Color("0a1119f7");
+            Wing.Fade(c, new(edge-130,-margin.Y,130,height), clear, panel);
+            c.DrawRect(new Rect2(edge,-margin.Y,c.Size.X-edge+margin.X,height),panel);
+            Wing.Fade(c, new(edge,-margin.Y,470,height), new Color("1b333a5c"), clear);
+            c.DrawLine(new(1140,148),new(1140,776),Wing.Rule);
+            float width = c.Size.X+2*margin.X;
+            Wing.Fade(c, new(-margin.X,0,width,162), shade, clear, true);
+            Wing.Fade(c, new(-margin.X,725,width,175), clear, shade, true);
+            Wing.Fade(c, new(-margin.X,0,width,93), shade, clear, true);
+            Wing.Fade(c, new(-margin.X,793,width,107), clear, shade, true);
+            if (margin.Y > 0)
+            {
+                c.DrawRect(new Rect2(-margin.X,-margin.Y,width,margin.Y),shade);
+                c.DrawRect(new Rect2(-margin.X,900,width,margin.Y),shade);
+            }
+        }
+        else if (page == 3)
+        {
             Wing.Fade(c, new(0,0,581,900), shade, clear);
             Wing.Fade(c, new(1019,0,581,900), clear, shade);
             Wing.Fade(c, new(0,0,1600,146), shade, clear, true);
             Wing.Fade(c, new(0,735,1600,165), clear, shade, true);
-            Wing.Fade(c, new(0,0,1600,90), dark, clear, true);
-            Wing.Fade(c, new(0,798,1600,102), clear, dark, true);
         }
         else
         {
@@ -411,9 +465,7 @@ public partial class Hub : Node
         {
             PaintInspection(c);
             Wing.Heading(c, 1156, 181, 378, "기체 성능");
-            Wing.Caption(c, "STATUS", 1280, 178);
             Wing.Heading(c, 1156, 593, 378, "장착 모듈");
-            Wing.Caption(c, "MODULES", 1280, 590);
         }
         if (page == 1) Wing.Detail(c, tip.Cur ?? stashSel, 1070, 120, 454);
         if (page == 2)
@@ -433,7 +485,7 @@ public partial class Hub : Node
         }
         string hint = page switch
         {
-            0 => "좌클릭  선택     우클릭  전신     우클릭 드래그  회전     휠  줌",
+            0 => "좌클릭 선택    우클릭 전신 · 드래그 회전    휠 줌",
             1 => "드래그   이동       R   끄는 중 회전       같은 재료 위에 놓으면 합쳐집니다.",
             2 => "구매한 물품은 창고에 보관됩니다.    잠긴 부품은 재료를 납품해 해금하세요.",
             3 => "분대 최대 4명     /     호스트가 작전 지역을 결정합니다.",
@@ -487,12 +539,12 @@ public partial class Hub : Node
     {
         var S = Main.S;
         bool upgrade = slot >= 0 && !S.TestSlot[slot];
-        var lv = Panel(ui, .034f, .285f, 299, -218);
+        var lv = Panel(ui, (PartsX-12)/1600f, (PartsX+378+12)/1600f, 299, -218);
         lv.AddThemeConstantOverride("separation", 2);
         for (int i = 0; i < SlotGroups.Length; i++)
         {
             int g = i;
-            var tab = Wing.At(ui, new(66+i*95,244,91,52), SlotGroups[g].name, () => SelectGroup(g));
+            var tab = Wing.At(ui, new(PartsX+i*95,244,91,52), SlotGroups[g].name, () => SelectGroup(g));
             Wing.Tab(tab, group == g);
         }
         if (slot < 0)
@@ -511,12 +563,12 @@ public partial class Hub : Node
         else
         {
             int s = slot;
-            var back = Wing.At(ui, new(334,157,108,50), "목록 복귀", () => SelectSlot(-1));
+            var back = Wing.At(ui, new(PartsX+268,146,108,50), "목록 복귀", () => SelectSlot(-1));
             Wing.ListStyle(back, false);
             var cur = S.Equip[s]; var cost = Items.UpgradeCost(cur);
             string status = S.TestSlot[s] ? "시험 장착" : S.IsBasic(s) ? "기본 부품" :
                 S.SafeSlot == s || S.Insured && S.Credits >= S.InsCost() ? "귀환 보호" : "실패 시 분실";
-            Hover(Row(lv, cur, "장착 중  ·  "+status, $"무게 {Items.Part(cur.Item).Weight:0.#}", true, () => view.Frame(group,s)), cur, false);
+            Hover(Row(lv, cur, "장착 중  ·  "+status, $"무게 {Items.Part(cur.Item).Weight:0.#}", true, () => Frame()), cur, false);
             // 후보: 이 자리에 맞는 기본 부품(몇 번이든) + 창고 부품(+ 시험 모드면 모든 부품)
             var cands = new List<(int basic, Stack st)>();
             foreach (var x in S.Stash) if (Items.IsPart(x.Item) && Db.Fits(Items.Part(x.Item), s)) cands.Add((-1, x));
@@ -532,18 +584,19 @@ public partial class Hub : Node
                 if (cur.Lv < 5)
                 {
                     var materials = L(ui, CostText(cost, Items.UpgradeCredits(cur)), 15, Wing.Dim);
-                    materials.Position = new(66,678);
+                    materials.Position = new(PartsX,678);
                     materials.Size = new(378,46);
                 }
-                var button = Wing.At(ui, new(66,730,212,50), cur.Lv >= 5 ? "강화 최대" : $"강화 +{cur.Lv + 1}    성능 +10%",
+                var button = Wing.At(ui, new(PartsX,730,212,50), cur.Lv >= 5 ? "강화 최대" : $"강화 +{cur.Lv + 1}    성능 +10%",
                     () => Upgrade(cur, S.IsBasic(s) ? s : -1));
                 button.Disabled = cur.Lv >= 5 || !CanPay(cost, Items.UpgradeCredits(cur));
             }
             bool safe = S.SafeSlot == s;
-            var protect = Wing.At(ui, new(288,730,156,50), safe ? "안전 소켓" : "보호 지정", () =>
+            var protect = Wing.At(ui, new(PartsX+222,730,156,50), safe ? "안전 소켓" : "보호 지정", () =>
             {
                 if (S.SafeSlot == s) return;
                 S.SafeSlot = s;
+                Accent(BayAction.Protect);
                 Changed();
             }, false, "lock");
             protect.TooltipText = safe ? "귀환에 실패해도 이 부위는 보존됩니다." : $"안전 소켓을 {Db.SlotNames[S.SafeSlot]}에서 {Db.SlotNames[s]} 부위로 옮깁니다.";
@@ -557,6 +610,7 @@ public partial class Hub : Node
         toggle.Pressed += () =>
         {
             details = !details;
+            Accent(BayAction.Details);
             bars.Details = details;
             bars.QueueRedraw();
             toggle.Text = details ? "요약" : "상세";
@@ -578,6 +632,7 @@ public partial class Hub : Node
         comparison.Position = new(1156,734);
         comparison.Size = new(378,67);
         comparison.MaxLinesVisible = 3;
+        RevealRows(lv);
     }
 }
 

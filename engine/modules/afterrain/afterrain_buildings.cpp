@@ -1,10 +1,24 @@
 #include "afterrain_buildings.h"
+#include "fracture_patterns.h"
 #include "core/object/class_db.h"
+#include "core/io/file_access.h"
+#include "core/config/project_settings.h"
 #include "scene/3d/multimesh_instance_3d.h"
 #include "scene/3d/physics/collision_shape_3d.h"
 #include "scene/resources/3d/box_shape_3d.h"
 
+#ifdef TOOLS_ENABLED
+Dictionary AfterRainBuildings::bake() {
+	return WallSection::bake();
+}
+#endif
+
 void AfterRainBuildings::_bind_methods() {
+#ifdef TOOLS_ENABLED
+	ClassDB::bind_static_method("AfterRainBuildings", D_METHOD("bake"), &AfterRainBuildings::bake);
+#endif
+	ClassDB::bind_integer_constant(get_class_static(), StringName(), "COLLIDERS", BuildingSolver::COLLIDERS);
+	ClassDB::bind_integer_constant(get_class_static(), StringName(), "SHELLS", BuildingSolver::SHELLS);
 	ClassDB::bind_method(D_METHOD("build", "root"), &AfterRainBuildings::build);
 	ClassDB::bind_method(D_METHOD("submit", "point", "normal", "power", "tower", "indirect", "blast"), &AfterRainBuildings::submit);
 	ClassDB::bind_method(D_METHOD("poll"), &AfterRainBuildings::poll);
@@ -17,6 +31,10 @@ int AfterRainBuildings::build(Node3D *root) {
 	if (!root || !idle() || !links.is_empty()) {
 		return 0;
 	}
+	Ref<FileAccess> file = FileAccess::open("res://scripts/afterrain/collapse.bin", FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(file.is_null(), 0, "Missing AfterRain collapse library. Run the editor bake before packaging.");
+	const Variant baked = file->get_var(false);
+	ERR_FAIL_COND_V_MSG(baked.get_type() != Variant::DICTIONARY || !solver.library.load(baked) || !mask.load(baked), 0, "Invalid AfterRain collapse library.");
 	// Snapshot scene data here. Worker jobs never touch a Node or MultiMesh.
 	HashMap<Vector3i, Vector<int>> lookup;
 	TypedArray<Node> boxes = root->find_children("*", "CollisionShape3D", true, false);
@@ -70,6 +88,7 @@ int AfterRainBuildings::build(Node3D *root) {
 				}
 				Link &link = links.write[j];
 				link.batch = batch;
+				link.material = instance->get_material_override();
 				link.slot = k;
 				link.tint = batch->get_instance_color(k);
 				break;
@@ -78,8 +97,9 @@ int AfterRainBuildings::build(Node3D *root) {
 	}
 	Node *district = root->get_node_or_null(NodePath("AfterRain"));
 	if (district && district->has_meta("facade_layout")) {
-		solver.facade.build(district->get_meta("facade_layout"));
+		solver.facade.build(district->get_meta("facade_layout"), district->get_meta("facade_codes", PackedColorArray()));
 	}
+	solver.gravity = GLOBAL_GET("physics/3d/default_gravity");
 	solver.index_members();
 	return links.size();
 }
@@ -129,7 +149,7 @@ Array AfterRainBuildings::poll() {
 		}
 		shape->set_disabled(true);
 		if (link.slot >= 0) {
-			link.batch->set_instance_transform(link.slot, Transform3D(Basis().scaled(Vector3(.001f,.001f,.001f)), Vector3(0,-1000,0)));
+			link.batch->set_instance_transform(link.slot, Transform3D(Basis().scaled(Vector3(.001f, .001f, .001f)), Vector3(0, -1000, 0)));
 		}
 		PackedVector3Array boxes;
 		for (const AABB &part : change.parts) {
@@ -146,6 +166,25 @@ Array AfterRainBuildings::poll() {
 		info["point"] = change.point;
 		info["lean"] = change.lean;
 		info["tint"] = link.tint;
+		info["material"] = link.material;
+		info["detached"] = change.detached;
+		info["bay"] = change.bay;
+		const bool aligned = m.tower < 0 && m.pose.basis.is_equal_approx(Basis());
+		const int profile = change.slot < 0 ? -1 : (change.id + change.slot) % FracturePatterns::COUNT;
+		info["profile"] = profile;
+		// The first entry is the wall. Subsequent entries follow deck_cuts
+		// in the order in which the solver released the remaining seats.
+		for (int i = 0; i < change.deck_cuts.size(); ++i) {
+			const Dictionary deck = change.pieces[i+1];
+			const int variant = (change.id + int(deck["slot"])) % FracturePatterns::COUNT;
+			mask.add(change.deck_cuts[i].grow(.002f), aligned ? 1 + variant + FracturePatterns::COUNT : 0);
+		}
+		info["pieces"] = change.pieces;
+		info["motion"] = change.motion;
+		info["corner"] = change.corner;
+		info["level"] = change.level;
+		info["strength"] = change.strength;
+		info["indirect"] = change.indirect;
 		info["parts"] = boxes;
 		info["plume"] = int((m.tower >= 0 ? shape->get_parent() : shape)->get_meta("plume_offset", -1));
 		info["opening"] = change.void_space;
@@ -156,16 +195,34 @@ Array AfterRainBuildings::poll() {
 		}
 		info["windows"] = windows;
 		out.push_back(info);
-		if (m.tower < 0 || !change.gone) {
+		if (m.tower < 0 || !change.detached || change.bay) {
 			// Include projecting mullions, ledges and rain hoods.
 			AABB cut = change.void_space.grow(change.gone ? .78f : .085f);
-			if (!change.gone) {
+			if (change.detached && !change.bay && !change.gone) {
+				// Clear trim only on the outer faces, never across the surviving
+				// floor or the adjacent, still supported side of a corner.
+				for (int axis : { 0, 2 }) {
+					if (Math::abs(change.void_space.position[axis] - m.bounds.position[axis]) < .01f) {
+						cut.position[axis] -= .7f;
+						cut.size[axis] += .7f;
+					}
+					if (Math::abs(change.void_space.get_end()[axis] - m.bounds.get_end()[axis]) < .01f) {
+						cut.size[axis] += .7f;
+					}
+				}
+			}
+			if (!change.detached || change.bay) {
 				Vector3 offset = m.pose.xform_inv(change.point) / m.size;
 				int face = offset.abs().max_axis_index();
 				Vector3 extension = m.pose.basis.get_column(face) * (offset[face] < 0 ? -.88f : .88f);
 				cut = cut.merge(AABB(cut.position + extension, cut.size));
 			}
-			mask.add(cut);
+			int code = 0;
+			if (aligned && profile >= 0 && Math::abs(change.normal.y) < .01f && m.size.y >= 2.6f) {
+				const int axis = change.normal.abs().max_axis_index();
+				code = (1 + profile + axis * FracturePatterns::COUNT) * (change.normal[axis] < 0.f ? -1 : 1);
+			}
+			mask.add(cut,code);
 		}
 	}
 	solver.changes.clear();

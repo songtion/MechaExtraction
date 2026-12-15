@@ -7,6 +7,9 @@ const WALL=2
 const PIPE=3
 const FLOOR=4
 const MAX_DEBRIS=72
+const SMALL=32
+const RUBBLE=8
+const BED=16
 var field: RefCounted
 var district: Node3D
 var atlas: ImageTexture
@@ -17,8 +20,9 @@ var debris: Array[RigidBody3D]=[]
 var stone:=StandardMaterial3D.new()
 var gravel:StandardMaterial3D
 var rust:=StandardMaterial3D.new()
-var chips:Array[ArrayMesh]=[]
-const GlassBreak=preload("res://scripts/afterrain/fx/glass_break.gd")
+var cache:=preload("res://scripts/afterrain/fx/break_cache.gd").new()
+var spare:Array[RigidBody3D]=[]
+var marks:Array[MeshInstance3D]=[]
 var glass:=ShaderMaterial.new()
 var glass_contact:=PhysicsMaterial.new()
 var pane_radii:Dictionary={}
@@ -31,6 +35,9 @@ var rng:=RandomNumberGenerator.new()
 func setup(zone: Node3D, industrial: bool):
 	district=zone
 	factory=industrial
+	if not cache.load_assets():
+		push_error("Missing or invalid collapse.bin. Rebuild destruction data in the DeepBlue editor.")
+		return
 	field=ClassDB.instantiate(&"AfterRainDamage")
 	if factory:
 		receivers.append(district.iron)
@@ -61,7 +68,37 @@ func setup(zone: Node3D, industrial: bool):
 	glass_contact.bounce=.18
 
 	rng.seed=311
-	for i in 6: chips.append(broken_stone())
+	atlas=ImageTexture.create_from_image(field.call("atlas"))
+	for i in MAX_DEBRIS:
+		var body:=RigidBody3D.new()
+		body.collision_layer=0
+		body.collision_mask=0
+		body.continuous_cd=true
+		var visual:=MeshInstance3D.new()
+		var collider:=CollisionShape3D.new()
+		var box:=BoxShape3D.new()
+		collider.shape=box
+		body.set_meta("box",box)
+		body.add_child(visual)
+		body.add_child(collider)
+		add_child(body)
+		park(body)
+	for i in 128:
+		var pit:=MeshInstance3D.new()
+		pit.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		var bars:=MultiMeshInstance3D.new()
+		bars.multimesh=cache.steel
+		bars.material_override=rust
+		pit.add_child(bars)
+		var floor_body:=StaticBody3D.new()
+		floor_body.collision_layer=0
+		floor_body.collision_mask=0
+		var collider:=CollisionShape3D.new()
+		floor_body.add_child(collider)
+		pit.add_child(floor_body)
+		pit.hide()
+		add_child(pit)
+		marks.append(pit)
 
 var wall_limits:Dictionary={}
 
@@ -173,13 +210,10 @@ func strike(at:Vector3,normal:Vector3,kind:int,power:float,limit:=INF,region:=0,
 		var bounded:=data.get_pixel(id,128)
 		bounded.a=minf(bounded.a,wall_limits[id])
 		data.set_pixel(id,128,bounded)
-	if not atlas:
-		atlas=ImageTexture.create_from_image(data)
-		for surface_mat in receivers:
-			surface_mat.set_shader_parameter("breaches",atlas)
-			surface_mat.set_shader_parameter("damaged",true)
-	else:
-		atlas.update(data)
+	atlas.update(data)
+	for surface_mat in receivers:
+		surface_mat.set_shader_parameter("breaches",atlas)
+		surface_mat.set_shader_parameter("damaged",true)
 	var record:=data.get_pixel(slot,128)
 	var target:=data.get_pixel(slot,129)
 	var radius:=record.a
@@ -188,28 +222,20 @@ func strike(at:Vector3,normal:Vector3,kind:int,power:float,limit:=INF,region:=0,
 	var type:=int(target.a)
 	rng.seed=hash(center)+int(radius*317.)
 	if type==WALL or type==FLOOR:
-		if scars.has(slot): scars[slot].queue_free()
-		var pit:=MeshInstance3D.new()
-		pit.mesh=bowl(radius,type==WALL)
+		var pit:=marks[slot]
+		var pattern:Array=cache.pits[(slot%2)*2+int(type==WALL)]
+		pit.mesh=pattern[0]
 		pit.material_override=stone if type==WALL else gravel
-		pit.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
-		# Marks on a structural wall leave with that particular floor.
-		if storey: storey.add_child(pit)
-		else: add_child(pit)
+		var parent:Node3D=storey if storey else self
+		if pit.get_parent()!=parent: pit.reparent(parent,false)
 		var across:=axis.cross(Vector3.FORWARD if type==FLOOR else Vector3.UP).normalized()
-		pit.global_transform=Transform3D(Basis(across,axis,across.cross(axis)),center+axis*(skin if type==WALL else .001))
+		pit.global_transform=Transform3D(Basis(across,axis,across.cross(axis)).scaled(Vector3.ONE*radius),center+axis*(skin if type==WALL else .001))
+		pit.get_child(0).visible=type==WALL and radius>.63
+		var floor_body:StaticBody3D=pit.get_child(1)
+		floor_body.collision_layer=BED if type==FLOOR else 0
+		if type==FLOOR: floor_body.get_child(0).shape=pattern[1]
+		pit.show()
 		scars[slot]=pit
-		if type==WALL and radius>.63: exposed_steel(pit,radius)
-		if type==FLOOR:
-			# Shards inside the excavated area need the displaced surface.
-			# Layer 16 is private to rubble. Keep traversal and AI unchanged.
-			var floor_body:=StaticBody3D.new()
-			floor_body.collision_layer=16
-			floor_body.collision_mask=0
-			var bowl_shape:=CollisionShape3D.new()
-			bowl_shape.shape=pit.mesh.create_trimesh_shape()
-			floor_body.add_child(bowl_shape)
-			pit.add_child(floor_body)
 	if type==PANE:
 		var previous:float=pane_radii.get(slot,0.)
 		pane_radii[slot]=radius
@@ -218,113 +244,68 @@ func strike(at:Vector3,normal:Vector3,kind:int,power:float,limit:=INF,region:=0,
 		shatter(center,axis,radius,previous,bounds,skin)
 	elif type!=PIPE: shed(center,axis,type,radius)
 
-# Triangulate irregular aggregate samples instead of radiating triangles
-# from one vertex. Match the major lobes in damage.gdshaderinc.
-func bowl(radius:float,wall:bool) -> ArrayMesh:
-	var points:=PackedVector2Array()
-	var heights:=PackedFloat32Array()
-	var colors:=PackedColorArray()
-	for i in 480:
-		var angle:=TAU*i*.618034
-		var r:=sqrt(rng.randf())*.868
-		if i>=300:
-			angle=TAU*(i%60+rng.randf_range(-.23,.23))/60.
-			r=[.864,.948,1.13][(i-300)/60]
-		var jagged:=.096*sin(3.*angle+.8)+.058*cos(7.*angle)+.03*sin(13.*angle)
-		var radial:=r*(1.+jagged)+rng.randf_range(-.016,.016)
-		var uv:=Vector2.from_angle(angle)*radial
-		var inner:=smoothstep(.34,.91,r+.38*jagged)
-		var chip:=rng.randf_range(-.025,.027)
-		var y:=lerpf(-.296,-.018,inner)+chip*(.43+inner)
-		if i>=360: y=rng.randf_range(.013,.077) if i<420 else -.018
-		if wall: y=clampf(y*radius*1.26,-.42,.054)/radius
-		points.append(uv)
-		heights.append(y)
-		var tone:=lerpf(.24,1.,inner)*rng.randf_range(.74,1.21)
-		if wall: tone*=lerpf(.56,1.23,smoothstep(.54,.95,r))
-		colors.append(Color(.98*tone,.96*tone,.89*tone))
-	var faces:=Geometry2D.triangulate_delaunay(points)
-	var tool:=SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_smooth_group(-1)
-	for i in range(0,faces.size(),3):
-		var a:=faces[i]
-		var b:=faces[i+1]
-		var c:=faces[i+2]
-		if (points[b]-points[a]).cross(points[c]-points[a])<0.:
-			b=faces[i+2]
-			c=faces[i+1]
-		for index in [a,b,c]:
-			var point:=points[index]
-			tool.set_uv(point*radius*.85)
-			tool.set_color(colors[index])
-			tool.add_vertex(Vector3(point.x,heights[index],point.y)*radius)
-	tool.generate_normals()
-	tool.generate_tangents()
-	return tool.commit()
+func retire_scar(slot:int):
+	var pit:=marks[slot]
+	pit.hide()
+	pit.get_child(1).collision_layer=0
+	if pit.get_parent()!=self: pit.reparent(self,false)
+	scars.erase(slot)
 
-func exposed_steel(pit:MeshInstance3D,radius:float):
-	for i in 9:
-		var theta:=TAU*i/9.+rng.randf_range(-.16,.16)
-		var radial:=Vector3(cos(theta),0.,sin(theta))
-		var root:=radial*radius*.966-Vector3.UP*.086
-		var elbow:=root-radial*radius*rng.randf_range(.13,.39)+Vector3.UP*.048
-		var tip:=elbow-radial*.13+Vector3(rng.randf_range(-.14,.11),rng.randf_range(-.21,.17),.16)
-		for pair in [[root,elbow],[elbow,tip]]:
-			var wire:=MeshInstance3D.new()
-			var bar:=CylinderMesh.new()
-			bar.top_radius=.013
-			bar.bottom_radius=.013
-			bar.radial_segments=7
-			bar.rings=0
-			bar.height=pair[0].distance_to(pair[1])
-			wire.mesh=bar
-			wire.material_override=rust
-			wire.position=(pair[0]+pair[1])*.5
-			wire.basis=Basis(Quaternion(Vector3.UP,(pair[1]-pair[0]).normalized()))
-			pit.add_child(wire)
-
-func broken_stone() -> ArrayMesh:
-	var tool:=SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_smooth_group(-1)
-	var edge:=PackedVector3Array()
-	for i in 7:
-		var a:=i*TAU/7.
-		edge.append(Vector3(cos(a)*.72,rng.randf_range(-.15,.18),sin(a)*.58)*rng.randf_range(.73,1.23))
-	for end in [-1.,1.]:
-		var tip:=Vector3(rng.randf_range(-.25,.26),end*.46,rng.randf_range(-.26,.19))
-		for i in 7:
-			var left:=edge[i]
-			var right:=edge[(i+1)%7]
-			var shade:=rng.randf_range(.43,1.08)
-			for p in ([tip,left,right] if end>0. else [tip,right,left]):
-				tool.set_color(Color(shade,shade*.93,shade*.83))
-				tool.set_uv(Vector2(p.x,p.z)*.36)
-				tool.add_vertex(p)
-	tool.generate_normals()
-	tool.generate_tangents()
-	return tool.commit()
-
-func keep_fragment(body:RigidBody3D):
-	if debris.size()>=MAX_DEBRIS:
-		var old:=debris.pop_front() as RigidBody3D
-		old.queue_free()
+func park(body:RigidBody3D):
+	body.hide()
 	body.collision_layer=0
-	body.continuous_cd=true
-	add_child(body)
+	body.collision_mask=0
+	body.linear_velocity=Vector3.ZERO
+	body.angular_velocity=Vector3.ZERO
+	body.gravity_scale=0.
+	body.sleeping=true
+	spare.append(body)
+
+func acquire() -> RigidBody3D:
+	var body:RigidBody3D=spare.pop_back() if not spare.is_empty() else debris.pop_front()
+	body.show()
+	body.collision_layer=SMALL
+	body.gravity_scale=1.
+	body.sleeping=false
 	debris.append(body)
+	return body
 
 func shatter(center:Vector3,axis:Vector3,radius:float,previous:float,bounds:Rect2,skin:float,coarse:=false,carry:=Vector3.ZERO):
-	var orientation:=Basis(Vector3.UP.cross(axis).normalized(),Vector3.UP,axis)
-	for polygon in GlassBreak.fragments(center,bounds,previous,radius,coarse):
-		var body:=GlassBreak.piece(polygon,glass)
-		if not body: continue
-		var offset:=orientation*body.position
+	if radius<=previous: return
+	# Use a smaller baked ring for a narrow opening. Leave fragments
+	# beyond the clipped boundary attached to their frame.
+	var fit:=radius
+	if bounds.has_area(): fit=minf(fit,.78*minf(bounds.size.x,bounds.size.y))
+	var bin:=cache.RADII.size()-1
+	while bin>0 and cache.RADII[bin]>fit+.0001: bin-=1
+	var span:float=cache.RADII[bin]
+	var phase:float=(center*8.+Vector3.ONE*.5).floor().dot(Vector3(.065,.275,.045))
+	var frame:=Basis(Vector3.UP.cross(axis).normalized(),Vector3.UP,axis)
+	var orientation:=frame*Basis(Vector3.BACK,phase)
+	for piece in cache.shards[int(coarse)]:
+		var local:Vector3=piece.offset*span
+		# No fresh clipping. Only release shards wholly in this lite.
+		if previous>0. and local.length()<=minf(previous*.55,span*.22): continue
+		var inside:=true
+		if bounds.has_area():
+			for v:Vector3 in piece.vertices:
+				var p:=local+v*span
+				if not bounds.has_point(Vector2(p.x,p.y).rotated(phase)):
+					inside=false
+					break
+		if not inside: continue
+		var body:=acquire()
+		var visual:MeshInstance3D=body.get_child(0)
+		visual.mesh=piece.mesh
+		visual.material_override=glass
+		visual.scale=Vector3(span,span,1.)
+		visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.get_child(1).shape=piece.shapes[bin]
+		body.mass=piece.mass*span*span
+		var offset:=orientation*local
 		body.physics_material_override=glass_contact
-		body.collision_mask=1
+		body.collision_mask=1|RUBBLE|SMALL
 		body.angular_damp=.81
-		keep_fragment(body)
 		body.global_transform=Transform3D(orientation,center+offset+axis*(skin+.018))
 		var fraction:=clampf(offset.length()/radius,.0,1.)
 		var toss:=clampf(.26/sqrt(body.mass),.35,1.75)*(1.-fraction*.54)
@@ -346,22 +327,21 @@ func shed(center:Vector3,axis:Vector3,kind:int,radius:float,windows:Array=[]):
 				over_glass=true
 				break
 		if over_glass: continue
-		var body:=RigidBody3D.new()
-		body.collision_mask=16 if kind==FLOOR else 1
-		var collider:=CollisionShape3D.new()
-		body.add_child(collider)
-		var visual:=MeshInstance3D.new()
+		var body:=acquire()
+		body.collision_mask=(BED if kind==FLOOR else 1)|RUBBLE|SMALL
+		body.physics_material_override=null
+		body.angular_damp=0.
+		var visual:MeshInstance3D=body.get_child(0)
+		visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		var size:=rng.randf_range(.039,.21)*clampf(radius,.64,1.25)
-		visual.mesh=chips[i%chips.size()]
+		visual.mesh=cache.chips[i%cache.chips.size()]
 		visual.scale=Vector3(size*1.46,size,size*.87)
-		var box:=BoxShape3D.new()
-		box.size=visual.scale*Vector3(.94,.79,.83)
-		collider.shape=box
+		var box:BoxShape3D=body.get_meta("box")
+		box.size=visual.scale*Vector3(1.20,.92,1.02)
+		body.get_child(1).shape=box
 		body.mass=box.size.x*box.size.y*box.size.z*1560.
 		visual.material_override=gravel if kind==FLOOR else stone
-		body.add_child(visual)
 		body.rotation=Vector3(rng.randf(),rng.randf(),rng.randf())*TAU
-		keep_fragment(body)
 		body.global_position=start
 		if kind==FLOOR:
 			body.global_position=center+outward*radius*rng.randf_range(.12,.69)+axis*.16
@@ -377,5 +357,5 @@ func _physics_process(delta:float):
 	cleanup_time=0.
 	for i in range(debris.size()-1,-1,-1):
 		if debris[i].global_position.y < -35.:
-			debris[i].queue_free()
+			park(debris[i])
 			debris.remove_at(i)

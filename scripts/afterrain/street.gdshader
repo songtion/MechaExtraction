@@ -21,6 +21,7 @@ uniform sampler2D wall_normal : hint_normal, repeat_enable, filter_linear_mipmap
 uniform sampler2D wall_orm : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 wp;
 varying vec3 wn;
+varying vec2 surface_uv;
 float hash(vec2 p) {
 	vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
 	q+=dot(q,q.yzx+33.33);
@@ -40,14 +41,24 @@ vec2 ripple(vec2 p) {
 }
 void vertex(){
     // Move vertical backing faces only. Do not move the roof or floor.
-    if (INSTANCE_CUSTOM.r>.5 && abs(NORMAL.y)<.1)
+    if (INSTANCE_CUSTOM.a<1.5 && INSTANCE_CUSTOM.r>.5 && abs(NORMAL.y)<.1)
         VERTEX-=NORMAL*(.73/length(mat3(MODEL_MATRIX)*NORMAL));
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+	// Use the undeformed metric coordinates for moving masonry. Light,
+	// wetness, shadows and contact masks still use the true world pose.
+	vec3 texpos=wp;
+	vec3 axis=wn;
+	if (INSTANCE_CUSTOM.a>1.5) {
+		vec3 extent=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+		texpos=INSTANCE_CUSTOM.xyz+VERTEX*extent;
+		axis=NORMAL;
+	}
+	surface_uv=abs(axis.y)>.78 ? texpos.xz : vec2(abs(axis.x)>abs(axis.z)?texpos.z:texpos.x,-texpos.y);
 }
 void fragment(){
 	bool flat_face=abs(wn.y)>.78;
-	vec2 p=flat_face ? wp.xz : vec2(abs(wn.x)>abs(wn.z)?wp.z:wp.x,-wp.y);
+	vec2 p=surface_uv;
 	float n=noise(p*1.77)*.52+noise(p*4.1)*.31+noise(p*15.)*.17;
 	float stroke=noise(p*vec2(21.,6.))*.42+noise(p*vec2(7.,2.))*.58;
 	vec3 col=pow(max(COLOR.rgb,vec3(.001)),vec3(1.63));

@@ -361,6 +361,7 @@ public class Save
 {
     public const int StashW = 10, StashH = 14;
     public string Name { get; set; } = "레이더";
+    public int PilotStyle { get; set; }
     public int Credits { get; set; } = 800;
     public List<Stack> Stash { get; set; } = new();
     public Stack[] Equip { get; set; }

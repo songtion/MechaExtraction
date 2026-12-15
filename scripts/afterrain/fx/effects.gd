@@ -32,6 +32,7 @@ func install_towers(sites:PackedVector3Array):
 	structures.build(sites)
 const MAX_PACKET = 192
 const LIGHT_CAP = 4
+var native_lights:RefCounted
 var elapsed := PackedFloat32Array()
 var lifetime := PackedFloat32Array()
 var intensity := PackedFloat32Array()
@@ -124,6 +125,9 @@ func _ready() -> void:
 		light.light_specular = 1.29
 		add_child(light)
 		lights.append(light)
+	if ClassDB.class_exists(&"AfterRainEffectLights"):
+		native_lights=ClassDB.instantiate(&"AfterRainEffectLights")
+		native_lights.call("bind_lights",lights)
 
 func pool(label: String, count: int, shader: Shader) -> GPUParticles3D:
 	var node := GPUParticles3D.new()
@@ -192,6 +196,9 @@ func _process(delta: float) -> void:
 		refraction_time -= delta
 		if refraction_time <= 0.:
 			distortion.visible = false
+	if native_lights:
+		native_lights.call("advance",delta)
+		return
 	for i in LIGHT_CAP:
 		var light := lights[i]
 		if light.visible:
@@ -206,6 +213,9 @@ func _process(delta: float) -> void:
 				light.visible = false
 
 func pulse(at: Vector3, color: Color, energy: float, scale_m: float, seconds: float) -> void:
+	if native_lights:
+		native_lights.call("pulse",at,color,energy,scale_m,seconds)
+		return
 	var slot := 0
 	for i in LIGHT_CAP:
 		if not lights[i].visible:

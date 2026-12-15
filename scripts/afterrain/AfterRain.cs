@@ -105,10 +105,13 @@ public sealed class AfterRain
 
     internal static void FinishModel(Node3D model, Loadout parts, bool garage = false)
     {
-        if (!garage && !Detailed && !Industrial) return;
+        if (!garage && Legacy) return;
         var skin = Enamel(Colors.White, false);
         skin.SetShaderParameter("contoured", true);
         Mantle.Fit(model, parts, skin);
+        BayModules.Fit(model, parts, skin);
+        if (model.GetParent() is Player && Main.S != null)
+            skin.SetShaderParameter("pilot_style", Mathf.Clamp(Main.S.PilotStyle,0,2));
         var finishes = new Dictionary<(Color, bool), ShaderMaterial>();
         foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
         {

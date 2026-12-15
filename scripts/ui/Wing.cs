@@ -90,7 +90,7 @@ public static class Wing
     {
         string file = !Items.IsPart(item) ? Materials[item] : (item - 100) switch
         {
-            1 => "frame", 5 => "burst", 6 => "blade", 7 => "array", 10 => "heavy", 11 => "light",
+            5 => "burst", 6 => "blade", 7 => "array",
             25 => "pulse", 64 => "shield", _ => null
         };
         if (item == 108) return Icon("empty");

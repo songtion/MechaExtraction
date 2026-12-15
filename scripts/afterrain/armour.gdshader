@@ -8,6 +8,14 @@ uniform bool lift = false;
 uniform bool contoured = false;
 uniform int finish_type = 0;
 uniform vec2 actor_water = vec2(0.);
+uniform vec2 bay_gaze = vec2(0.);
+uniform int pilot_style = 0;
+uniform vec4 bay_emote = vec4(0.);
+uniform vec4 bay_face = vec4(0.);
+uniform vec3 bay_style = vec3(0.);
+vec2 hair_and_eyes(){
+    return bay_face.w > .5 ? bay_style.yz : vec2(float(pilot_style==1),float(pilot_style==2));
+}
 varying vec2 metric;
 varying vec3 local_mm;
 void vertex(){
@@ -54,12 +62,20 @@ vec3 portrait(vec2 p, vec3 skin){
     e.y-=.105*e.x;
     float aa=clamp(fwidth(p.y)*.044,.04,.85);
     vec3 c=mix(skin,vec3(.96,.34,.25),.25*disk(q-vec2(59.,75.),vec2(27.,15.),.86));
+    float shy=bay_emote.x, proud=bay_emote.y, playful=bay_emote.z;
+    vec2 cheek=q-vec2(54.,72.);
+    float flush=disk(cheek,vec2(29.,11.),.83);
+    float hatch=smoothstep(.36,.96,sin(cheek.x*.9-cheek.y*.56));
+    c=mix(c,vec3(1.,.134,.168),(.45+.35*hatch)*flush*(shy+.34*playful));
     c*=1.-.16*disk(e-vec2(0,12),vec2(28,18),.51);
     vec3 ink=vec3(.038,.016,.029);
-    vec2 iris=e-vec2(-3.,2.);
+    vec2 iris=e-vec2(-3.,2.)-vec2(s*bay_gaze.x,bay_gaze.y);
     float r=length(iris/vec2(12.,15.));
     vec3 eye=mix(vec3(.9,.83,.76),vec3(.37,.27,.34),smoothstep(3.,18.,e.y));
     vec3 blue=mix(vec3(.068,.48,.58),vec3(.019,.046,.128),smoothstep(-13.,6.,iris.y));
+    vec2 style=hair_and_eyes();
+    blue=mix(blue,mix(vec3(.92,.42,.12),vec3(.14,.029,.02),smoothstep(-13.,6.,iris.y)),style.x);
+    blue=mix(blue,mix(vec3(.26,.76,.62),vec3(.029,.087,.084),smoothstep(-13.,6.,iris.y)),style.y);
     blue*=.83+.17*sin(atan(iris.y,iris.x)*21.)*(1.-aa);
     blue=mix(blue,ink,smoothstep(.77,.95,r));
     blue=mix(blue,ink,disk(iris,vec2(5.,8.),aa));
@@ -67,6 +83,9 @@ vec3 portrait(vec2 p, vec3 skin){
     eye=mix(eye,vec3(1.6,1.45,1.28),disk(iris-vec2(s*4.,6.),vec2(3.1),aa));
     eye+=vec3(.28,.68,.9)*disk(iris+vec2(s*4.,8.),vec2(1.8),aa);
     float blink=1.-smoothstep(.012,.107,abs(mod(TIME,4.32)-3.7));
+    blink=mix(blink,bay_face.x,bay_face.w);
+    blink=max(blink,step(0.,p.x)*bay_emote.w);
+    blink=max(blink,.19*shy+.12*proud);
     vec2 eye_shape=e+vec2(0.,.004*e.x*e.x);
     eye_shape.y/=max(.01,1.-blink);
     c=mix(c,eye,disk(eye_shape,vec2(23.,14.),aa));
@@ -74,9 +93,14 @@ vec3 portrait(vec2 p, vec3 skin){
     float lash=disk(vec2(e.x,e.y+.004*e.x*e.x-arc*(1.-blink)),vec2(24.,3.3),aa);
     lash=max(lash,disk(vec2(e.x-23.,e.y-3.+blink*4.-.55*(e.x-23.)),vec2(8.,1.75),aa));
     c=mix(c,ink,lash);
-    c=mix(c,ink,.79*disk(vec2(e.x,e.y-29.+.009*e.x*e.x),vec2(24.,2.),aa));
+    c=mix(c,ink,.79*disk(vec2(e.x,e.y-29.+.009*e.x*e.x+(.19*shy-.15*proud)*e.x-4.*playful),vec2(24.,2.),aa));
     c*=1.-.24*disk(q-vec2(2.,68.),vec2(4.,2.1),.56);
-    c=mix(c,vec3(.26,.051,.049),.83*disk(vec2(p.x,p.y-43.-.01*p.x*p.x),vec2(15.,1.55),aa));
+    float smile=.01+.013*proud+.016*playful-.019*shy+.008*bay_face.y;
+    float part=bay_face.z;
+    vec2 lip=vec2(p.x,p.y-42.-smile*p.x*p.x);
+    c=mix(c,vec3(.19,.027,.047),part*disk(lip,vec2(7.+8.*playful,1.+5.8*part),aa));
+    c=mix(c,vec3(.88,.29,.35),part*disk(lip+vec2(0.,2.6),vec2(5.+5.*playful,1.75),aa));
+    c=mix(c,vec3(.26,.051,.049),(.87-.65*part)*disk(vec2(p.x,p.y-43.-smile*p.x*p.x-.17*proud*p.x),vec2(15.-5.*shy+4.*playful,1.65),aa));
     return c;
 }
 
@@ -157,6 +181,10 @@ void fragment() {
             float curl=UV.x*69.+sin(UV.y*7.+UV.x*5.)*.79;
             float fiber=sin(curl)*(1.-smoothstep(.4,2.6,fwidth(curl)));
             ALBEDO=COLOR.rgb*(.72+.11*fiber+.24*UV.y);
+            vec2 style=hair_and_eyes();
+            vec3 dark=vec3(.18,.135,.21)+vec3(.31,.065,.092)*(1.-UV.y);
+            vec3 pink=vec3(1.,.46,.41)+vec3(0.,.21,.23)*UV.y;
+            ALBEDO*=mix(mix(vec3(1.),dark,style.x),pink,style.y);
             METALLIC=0.;
             NORMAL_MAP=vec3(.5+.068*fiber,.5,1.);
             ROUGHNESS=.39+.036*fiber;

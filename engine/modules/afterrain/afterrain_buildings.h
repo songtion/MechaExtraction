@@ -12,6 +12,7 @@ class AfterRainBuildings : public RefCounted {
 	struct Link {
 		ObjectID shape;
 		Ref<MultiMesh> batch;
+		Ref<Material> material;
 		int slot = -1;
 		Color tint;
 	};
@@ -30,6 +31,9 @@ protected:
 	static void _bind_methods();
 
 public:
+	#ifdef TOOLS_ENABLED
+	static Dictionary bake();
+#endif
 	int build(Node3D *root);
 	void submit(Vector3 point, Vector3 normal, float power, int tower, bool indirect, bool blast);
 	Array poll();

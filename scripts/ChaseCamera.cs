@@ -6,6 +6,17 @@ using Godot;
 internal sealed class ChaseCamera
 {
     internal const float Field = 57f;
+    readonly GodotObject rig;
+    static readonly StringName FollowView = "follow", RestView = "rest";
+
+    internal ChaseCamera()
+    {
+        if (!ClassDB.ClassExists("AfterRainCamera")) return;
+        rig = GD.Load<GDScript>("res://scripts/afterrain/view_bridge.gd").New("AfterRainCamera").AsGodotObject();
+        rig.Call("configure", new Vector3(Shoulder, Height, Reach), Field, T.LWorld);
+    }
+
+    // Only the stock editor needs the managed collision and follow path.
     const float Height = 1.29f, Reach = 4.06f, Shoulder = 1.31f;
     readonly PhysicsShapeQueryParameters3D probe = new()
     {
@@ -18,6 +29,7 @@ internal sealed class ChaseCamera
 
     internal Vector3 Rest(Camera3D camera, Vector3 at, Basis view)
     {
+        if (rig != null) return rig.Call(RestView, camera, at, view).AsVector3();
         var pivot = at + Vector3.Up * Height;
         var arm = view * new Vector3(Shoulder, 0, Reach);
         allowed = Clearance(camera, pivot, arm);
@@ -43,6 +55,13 @@ internal sealed class ChaseCamera
     internal void Follow(Camera3D camera, Vector3 at, Vector3 velocity, Basis view, float dt,
                          bool aim = false, bool crouch = false, bool cover = false, bool orbit = false)
     {
+        if (rig != null)
+        {
+            var mode = (aim ? 1 : 0) | (crouch ? 2 : 0) | (cover ? 4 : 0) | (orbit ? 8 : 0);
+            float boost = Mathf.SmoothStep(T.Walk * 1.5f, T.AbSpeed, new Vector2(velocity.X, velocity.Z).Length());
+            rig.Call(FollowView, camera, at, velocity, view, dt, boost, mode);
+            return;
+        }
         float Ease(float rate) => 1f - Mathf.Exp(-rate * dt);
         bool cut = !initialized || focus.DistanceSquaredTo(at) > 9f;
         initialized = true;

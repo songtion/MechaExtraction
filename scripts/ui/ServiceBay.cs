@@ -4,34 +4,7 @@ using System.Collections.Generic;
 // The service cradle is world geometry. The equipped MechRig is the only subject.
 public static class ServiceBay
 {
-    // Add a relaxed standing pose to the live breathing animation in the bay only.
-    public sealed class Stand
-    {
-        readonly Node3D legR, legL, armR, armL, wingR, wingL;
-        readonly bool treads;
-        public Stand(Node3D rig)
-        {
-            Node3D Joint(string name) => (Node3D)rig.FindChild(name, true, false);
-            treads = Joint("Treads") != null;
-            legR = Joint("LegR"); legL = Joint("LegL");
-            armR = Joint("ArmR"); armL = Joint("ArmL");
-            wingR = Joint("WingR"); wingL = Joint("WingL");
-        }
-        public void Apply()
-        {
-            if (!treads)
-            {
-                legR.Rotation = new(.13f, -.18f, .115f);
-                legL.Rotation = new(.015f, .24f, -.076f);
-            }
-            armR.Rotation = new(-.18f, -.22f, .175f);
-            armL.Rotation = new(-.12f, .29f, -.145f);
-            wingR.Rotation = new(-.12f, .45f, -.52f);
-            wingL.Rotation = new(-.12f, -.45f, .52f);
-        }
-    }
-
-    public static TextureRect Build(Node3D root)
+    public static TextureRect Build(Node3D root, out OmniLight3D rim, out StandardMaterial3D strip)
     {
         // Render the empty bay below the live rig, keeping screen-space lighting
         // and the perspective of the distant structure stable during inspection.
@@ -54,12 +27,14 @@ public static class ServiceBay
         var key = new DirectionalLight3D { LightColor = new Color("ffe8d6"), LightEnergy = .76f,
             ShadowEnabled = true, DirectionalShadowMaxDistance = 15 };
         root.AddChild(key); key.RotationDegrees = new(-42, 143, 0);
-        void Fill(Vector3 p, string color, float power)
+        OmniLight3D Fill(Vector3 p, string color, float power)
         {
-            root.AddChild(new OmniLight3D { Position = p, LightColor = new Color(color), LightEnergy = power,
-                OmniRange = 3.6f, OmniAttenuation = 1.5f });
+            var light = new OmniLight3D { Position = p, LightColor = new Color(color), LightEnergy = power,
+                OmniRange = 3.6f, OmniAttenuation = 1.5f };
+            root.AddChild(light);
+            return light;
         }
-        Fill(new(-1.1f, 1.8f, .8f), "91eae7", 1.48f);
+        rim = Fill(new(-1.1f, 1.8f, .8f), "91eae7", 1.48f);
         Fill(new(.72f, 2.48f, .52f), "ffcfac", 1.24f);
         Fill(new(0, 1.5f, -1.36f), "c9eaff", .18f);
         var paint = new Dictionary<string, StandardMaterial3D>();
@@ -81,6 +56,28 @@ public static class ServiceBay
         {
             root.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = r, BottomRadius = r+.012f, Height = thick, RadialSegments = 96 },
                 Position = new(0,top-thick/2,0), MaterialOverride = mat });
+        }
+        // Far service lights. The slanted breaks keep moving behind the
+        // shoulder as the camera cranes from the floor to the overhead view.
+        strip = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        var frame = new Node3D { Position = new(.48f,1.42f,1.65f), RotationDegrees = new(0,0,-18) };
+        root.AddChild(frame);
+        void Rail(float x, float y, float z, float width, float length, Material coat)
+        {
+            frame.AddChild(new MeshInstance3D { Mesh = unit, Position = new(x,y,z),
+                Scale = new(width,length,.025f), MaterialOverride = coat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+        Rail(0,1.08f,0,.43f,4.1f,iron);
+        Rail(.15f,1.15f,-.02f,.018f,3.88f,strip);
+        Rail(-.185f,1.08f,-.02f,.012f,4.1f,steel);
+        Rail(0,-.865f,-.021f,.39f,.03f,steel);
+        for (int i=1; i<6; i++)
+        {
+            float y = i*.75f-1.12f;
+            Rail(-.025f,y,-.026f,.224f,.69f,strip);
+            Rail(.065f,y,-.044f,.009f,.69f,iron);
+            for (int j=0; j<3; j++) Rail(-.092f,y-.31f+.034f*j,-.045f,.09f,.016f,iron);
         }
         Disk(1.15f,.061f,.06f,black);
         Disk(1.07f,.077f,.025f,slate);

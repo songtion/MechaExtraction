@@ -260,6 +260,12 @@ func building_study(raid:Node,level:int):
 		push_error("Missing map members %s/%s, selected %s"%[count,world.bound_parts,target])
 		return
 	var camera:=vp.get_camera_3d()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--bearing="):
+			var study=preload("res://bearing_study.gd").new()
+			add_child(study)
+			await study.run(fx,camera,target,arg.trim_prefix("--bearing="))
+			return
 	camera.global_position=point+Vector3(-2.,1.4,5.)
 	camera.look_at(point+Vector3.UP*.72)
 	for i in 18: await RenderingServer.frame_post_draw
@@ -445,6 +451,21 @@ func collapse_study(fx:Node,camera:Camera3D):
 		if part.global_position.y<5.: settled+=1
 	print("COLLAPSE sites=",sites.blocks.size()," contacts=",sites.contact_events," ground=",sites.ground_contacts," secondary=",sites.secondary_failures," bodies=",sites.released.size()," below5m=",settled," distant=",sites.blocks[2].failed," position=",at)
 	print("TRANSFER direct=",sites.linked_contacts," joules=",sites.structural_energy," floors=",sites.crushing_contacts," first_drop=",main.first_drop)
+	# Descend to street level to inspect body alignment with the rendered debris.
+	var wide:=camera.global_position
+	for i in 90:
+		var u:=smoothstep(0.,86.,i)
+		camera.global_position=wide.lerp(at+Vector3(7.8,3.7,11.8),u)
+		camera.look_at(at+Vector3(2.,lerpf(3.2,1.45,u),0.))
+		await RenderingServer.frame_post_draw
+		if vp.get_texture().get_image().save_jpg(here+"pile_%04d.jpg"%i,.97)!=OK:
+			push_error("Missing pile frame")
+			return
+	# Inspect the pile, including the boxes used by columns and sills.
+	for tick in 240: await get_tree().physics_frame
+	var pile:=preload("res://rubble_measure.gd").new().measure(sites.released)
+	if pile.stacked<8 or pile.contacts<16 or pile.through>0 or pile.deep_pairs>0:
+		push_error("Overlapping or unsupported structural debris")
 	if main.first_drop<1. or sites.linked_contacts<1 or sites.crushing_contacts!=10 or sites.active_assemblies!=0: push_error("Missing underside or neighbor contact")
 	if not main.failed or main.next!=8 or not sites.blocks[1].failed or sites.secondary_failures!=1 or sites.blocks[2].failed or sites.contact_events<1 or settled<8:
 		push_error("Load transfer failed")

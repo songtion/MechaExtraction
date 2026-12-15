@@ -1,9 +1,10 @@
 extends Node3D
-# Static map boxes enter the native index once. Live rigid assemblies
-# are created only for the part of the district that is failing.
+# Bind geometry and reserve rigid slots before play. Contacts only switch
+# the state of these bodies and transfer momentum between baked sections.
 const STEP=3.47
 const HALF=5.38
-const MAX_BODIES=144
+const MAX_BODIES=320
+const RUBBLE=8
 const MAX_DUST=9
 const SLAB=STEP-.175
 const UNDERSIDE=STEP-.53
@@ -13,8 +14,10 @@ var released:Array[RigidBody3D]=[]
 var fx
 var world:=preload("res://scripts/afterrain/fx/building_scene.gd").new()
 var wall:ShaderMaterial
-var mesh_cache:Dictionary={}
-var slab_hulls:Dictionary={}
+var sections:=preload("res://scripts/afterrain/fx/falling_sections.gd").new()
+var cache
+var panels:Array[FallingPanel]=[]
+var cores:Array[FallingPanel]=[]
 var concrete:=PhysicsMaterial.new()
 var linked_contacts:=0
 var crushing_contacts:=0
@@ -27,16 +30,21 @@ var contact_events:=0
 var dust_budget:=0
 var pending:Array[int]=[]
 
-var fracture_mesh:=false
 
 # Connected storeys travel as one compound load. Only the leading slab
 # can release the next storey. Collision callbacks enqueue tree mutations.
 class FallingPanel extends RigidBody3D:
+	var box:=BoxShape3D.new()
+	var visual:=MeshInstance3D.new()
+	var solid:=MultiMeshInstance3D.new()
+	var skins:Array[MeshInstance3D]=[]
 	var owner_id:int
 	var receiver:Node
 	var incoming:=Vector3.ZERO
 	var spin:=Vector3.ZERO
 	var level:=-1
+	var member:=-1
+	var section:Dictionary={}
 	var crushing:=false
 	var spent:=false
 	var visited:Dictionary={}
@@ -54,31 +62,48 @@ class FallingPanel extends RigidBody3D:
 			var relative:=incoming+spin.cross(arm)-state.get_contact_collider_velocity_at_position(i)
 			var closing:=maxf(0.,-relative.dot(n))
 			var target:=int(other.get_meta("load_bearing",-1))
-			if target<0 and other is StaticBody3D and closing>2. and absf(n.y)<.75 and not visited.has(other.get_instance_id()):
+			var own_shell:bool=member>=0 and other.get_meta("map_shell",-1)==member
+			if not own_shell and target<0 and other is StaticBody3D and closing>2. and absf(n.y)<.75 and not visited.has(other.get_instance_id()):
 				visited[other.get_instance_id()]=true
 				receiver.call_deferred("map_contact",p,n,closing,mass)
 			# Side contact with another standing building may precede landing.
 			if target>=0 and target!=owner_id and not visited.has(target) and closing>.74:
 				visited[target]=true
 				receiver.call_deferred("transfer",owner_id,p,closing,mass,target)
-			elif other is StaticBody3D and target<0 and not spent and closing>1.25:
+			elif not own_shell and other is StaticBody3D and target<0 and not spent and closing>1.25:
 				spent=true
 				receiver.call_deferred("transfer",owner_id,p,closing,mass,-1)
-			if level>=0 and not crushing and n.dot(up)>.38 and arm.dot(up)<0. and closing>strongest:
+			var slab_hit:=level>=0 and n.dot(up)>.38 and arm.dot(up)<0.
+			# A falling rooftop fixture must not break the entire building.
+			var loaded_face:=arm.dot(up)<0. and (n.dot(up)>.25 or closing>4.2)
+			# Relative impact energy per unit of the section's mass. A loose
+			# chip striking a massive upper storey cannot split the storey
+			# like a fixed support at the same closing speed.
+			var section_hit:=not section.is_empty() and loaded_face and closing>1.05
+			if section_hit and other is FallingPanel:
+				section_hit=closing*closing*other.mass>1.05*1.05*(mass+other.mass)
+			if (slab_hit or section_hit) and not crushing and closing>strongest:
 				strongest=closing
 				contact=p
 		if strongest>=0.:
 			crushing=true
-			receiver.call_deferred("crush",self,contact,strongest,incoming,spin)
+			if not section.is_empty():
+				receiver.sections.call_deferred("split",self,contact,strongest,incoming,spin)
+			else:
+				receiver.call_deferred("crush",self,contact,strongest,incoming,spin)
 		incoming=state.linear_velocity
 		spin=state.angular_velocity
 
 func _exit_tree():
 	world.native=null
-	for b in blocks: b.bearing=null
+	sections.system=null
 
 func build(sites:PackedVector3Array):
 	fx=get_parent()
+	cache=fx.destruction.cache
+	if cache.modules.is_empty():
+		set_physics_process(false)
+		return
 	concrete.friction=.84
 	concrete.bounce=.018
 	wall=ShaderMaterial.new()
@@ -87,12 +112,16 @@ func build(sites:PackedVector3Array):
 	wall.set_shader_parameter("relief",preload("res://scripts/afterrain/wall_normal.png"))
 	wall.set_shader_parameter("mill",preload("res://scripts/afterrain/mill_detail.png"))
 	fx.destruction.receivers.append(wall)
+	for mesh in cache.modules.values(): mesh.surface_set_material(0,wall)
 	for at in sites:
 		# Each annex has its own supports. A shared lot alone does not
 		# trigger it. It must receive a hit or transferred contact energy.
 		stand(at+Vector3(-3.,0.,0.),1.,8)
 		stand(at+Vector3(6.72,0.,.55),.58,2)
 	world.setup(self)
+	sections.setup(self)
+	for i in MAX_BODIES: reserve_body(false)
+	for i in blocks.size()+12: reserve_body(true)
 	print("OFFICE_LOTS ",sites)
 
 func stand(base:Vector3,width:float,levels:int,depth:float=0.,rise:float=STEP,rotation:=Basis.IDENTITY):
@@ -111,147 +140,34 @@ func stand(base:Vector3,width:float,levels:int,depth:float=0.,rise:float=STEP,ro
 	collision.position=Vector3.UP*box.size.y*.5
 	body.add_child(collision)
 	var floors:Array[MultiMeshInstance3D]=[]
+	# Keep transforms and losses authoritative on the simulation side.
+	# The renderer may be unavailable or one frame behind the physics step.
+	var quadrants:Array[Transform3D]=[]
+	var losses:=PackedColorArray()
+	losses.resize(levels*4)
+	losses.fill(Color(0.,0.,0.,0.))
+	for corner in 4:
+		var orientation:=Basis(Vector3.UP,corner*PI*.5)
+		quadrants.append(Transform3D(orientation.scaled(Vector3(width,rise/STEP,depth)),(orientation*Vector3(HALF*.5,0.,HALF*.5))*Vector3(width,1.,depth)))
 	for i in levels:
 		var batch:=MultiMesh.new()
 		batch.transform_format=MultiMesh.TRANSFORM_3D
-		batch.mesh=module_mesh(0)
+		batch.use_custom_data=true
+		batch.mesh=cache.modules[Vector2i(0,0)]
 		batch.instance_count=4
 		for corner in 4:
-			var orientation:=Basis(Vector3.UP,corner*PI*.5)
-			batch.set_instance_transform(corner,Transform3D(orientation.scaled(Vector3(width,rise/STEP,depth)),(orientation*Vector3(HALF*.5,0.,HALF*.5))*Vector3(width,1.,depth)))
+			batch.set_instance_custom_data(corner,losses[i*4+corner])
+			batch.set_instance_transform(corner,quadrants[corner])
 		var node:=MultiMeshInstance3D.new()
 		node.multimesh=batch
 		node.position.y=i*rise
 		node.visibility_range_end=370.
 		body.add_child(node)
 		floors.append(node)
-	blocks.append({"base":base,"width":width,"depth":depth,"rise":rise,"levels":levels,"bearing":ClassDB.instantiate(&"AfterRainBuildings"),"body":body,"floors":floors,
+	blocks.append({"base":base,"width":width,"depth":depth,"rise":rise,"levels":levels,"missing":{},"body":body,"floors":floors,
+		"quadrants":quadrants,"losses":losses,
 		"supports":PackedFloat32Array([1.,1.,1.,1.]),"failed":false,"next":0,
 		"lean":Vector3.ZERO,"core":null,"first_drop":0.,"opening_speed":0.})
-
-# Bake a single shared corner, including slab edges, spandrels, inset glazing,
-# mullions and the shadow line of a recessed service band.
-func module_mesh(kind:int,variant:=0) -> ArrayMesh:
-	var key:=Vector2i(kind,variant)
-	if mesh_cache.has(key): return mesh_cache[key]
-	var st:=SurfaceTool.new()
-	fracture_mesh=kind!=0
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(wall)
-	var h:=HALF*.5
-	if kind==1:
-		ruptured_slab(st,variant)
-	if kind in [0,3]:
-		part(st,Vector3(0.,STEP-.175,0.),Vector3(HALF-.012,.342,HALF-.012),0)
-		for i in 5:
-			part(st,Vector3(i*1.14-2.31,STEP-.408,0.),Vector3(.144,.166,HALF-.026),1)
-		for x in [-2.37,2.37]:
-			for z in [-2.37,2.37]:
-				var length_y:=3.12 if kind==0 else .46+.18*sin(x+z)
-				part(st,Vector3(x,3.12-length_y*.5,z),Vector3(.44,length_y,.44),0)
-		if kind==3:
-			for i in 2:
-				part(st,Vector3(0.,2.95,h-.126),Vector3(HALF-.04,.33,.24),0,Basis(Vector3.UP,i*PI*.5))
-	if kind in [0,2]:
-		for side in (2 if kind==0 else 1):
-			var turn:=Basis(Vector3.UP,PI*.5*side)
-			var shift:=Vector3.ZERO if kind==0 else Vector3(0.,-.61,-h+.13)
-			part(st,Vector3(0.,.58,h-.19)+shift,Vector3(HALF-.02,1.14,.29),0,turn)
-			part(st,Vector3(0.,1.16,h-.13)+shift,Vector3(HALF-.02,.12,.43),0,turn)
-			part(st,Vector3(0.,.18,h-.022)+shift,Vector3(HALF-.02,.09,.075),1,turn)
-			if kind==2:
-				# Folded frames stay attached to one edge of the parapet.
-				for j in 6:
-					if (j+variant)%3==0: continue
-					var start:=Vector3(-2.36+j*.786,.53,-.1)
-					var knee:=start+Vector3.UP*(.16+.1*absf(sin(variant+j)))
-					tie(st,start,knee)
-					tie(st,knee,knee+Vector3(.21*cos(j),.12+.31*absf(sin(j)),.24*sin(variant+j)))
-				continue
-			part(st,Vector3(0.,2.95,h-.126),Vector3(HALF-.04,.33,.24),0,turn)
-			part(st,Vector3(0.,2.01,h-.38),Vector3(HALF-.43,1.61,.046),2,turn)
-			for j in 7:
-				part(st,Vector3(-2.36+j*.786,2.,h-.248),Vector3(.069,1.59,.22),1,turn)
-			part(st,Vector3(0.,2.43,h-.305),Vector3(4.76,.063,.114),1,turn)
-			part(st,Vector3(-2.34,1.66,h+.027),Vector3(.14,3.32,.177),1,turn)
-	if kind==4:
-		part(st,Vector3.ZERO,Vector3(.43,COLUMN_LENGTH,.43),0)
-		for x in [-.14,.14]:
-			for z in [-.14,.14]:
-				var root:=Vector3(x,COLUMN_LENGTH*.5,z)
-				tie(st,root,root+Vector3(.08*sin(variant+z),.17+.13*cos(variant+x),.12*sin(x)))
-	st.index()
-	var mesh:=st.commit()
-	mesh_cache[key]=mesh
-	return mesh
-
-# Generate the top, bottom and broken edge from the same perimeter so
-# the side faces still meet the slab when it is tumbling in close-up.
-func ruptured_slab(st:SurfaceTool,variant:int):
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=937+variant*811
-	var center:=Vector3.UP*(STEP-.175)
-	var half_width:=HALF*.5
-	var high:=PackedVector3Array()
-	var low:=PackedVector3Array()
-	var cut:=Vector3.FORWARD.rotated(Vector3.UP,PI*.5*(variant%4)+.74)
-	var depth:=rng.randf_range(1.32,2.48)
-	for i in 56:
-		var angle:=TAU*i/56.
-		var d:=Vector3(cos(angle),0.,sin(angle))
-		var outer:=half_width/maxf(absf(d.x),absf(d.z))
-		var reach:=minf(outer,depth/maxf(.01,d.dot(cut)))
-		var edge:=center+d*(reach-rng.randf_range(.04,.34))
-		high.append(edge+Vector3.UP*rng.randf_range(.074,.171))
-		low.append(edge-d*rng.randf_range(-.04,.16)-Vector3.UP*rng.randf_range(.102,.169))
-	var hull:=PackedVector3Array()
-	for i in range(0,high.size(),3):
-		hull.append(high[i]-center)
-		hull.append(low[i]-center)
-	slab_hulls[variant]=hull
-	for i in high.size():
-		var j:=(i+1)%high.size()
-		facet(st,center+Vector3.UP*.17,high[i],high[j])
-		facet(st,center-Vector3.UP*.17,low[j],low[i])
-		facet(st,high[i],low[i],low[j])
-		facet(st,high[i],low[j],high[j])
-		if i%3==0:
-			var a:Vector3=(high[i]+low[i])*.5
-			var dir:Vector3=(a-center).normalized()
-			var elbow:=a+dir*rng.randf_range(.07,.24)
-			var end:=elbow+dir*rng.randf_range(.11,.37)+Vector3.UP*rng.randf_range(-.29,.16)
-			tie(st,a-dir*.18,elbow)
-			tie(st,elbow,end)
-	for i in 5:
-		var x:=i*1.14-2.31
-		var length_z:=rng.randf_range(1.17,3.87)
-		var mid:=Vector3(x,STEP-.39,-cut.z*.43)
-		if (mid+Vector3.BACK*length_z*.5*signf(cut.z)).dot(cut)>depth: continue
-		part(st,mid,Vector3(.14,.16,length_z),1)
-
-func facet(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3):
-	var normal:=(c-a).cross(b-a).normalized()
-	for v in [a,b,c]:
-		st.set_normal(normal)
-		st.set_uv(Vector2(v.x,v.z)/HALF+Vector2.ONE*.5)
-		st.set_uv2(Vector2(0.,1.))
-		st.add_vertex(v)
-
-func tie(st:SurfaceTool,a:Vector3,b:Vector3):
-	var basis:=Basis(Quaternion(Vector3.UP,(b-a).normalized()))
-	part(st,basis.transposed()*((a+b)*.5),Vector3(.027,a.distance_to(b),.027),1,basis)
-
-func part(st:SurfaceTool,center:Vector3,size:Vector3,kind:int,turn:=Basis.IDENTITY):
-	var corners:=[Vector2(-1.,-1.),Vector2(-1.,1.),Vector2(1.,1.),Vector2(1.,-1.)]
-	for axis in [Vector3.RIGHT,Vector3.UP,Vector3.BACK,Vector3.LEFT,Vector3.DOWN,Vector3.FORWARD]:
-		var u:=Vector3.UP.cross(axis) if absf(axis.y)<.9 else Vector3.RIGHT
-		var v:Vector3=axis.cross(u)
-		for k in [0,1,2,0,2,3]:
-			var c:Vector2=corners[k]
-			st.set_normal(turn*axis)
-			st.set_uv(c*.5+Vector2.ONE*.5)
-			st.set_uv2(Vector2(kind,1. if fracture_mesh else 0.))
-			st.add_vertex(turn*(center+(axis+u*c.x+v*c.y)*size*.5))
 
 func closest(point:Vector3,b:Dictionary) -> Vector3:
 	var r:float=HALF*b.width
@@ -301,9 +217,7 @@ func hit(point:Vector3,n:Vector3,power:float,burst:bool) -> bool:
 			var bounds:=Rect2(x0+.036*b.width,bottom-height,.714*b.width,top-bottom)
 			fx.destruction.strike(p-face*(.38*b.width),face,1,power,INF,region,.38*b.width,null,bounds)
 			continue
-		var damage:=power*(.78 if burst else .105)*maxf(0.,1.-dist/3.)
-		world.submit(p,face,power,id,false,burst)
-		load_supports(id,p,damage,false)
+		world.submit(p,face,power*maxf(0.,1.-dist/3.),id,false,burst)
 		var storey:=floori(relative.y/STEP)
 		var margin:float=minf(minf(height-.01,1.15-height),minf(u,HALF-u)*b.width)
 		if margin>.115 and absf(face.y)<.1 and storey<b.levels:
@@ -313,18 +227,6 @@ func hit(point:Vector3,n:Vector3,power:float,burst:bool) -> bool:
 			fx.destruction.shed(p,face,2,.4)
 	return touched
 
-func load_supports(id:int,p:Vector3,energy:float,secondary:bool):
-	var b:=blocks[id]
-	if b.failed: return
-	var size:=Vector3(HALF*2.*b.width,b.levels*b.rise,HALF*2.*b.depth)
-	var support:Dictionary=b.bearing.call("support",p-b.base,size,energy)
-	b.supports=support.strength
-	if not support.failed: return
-	b.lean=support.lean
-	b.failed=true
-	if secondary: secondary_failures+=1
-	pending.append(id)
-
 func _physics_process(_delta:float):
 	dust_budget=MAX_DUST
 	world.apply_changes()
@@ -333,6 +235,7 @@ func _physics_process(_delta:float):
 		var b:=blocks[id]
 		b.body.collision_layer=0
 		world.detach_tower(id)
+		for floor_node in b.floors: floor_node.material_override=world.moving(wall)
 		if b.body.has_meta("plume_offset"): free_plume(int(b.body.get_meta("plume_offset")))
 		var radius:float=HALF*b.width
 		var height:float=b.levels*b.rise
@@ -346,27 +249,77 @@ func _physics_process(_delta:float):
 		b.opening_speed=speed.length()
 		release_core(id,0,b.body.global_transform,b.body.global_basis*speed,b.body.global_basis*omega)
 
-func new_body(id:int,pose:Transform3D,weight:float,shape:Shape3D,velocity:Vector3,omega:Vector3) -> FallingPanel:
+func reserve_body(core:bool):
 	var body:=FallingPanel.new()
-	body.mass=weight
-	body.owner_id=id
+	var collider:=CollisionShape3D.new()
+	if not core: body.box.margin=.002
+	collider.shape=body.box
+	body.add_child(collider)
 	body.receiver=self
 	body.physics_material_override=concrete
 	body.max_contacts_reported=8
 	body.continuous_cd=true
-	body.collision_layer=1
-	body.collision_mask=1
-	body.linear_damp=.11
-	body.angular_damp=.49
-	var collider:=CollisionShape3D.new()
-	collider.shape=shape
-	body.add_child(collider)
+	body.add_child(body.visual)
+	var batch:=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.use_colors=true
+	batch.use_custom_data=true
+	batch.mesh=world.cube
+	batch.instance_count=4608 if core else 1
+	batch.visible_instance_count=0
+	body.solid.multimesh=batch
+	body.add_child(body.solid)
 	add_child(body)
+	park(body,core)
+
+func park(body:FallingPanel,core:bool):
+	body.hide()
+	body.collision_layer=0
+	body.collision_mask=0
+	body.can_sleep=true
+	body.linear_velocity=Vector3.ZERO
+	body.angular_velocity=Vector3.ZERO
+	body.gravity_scale=0.
+	body.sleeping=true
+	body.section={}
+	body.level=-1
+	body.member=-1
+	body.crushing=false
+	body.spent=false
+	body.visited.clear()
+	for other in body.get_collision_exceptions():
+		if is_instance_valid(other): body.remove_collision_exception_with(other)
+	sections.retire_faces(body)
+	body.visual.hide()
+	body.solid.hide()
+	if core: cores.append(body)
+	else: panels.append(body)
+
+func activate(id:int,pose:Transform3D,weight:float,dimensions:Vector3,velocity:Vector3,omega:Vector3,core:=false,hull:Shape3D=null) -> FallingPanel:
+	if not core and panels.is_empty():
+		park(released.pop_front(),false)
+	var body:FallingPanel=cores.pop_back() if core else panels.pop_back()
+	body.mass=weight
+	body.owner_id=id
+	var collider:CollisionShape3D=body.get_child(0)
+	if not hull: body.box.size=dimensions
+	collider.scale=Vector3.ONE
+	collider.shape=hull if hull else body.box
+	body.gravity_scale=1.
+	body.can_sleep=true
+	body.linear_damp=.15
+	body.angular_damp=.64
 	body.global_transform=pose
+	body.reset_physics_interpolation()
 	body.incoming=velocity
 	body.spin=omega
+	body.collision_layer=1 if core else 1|RUBBLE
+	body.collision_mask=1|RUBBLE
 	body.linear_velocity=velocity
 	body.angular_velocity=omega
+	body.sleeping=false
+	body.show()
+	if not core: released.append(body)
 	return body
 
 # Each intact upper section has a single center of mass and inertia.
@@ -380,11 +333,10 @@ func release_core(id:int,index:int,base:Transform3D,velocity:Vector3,omega:Vecto
 	var rise:float=b.rise
 	var bottom:=rise*UNDERSIDE/STEP
 	var height:=levels*rise
-	var box:=BoxShape3D.new()
-	box.size=Vector3(extent*2.-.13,height-bottom,depth*2.-.13)
+	var dim:=Vector3(extent*2.-.13,height-bottom,depth*2.-.13)
 	var center:=base.translated_local(Vector3.UP*((height+bottom)*.5))
 	var mass_kg:=levels*extent*depth*4.*.34*2240.
-	var core:=new_body(id,center,mass_kg,box,velocity,omega)
+	var core:=activate(id,center,mass_kg,dim,velocity,omega,true)
 	core.level=index
 	core.linear_damp=.018
 	core.angular_damp=.17
@@ -394,15 +346,16 @@ func release_core(id:int,index:int,base:Transform3D,velocity:Vector3,omega:Vecto
 	max_assemblies=maxi(max_assemblies,active_assemblies)
 	for i in range(index,b.levels):
 		var storey:MultiMeshInstance3D=b.floors[i]
-		storey.reparent(core,true)
+		if storey.get_parent()!=core: storey.reparent(core,true)
 		storey.global_transform=base.translated_local(Vector3.UP*(i-index)*rise)
 		if i==index:
-			storey.multimesh.mesh=module_mesh(3)
+			storey.multimesh.mesh=cache.modules[Vector2i(3,0)]
 			for scar in storey.get_children(): scar.visible=false
 
 	# Window bands, severed columns and spandrels inherit point velocity.
 	# Place them in their actual bays, with no full-height wall collider.
 	for corner in 4:
+		if b.missing.has(corner) and index>=b.missing[corner]: continue
 		var rot:=base.basis*Basis(Vector3.UP,corner*PI*.5)
 		var cross_span:=extent if corner%2==0 else depth
 		var run:=depth if corner%2==0 else extent
@@ -412,11 +365,13 @@ func release_core(id:int,index:int,base:Transform3D,velocity:Vector3,omega:Vecto
 		var column_v:=velocity+omega.cross(joint-center.origin)
 		var strain:=clampf(.45+absf(v.y)*.18,.45,1.4)
 		var shear:Vector3=rot.z*strain
-		var variant:=(index*5+corner*3+id)%9
-		fall(id,edge,rot,Vector3(cross_span-.093,1.17,.29),2,v+shear,omega+rot.x*strain,variant)
+		var variant:=int(cache.variant_for(id,index,corner,false))
+		var lost:Color=b.losses[index*4+corner]
+		if lost.g<.5:
+			fall(id,edge,rot,Vector3(cross_span-.093,1.17,.29),2,v+shear,omega+rot.x*strain,variant)
+			var window:=edge+rot.y*1.34-rot.z*.19
+			fx.destruction.shatter(window,rot.z,.49,0.,Rect2(),.0,true,v+shear)
 		fall(id,joint,rot,Vector3(.42,COLUMN_LENGTH,.42),4,column_v+rot.x*strain,omega-rot.z*strain,variant)
-		var window:=edge+rot.y*1.34-rot.z*.19
-		fx.destruction.shatter(window,rot.z,.49,0.,Rect2(),.0,true,v+shear)
 		dust(edge+rot.z*.21,(rot.z+rot.y*.26).normalized(),.88*strain)
 
 func crush(core:FallingPanel,point:Vector3,speed:float,incident:Vector3,spin:Vector3):
@@ -439,11 +394,12 @@ func crush(core:FallingPanel,point:Vector3,speed:float,incident:Vector3,spin:Vec
 	core.collision_mask=0
 	floor_node.reparent(b.body,true)
 	floor_node.hide()
-	core.queue_free()
 	var shock:=clampf(speed*.19,.5,1.67)
 	dust(point+Vector3.UP*.24,Vector3.UP,1.52*shock)
 	for corner in 4:
+		if b.missing.has(corner) and index>=b.missing[corner]: continue
 		var rot:=base.basis*Basis(Vector3.UP,corner*PI*.5)
+		if b.losses[index*4+corner].r>.5: continue
 		var sx:=extent if corner%2==0 else depth
 		var sz:=depth if corner%2==0 else extent
 		var center:=base.origin+rot*Vector3(sx*.5,rise*SLAB/STEP,sz*.5)
@@ -452,10 +408,12 @@ func crush(core:FallingPanel,point:Vector3,speed:float,incident:Vector3,spin:Vec
 		var roll:=rot.x*(break_speed*.6)-rot.z*(break_speed*.45)
 		var v:=incident+spin.cross(center-core.global_position)
 		v.y=clampf(v.y*.44,-5.,.0)
-		var variant:=(index*5+corner*2+id)%9
-		fall(id,center,rot,Vector3(sx,.34,sz),1,v,spin+roll,variant)
+		var variant:=int(cache.variant_for(id,index,corner,true))
+		var deck:=Transform3D(rot*Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP),center)
+		sections.fracture(-1,id,deck,Vector3(sx,sz,.34),variant,v,spin+roll,wall,Color.WHITE,[],[])
 		var out:=(rot.x+rot.z).normalized()
 		dust(center+out*extent*.59+rot.y*.18,(out+rot.y*.21).normalized(),shock)
+	park(core,true)
 	if b.next<b.levels:
 		# Inelastic loss at the crushed floor. Carry the remaining
 		# momentum into the next section about its new center of mass.
@@ -467,29 +425,14 @@ func crush(core:FallingPanel,point:Vector3,speed:float,incident:Vector3,spin:Vec
 		release_core(id,b.next,next_base,v,spin*.56)
 
 func fall(id:int,p:Vector3,rot:Basis,dim:Vector3,kind:int,velocity:Vector3,spin:Vector3,variant:int):
-	if released.size()>=MAX_BODIES:
-		var oldest:=released.pop_front() as RigidBody3D
-		oldest.queue_free()
-	var visual:=MeshInstance3D.new()
-	visual.mesh=module_mesh(kind,variant)
-	visual.scale=Vector3(dim.x/HALF,1.,dim.z/HALF if kind==1 else 1.) if kind!=4 else Vector3.ONE
-	var shape:Shape3D
-	if kind==1:
-		visual.position.y=-SLAB
-		var hull:=ConvexPolygonShape3D.new()
-		hull.margin=.008
-		var points:PackedVector3Array=slab_hulls[variant].duplicate()
-		for i in points.size(): points[i]*=visual.scale
-		hull.points=points
-		shape=hull
-	else:
-		var box:=BoxShape3D.new()
-		box.size=dim
-		shape=box
-	var mass_kg:=dim.x*dim.y*dim.z*2240.*(.76 if kind==1 else 1.)
-	var body:=new_body(id,Transform3D(rot,p),mass_kg,shape,velocity,spin)
-	body.add_child(visual)
-	released.append(body)
+	var mass_kg:=dim.x*dim.y*dim.z*2240.*.87
+	var body:=activate(id,Transform3D(rot,p),mass_kg,dim,velocity,spin)
+	var visual:=body.visual
+	visual.mesh=cache.modules[Vector2i(kind,variant)]
+	visual.material_override=world.moving(wall)
+	visual.transform=Transform3D.IDENTITY
+	if kind==2: visual.scale=Vector3(dim.x/HALF,1.,1.)
+	visual.show()
 
 func dust(at:Vector3,axis:Vector3,power:float):
 	if dust_budget<=0: return
@@ -499,7 +442,8 @@ func dust(at:Vector3,axis:Vector3,power:float):
 func transfer(sender:int,point:Vector3,speed:float,mass_kg:float,direct:int):
 	if not is_inside_tree(): return
 	contact_events+=1
-	var energy:=.5*mass_kg*speed*speed
+	var response:Vector3=ClassDB.class_call_static(&"AfterRainCollapse",&"transfer",speed,mass_kg)
+	var energy:=response.x
 	if point.y<.68:
 		ground_contacts+=1
 		if energy>7400. and ground_contacts<=4:
@@ -509,44 +453,24 @@ func transfer(sender:int,point:Vector3,speed:float,mass_kg:float,direct:int):
 	if direct<0 or direct==sender or blocks[direct].failed: return
 	linked_contacts+=1
 	structural_energy+=energy
-	var transferred:=minf(6.,energy/4800.)+minf(2.,mass_kg*speed/3400.)
-	load_supports(direct,point,transferred,true)
+	world.submit(point,Vector3.UP,response.y,direct,true,false)
 
 func free_plume(address:int,pose:=Transform3D.IDENTITY,parts:=PackedVector3Array()):
 	if fx.plume_grid: fx.plume_grid.call("replace",address,pose,parts)
 
 func map_contact(point:Vector3,n:Vector3,speed:float,mass_kg:float):
 	if is_inside_tree():
-		world.submit(point,n,minf(6.,mass_kg*speed*speed/11500.),-1,true,false)
+		# Only part of the normal impact energy can be transferred to
+		# another frame. Lightweight cladding should chip it locally.
+		var response:Vector3=ClassDB.class_call_static(&"AfterRainCollapse",&"transfer",speed,mass_kg)
+		world.submit(point,n,response.z,-1,true,false)
 
 func collapse_member(change:Dictionary):
-	var pose:Transform3D=change.pose
-	var size:Vector3=change.size
-	if minf(size.x,size.z)>=5. and size.y>=3.2 and pose.basis.y.y>.97:
-		var levels:=maxi(1,roundi(size.y/STEP))
-		var base:=pose.origin-pose.basis.y*size.y*.5
-		stand(base,size.x/(HALF*2.),levels,size.z/(HALF*2.),size.y/levels,pose.basis)
-		var i:=blocks.size()-1
-		blocks[i].failed=true
-		blocks[i].lean=change.lean
-		pending.append(i)
-		return
-	# Thin partitions and roof sections retain their actual local axes.
-	var runs:=Vector3i(clampi(ceili(size.x/3.8),1,5),clampi(ceili(size.y/3.4),1,4),clampi(ceili(size.z/3.8),1,5))
-	var dim:=size/Vector3(runs)
-	for x in runs.x:
-		for y in runs.y:
-			for z in runs.z:
-				var center:=pose*((Vector3(x,y,z)+Vector3.ONE*.5)*dim-size*.5)
-				var box:=BoxShape3D.new()
-				box.size=dim*.95
-				var body:=new_body(-1,Transform3D(pose.basis,center),maxf(1.,dim.x*dim.y*dim.z*1620.),box,Vector3.DOWN*.37,pose.basis.z*.24)
-				var mesh:=MeshInstance3D.new()
-				mesh.mesh=module_mesh(2,(x+y+z)%9)
-				mesh.scale=box.size/Vector3(HALF,1.21,.34)
-				body.add_child(mesh)
-				if released.size()>=MAX_BODIES:
-					var oldest:=released.pop_front() as RigidBody3D
-					oldest.queue_free()
-				released.append(body)
-	dust(change.point,Vector3.UP,1.22)
+	if change.tower>=0 and change.gone:
+		var b:=blocks[change.tower]
+		b.failed=true
+		b.lean=change.lean
+		if change.indirect: secondary_failures+=1
+		pending.append(change.tower)
+	else:
+		sections.release(change)

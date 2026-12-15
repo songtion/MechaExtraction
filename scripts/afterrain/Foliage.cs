@@ -164,6 +164,7 @@ public sealed class RainFoliage
         var folded = new QuadMesh { Size = Vector2.One, SubdivideWidth = 1 };
         var leaves = new ShaderMaterial { Shader = new Shader { Code = FoliageShader } };
         AfterRain.BindSurface(leaves, "leaves");
+        leaves.SetMeta("building_plants", true);
         root.Call("bind_weather", leaves);
         root.Call("bind_weather", wood);
         if (ResourceLoader.Exists(AtlasPath) && GD.Load<Texture2D>(AtlasPath) is { } atlas)
@@ -456,6 +457,7 @@ void fragment() {
     // moss are 4-6. All passes stay opaque and share a world-space wind.
     const string FoliageShader = """
 shader_type spatial;
+#include "res://scripts/afterrain/building_mask.gdshaderinc"
 #include "res://scripts/afterrain/wind.gdshaderinc"
 #include "res://scripts/afterrain/exposure.gdshaderinc"
 render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
@@ -530,6 +532,11 @@ void vertex() {
         VERTEX.y-=strength*.19*gust*gust*h;
     }
     pigment.x+=.014*gust+.04*dot(curve,vec3(-.337,.559,.757));
+    // Use the fixed attachment, not the wind-deformed vertices.
+    // Drop whole ivy, grass and moss cards with their host surface.
+    if (pigment.w<7.5 && anchor.y>.2 && wall_removed(anchor-vec3(0.,.045,0.))) {
+        VERTEX=vec3(0.);
+    }
 }
 
 void fragment() {

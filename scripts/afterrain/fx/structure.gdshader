@@ -8,7 +8,11 @@ varying vec3 local;
 varying vec3 axis;
 varying float seed;
 varying vec3 wp;
+// R is the deck, G and B the two perpendicular perimeter runs.
+varying flat float missing_section;
 void vertex() {
+    missing_section = UV2.y < -2.5 ? INSTANCE_CUSTOM.b :
+        (UV2.y < -1.5 ? INSTANCE_CUSTOM.g : (UV2.y < -.5 ? INSTANCE_CUSTOM.r : 0.));
     local=VERTEX;
     wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
     axis=NORMAL;
@@ -16,6 +20,7 @@ void vertex() {
 }
 #include "res://scripts/afterrain/building_mask.gdshaderinc"
 void fragment() {
+    if (missing_section > .5) discard;
     if (UV2.y<.5 && wall_removed(wp)) discard;
     vec2 p=abs(axis.y)>.7?local.xz:vec2(local.x+local.z,-local.y);
     p+=vec2(seed,seed*.39);

@@ -5,8 +5,14 @@
 
 // Sparse 32 m cells for disconnected facade and window batches.
 class BuildingMask {
-	Vector<AABB> cuts;
+	struct Cut {
+		AABB box;
+		int code;
+	};
+	Vector<Cut> cuts;
+	PackedColorArray contours;
 public:
-	void add(const AABB &bounds);
+	bool load(const Dictionary &data);
+	void add(const AABB &bounds, int code = 0);
 	Ref<Image> encode() const;
 };

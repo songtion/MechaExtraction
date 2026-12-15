@@ -53,8 +53,17 @@ public partial class IconCache : Node
             }
             if (!any) { mn = new Vector3(-.3f, .8f, -.3f); mx = new Vector3(.3f, 1.4f, .3f); }
             var cen = (mn + mx) / 2; float ext = Mathf.Max(.08f, (mx - mn).Length() / 2);
-            var dir = new Vector3(d.Cat == Cat.Hand ? -1f : -.75f, .45f, d.Cat == Cat.Hand ? -.35f : -1).Normalized();
-            cam.Position = cen + dir * ext / Mathf.Tan(Mathf.DegToRad(15)) * 1.02f; cam.LookAtFromPosition(cam.Position, cen, Vector3.Up); cam.Current = true;
+            var dir = (d.Cat switch {
+                Cat.Hand => new Vector3(1,.34f,-.27f),
+                Cat.Fcs => new Vector3(-.87f,.27f,-.72f),
+                Cat.Gen or Cat.Booster => new Vector3(.54f,.41f,1),
+                Cat.Arms => new Vector3(1,.28f,-1),
+                _ => new Vector3(.52f,.36f,-1)
+            }).Normalized();
+            cam.Position = cen + dir * ext / Mathf.Tan(Mathf.DegToRad(15)) * 1.02f;
+            cam.LookAtFromPosition(cam.Position, cen, Vector3.Up);
+            if (d.Cat == Cat.Hand) cam.RotateObjectLocal(Vector3.Back,Mathf.DegToRad(-31));
+            cam.Current = true;
         }).CallDeferred();
         return vp;
     }

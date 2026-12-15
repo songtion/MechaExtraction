@@ -20,19 +20,28 @@ uniform bool open_bays = false;
 
 #include "shards.gdshaderinc"
 #include "damage.gdshaderinc"
+instance uniform vec4 moving_bay = vec4(0.);
+instance uniform vec2 moving_layout = vec2(0.);
+instance uniform vec3 moving_code = vec3(0.);
 void vertex() {
+    if (moving_bay.z > 0.) {
+        UV = moving_bay.xy + vec2(UV.x, 1. - UV.y) * moving_bay.zw;
+        UV2 = moving_layout;
+        COLOR = vec4(moving_code, 1.);
+    }
     wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
     outward = MODEL_NORMAL_MATRIX * NORMAL;
     // Keep the overlay and the backing concrete in distinct depth layers
     // at long range. Bias toward the eye by at most 4 mm, not toward the sky.
     vec3 view_pos = (MODELVIEW_MATRIX * vec4(VERTEX,1.)).xyz;
     float pull = (UV2.x>1. ? .002 : .004) * smoothstep(18.,112.,-view_pos.z);
-    VERTEX += transpose(mat3(MODELVIEW_MATRIX)) * (-view_pos * pull / max(.01,length(view_pos)));
+    if (moving_bay.z <= 0.) VERTEX += transpose(mat3(MODELVIEW_MATRIX)) * (-view_pos * pull / max(.01,length(view_pos)));
 }
 
 #include "res://scripts/afterrain/building_mask.gdshaderinc"
 void fragment() {
-    if (wall_removed(wp)) discard;
+    float cut_distance;
+    if (wall_cut(wp,cut_distance)) discard;
     if(damaged && collapsed(wp)) discard;
     // Three frequencies of the tile give the streaks a different scale
     // from the limestone chips. The horizontal ledges use their top UV.
@@ -243,6 +252,18 @@ void fragment() {
         }
     } else {
         bounce += col*.046;
+    }
+    // Break the finish back to exposed aggregate along the actual cut.
+    // Keep the pane and its metal surround free of masonry.
+    if (cut_distance<.15 && glaze<.01 && metal<.1) {
+        vec4 chips=texture(mortar_detail,p*1.32);
+        float loss=1.-smoothstep(.012,.072+.056*chips.a,cut_distance);
+        float edge_shadow=smoothstep(.0,.032,cut_distance);
+        vec3 core=vec3(.195,.169,.136)*(.48+.9*chips.b)*(.44+.56*edge_shadow);
+        col=mix(col,core,loss*.93);
+        mat_rough=mix(mat_rough,.94,loss);
+        slope_detail+=loss*(chips.rg-.5)*.96;
+        occlusion*=1.-loss*.31;
     }
     vec3 layer=weather_layer(wp,normalize(outward),crust.r,TIME);
     weather_finish(layer,wp,col,mat_rough);

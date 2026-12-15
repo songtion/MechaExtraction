@@ -12,6 +12,8 @@ public partial class RaidLens : Node
     {
         DofBlurNearEnabled = true, DofBlurFarEnabled = true, DofBlurAmount = .04f
     };
+    GodotObject optics;
+    static readonly StringName Sample = "sample", UpdateLens = "update";
     Camera3D camera;
     Player player;
     Vector3 sampledFrom, previous;
@@ -20,6 +22,8 @@ public partial class RaidLens : Node
 
     public override void _Ready()
     {
+        if (ClassDB.ClassExists("AfterRainLens"))
+            optics = GD.Load<GDScript>("res://scripts/afterrain/view_bridge.gd").New("AfterRainLens").AsGodotObject();
         ProcessPriority = 78;
         camera = (Camera3D)GetParent();
         player = (Player)camera.GetParent();
@@ -28,6 +32,11 @@ public partial class RaidLens : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        if (optics != null)
+        {
+            optics.Call(Sample, camera, delta, player.Aiming, T.LWorld | T.LEnemy);
+            return;
+        }
         nextProbe -= (float)delta;
         var eye = camera.GlobalPosition;
         if (nextProbe > 0 && sampledFrom.DistanceSquaredTo(eye) < 4) return;
@@ -41,6 +50,12 @@ public partial class RaidLens : Node
 
     public override void _Process(double delta)
     {
+        if (optics != null)
+        {
+            optics.Call(UpdateLens, camera, player.GlobalPosition + Vector3.Up * 1.23f, delta,
+                player.Aiming, player.InIntro || Player.DbgOrbit != 0, GetViewport().GetVisibleRect().Size.Y);
+            return;
+        }
         var eye = camera.GlobalPosition;
         bool cut = !initialized || previous.DistanceSquaredTo(eye) > 16;
         previous = eye;

@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 
 # World-space fracture template shared with split_lite in damage.gdshaderinc.
