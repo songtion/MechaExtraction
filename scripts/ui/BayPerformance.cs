@@ -104,7 +104,9 @@ public sealed partial class BayPose
     void React(float dt)
     {
         reactionTime += dt;
-        float t = reactionTime/cue.Tempo;
+        // A short draw and a long turn reach the pose at different times.
+        // Key the eyes to the step, then let the idle reaction run in seconds.
+        float t = cue.Steps ? phase+Mathf.Max(0,reactionTime-1/speed)/cue.Tempo : reactionTime/cue.Tempo;
         float mix = 1-Mathf.Exp(-21*dt);
         bool portrait = cue.Action == BayAction.Pilot;
         bool close = cue.Portrait && cue.Action is BayAction.Inspect or BayAction.Repeat or BayAction.Pilot;
@@ -129,7 +131,13 @@ public sealed partial class BayPose
         {
             // The eyes cut across the turn before the chin comes back up.
             g = new(default,default,new(6*turnSign*(wind-sweep),-3*sweep+2*lift));
-            shut = Pulse(phase,.29f,.43f,.56f,.69f);
+            shut = cue.Group switch
+            {
+                1 => Pulse(phase,.21f,.3f,.34f,.47f),
+                2 => Pulse(phase,.28f,.38f,.49f,.62f),
+                3 => Pulse(phase,.34f,.46f,.57f,.7f),
+                _ => Pulse(phase,.25f,.36f,.4f,.55f)
+            };
             joy = .58f*hold;
             feeling = .48f*hold;
         }
@@ -214,7 +222,7 @@ public sealed partial class BayPose
         {
             g = g with { Head=g.Head+new Vector3(-6*reaction+6*recovery,7*reaction-13*recovery,3*reaction),
                 Eyes=g.Eyes+new Vector2(7*recovery,-2*reaction+4*recovery),Spread=g.Spread-4*reaction };
-            shut = Mathf.Max(shut,accent*Pulse(t,.52f,.62f,.69f,.84f));
+            if (!cue.Steps) shut = Mathf.Max(shut,accent*Pulse(t,.52f,.62f,.69f,.84f));
             if (close) joy = .24f*echo;
         }
         else if (Pilot == 1)

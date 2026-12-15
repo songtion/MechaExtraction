@@ -101,8 +101,10 @@ public sealed partial class BayPose
     Node3D upper, head, visor, sensor, tailR, tailL, podR, podL, wingR, wingL;
     bool travel;
     float turnSign, preparation = 1;
-    // The lens follows the moving breastbone, measured in turntable space.
-    public Vector3 Track { get; private set; }
+    // Posed points in turntable space. Keep the camera independent of
+    // scene nodes, which are replaced when previewing equipment.
+    public readonly record struct Landmarks(Vector3 Chest, Vector3 Wrist, Vector3 Wing, Vector3 Eyes);
+    public Landmarks Track { get; private set; }
     Node3D armR, armL, elbowR, elbowL, legR, legL, kneeR, kneeL;
     ShaderMaterial face;
     bool fixedBase;
@@ -266,7 +268,6 @@ public sealed partial class BayPose
         Vector3 pivot = new(0,.89f,0);
         var body = Rotation(now.Spine + acting.Spine + new Vector3(.45f*breath-2*gesture-6*shy+4*proud,5*shy-6*proud,.42f*sway+3*playful));
         upper.Transform = new(body,pivot-body*pivot+hips+Vector3.Up*(.003f*breath));
-        Track = upper.Transform * new Vector3(0,1.24f,0) - new Vector3(0,1.24f,0);
         var glance = new Vector3((rear?-4:-10)*shy+14*proud+4*playful, (rear?8:24)*shy-7*proud, 8*shy-3*proud-14*playful);
         var headAngles = now.Head+glance+acting.Head+new Vector3(-5*gesture+.5f*sway,.85f*sway,.63f*breath);
         var neck = Rotation(headAngles);
@@ -275,6 +276,17 @@ public sealed partial class BayPose
         FaceAndHair(dt, headAngles, sway, breath);
         PoseSide(1,now.Right,armR,elbowR,podR,wingR,now.RightMount,breath);
         PoseSide(-1,now.Left,armL,elbowL,podL,wingL,now.LeftMount,breath);
+
+        if (travel && phase < 1)
+        {
+            var arm = cue.Reverse ? armL : armR;
+            var elbow = cue.Reverse ? elbowL : elbowR;
+            var chest = upper.Transform;
+            Track = new(chest * new Vector3(0,1.24f,0),
+                chest * arm.Transform * elbow.Transform * new Vector3(0,-.255f,0),
+                chest * wingR.Transform * new Vector3(.11f,.19f,.08f),
+                chest * head.Transform * new Vector3(0,.12f,-.10f));
+        }
     }
 
     void PoseSide(int s, Arm pose, Node3D shoulder, Node3D elbow, Node3D pod, Node3D wing, float reveal, float breath)

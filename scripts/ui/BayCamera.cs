@@ -109,13 +109,14 @@ public sealed class BayCamera
 
     public float Frame(BayCue beat, bool front, PartDef item)
     {
+        bool spinFromFrame = beat.Spin && cue.Group == 0 && focused < 0;
         cue = beat;
         straight = front;
         focused = beat.Slot; reflected = beat.Mirror; guard = beat.Rear;
         if (beat.Action == BayAction.Enter)
             current = new(new(0,1.34f,-.07f),1.02f,19,18,40,10,435);
         return Move(front ? Home : focused < 0 ? Category(beat)
-            : Inspect(focused,item,reflected,guard));
+            : Inspect(focused,item,reflected,guard), spin:spinFromFrame);
     }
 
     public void Accent(BayCue beat)
@@ -127,14 +128,14 @@ public sealed class BayCamera
 
     static float Shortest(float yaw) => Mathf.Wrap(yaw,-180f,180f);
 
-    float Move(Shot next, bool compare = false)
+    float Move(Shot next, bool compare = false, bool spin = false)
     {
         preview = compare;
         from = current with { Span = current.Span / zoom, Yaw = current.Yaw + turn, Pitch = current.Pitch + tilt };
         float delta = Shortest(next.Yaw - from.Yaw);
         // Yuna carries a short front-to-front move through a full spin.
         // Never add the extra orbit to an interrupted transition.
-        if (cue.Spin && !compare && !Moving && !Manual && Mathf.Abs(delta) < 66)
+        if (spin && !Moving && !Manual)
             delta += delta > 0 ? -360 : 360;
         direction = Mathf.Abs(delta) < 6 ? cue.Side : Mathf.Sign(delta);
         to = next with { Yaw = from.Yaw + delta };
@@ -161,11 +162,17 @@ public sealed class BayCamera
             BayAction.Protect or BayAction.Details => .35f,
             BayAction.Return => .835f,
             BayAction.Repeat => .48f,
-            BayAction.Tab when Mathf.Abs(delta)>180 => 1.15f,
-            BayAction.Tab => cue.Group == 1 ? .91f : .945f,
+            BayAction.Tab when Mathf.Abs(delta)>180 => 1.07f,
+            BayAction.Tab => cue.Group switch
+            {
+                1 => cue.Reverse ? .81f : .735f,
+                2 => .89f,
+                3 => .82f,
+                _ => .96f
+            },
             _ => cue.Portrait ? .71f : .57f
         };
-        duration = compare ? .31f : seconds * cue.Tempo + arc*(cue.Steps ? .115f : .19f);
+        duration = compare ? .31f : seconds * cue.Tempo + arc*(cue.Steps ? .087f : .19f);
         return duration;
     }
 
@@ -194,40 +201,102 @@ public sealed class BayCamera
         Mathf.Lerp(a.Span,b.Span,t),Mathf.Lerp(a.Yaw,b.Yaw,t),Mathf.Lerp(a.Pitch,b.Pitch,t),
         Mathf.Lerp(a.Fov,b.Fov,t),Mathf.Lerp(a.Roll,b.Roll,t),Mathf.Lerp(a.ScreenX,b.ScreenX,t));
 
-    Shot TabShot(float t,Vector3 track)
+    static float Peak(float t,float start,float apex,float end) =>
+        Mathf.SmoothStep(start,apex,t)-Mathf.SmoothStep(apex,end,t);
+
+    // All paths start on the caught frame and finish on the authored pose.
+    // The moving targets fade out before idle, so the lens never chases breathing.
+    Shot TabShot(float t,BayPose.Landmarks marks) => cue.Group switch
     {
-        // One clock with the step. Widen on the push, pass the shoulder at
-        // toe-off, let the lens catch the landing, then move in on the eyes.
-        float wind = Mathf.SmoothStep(0,.145f,t)-Mathf.SmoothStep(.145f,.34f,t);
-        float turn = Mathf.SmoothStep(.112f,.729f,t);
-        float kick = Mathf.SmoothStep(.08f,.325f,t);
-        float land = Mathf.SmoothStep(.32f,.55f,t)-Mathf.SmoothStep(.55f,.78f,t);
-        float release = Mathf.SmoothStep(.55f,.82f,t)-Mathf.SmoothStep(.82f,1,t);
-        float zoomIn = Mathf.SmoothStep(.39f,.92f,t);
-        float open = kick*(1-zoomIn);
-        var wide = cue.Group switch
-        {
-            1 => new Shot(new(0,.82f,0),2.48f,0,14,48,-8*direction,360-61*direction),
-            2 => new Shot(new(0,.83f,0),2.38f,0,-10,49,9*direction,360+56*direction),
-            3 => new Shot(new(0,.83f,0),2.42f,0,Portrait(cue.Pilot).Pitch > 0 ? -11 : 18,48,8*direction,360-64*direction),
-            _ => new Shot(new(0,.83f,0),2.48f,0,11,44,6*direction,360+40*direction)
-        };
-        var shot = Between(Between(from,wide,kick),to,zoomIn);
-        // 'track' is computed after the pelvis solve; its contribution is
-        // zero at either endpoint, so interrupting the move never snaps back.
-        var follow = track * new Vector3(.53f,.51f,.34f);
-        float bank = Mathf.SmoothStep(.16f,.39f,t)-Mathf.SmoothStep(.39f,.68f,t);
+        1 => FollowArm(t,marks),
+        2 => CrossShoulder(t,marks),
+        3 => FindEyes(t,marks),
+        _ => RevealFrame(t,marks)
+    };
+
+    Shot FollowArm(float t,BayPose.Landmarks marks)
+    {
+        // A quick truck along the forearm. Coming back from the rear, clear
+        // the shoulder first and meet the other wrist from above.
+        bool reverse = cue.Reverse;
+        float reach = Mathf.SmoothStep(.045f,reverse ? .68f : .54f,t);
+        float wrist = Peak(t,.16f,.53f,.91f);
+        float swing = Peak(t,0,.35f,.75f);
+        float turn = Mathf.SmoothStep(reverse ? .01f : .10f,reverse ? .61f : .69f,t);
+        float side = reverse ? -1 : 1;
+        var shot = Between(from,to,.9f*reach+.1f*Mathf.SmoothStep(.53f,.96f,t));
+        var aim = marks.Chest.Lerp(marks.Wrist,.35f);
         return shot with
         {
-            Pivot = shot.Pivot+follow*(open+.27f*release)+Vector3.Up*(.045f*land),
-            Span = shot.Span*(1-.031f*wind-.056f*release),
-            Yaw = Mathf.Lerp(from.Yaw,to.Yaw,turn) + direction*(-7*wind+12*bank+5*land-2*release),
-            Pitch = shot.Pitch+3*wind-4*land,
-            Roll = shot.Roll+direction*(-3*wind-5*land)
+            Pivot = shot.Pivot.Lerp(aim,.69f*wrist),
+            Yaw = Mathf.Lerp(from.Yaw,to.Yaw,turn)+direction*(9*swing-4*wrist),
+            Pitch = shot.Pitch-side*10*swing,
+            Roll = shot.Roll-side*11*swing,
+            ScreenX = shot.ScreenX+side*((reverse ? 41 : 74)*swing-26*wrist)
         };
     }
 
-    Shot Sample(float t,Vector3 track)
+    Shot CrossShoulder(float t,BayPose.Landmarks marks)
+    {
+        // The lens beats the unfolding wing to the high side, then rides
+        // its hinge as the head turns back. Keep the shoulder in foreground.
+        float rise = Mathf.SmoothStep(0,.47f,t);
+        float orbit = Mathf.SmoothStep(.075f,.71f,t);
+        float crest = Peak(t,.06f,.41f,.86f);
+        float wing = Peak(t,.25f,.54f,.91f);
+        var shot = Between(from,to,Mathf.SmoothStep(.02f,.77f,t));
+        return shot with
+        {
+            Pivot = shot.Pivot.Lerp(marks.Chest.Lerp(marks.Wing,.43f),.72f*wing),
+            Yaw = Mathf.Lerp(from.Yaw,to.Yaw,orbit)+direction*(15*crest+4*wing),
+            Pitch = Mathf.Lerp(from.Pitch,to.Pitch,rise)+3*crest,
+            Roll = Mathf.Lerp(from.Roll,to.Roll,orbit)+direction*12*crest,
+            ScreenX = shot.ScreenX+direction*(92*crest-31*wing)
+        };
+    }
+
+    Shot FindEyes(float t,BayPose.Landmarks marks)
+    {
+        // Stay close through the turn. Follow the head down on the weight
+        // transfer and only finish the push when the chin comes back up.
+        bool spin = Mathf.Abs(to.Yaw-from.Yaw)>180;
+        float turn = Mathf.SmoothStep(spin ? .065f : .14f,spin ? .77f : .68f,t);
+        float lean = Peak(t,0,.39f,.81f);
+        float face = Peak(t,.22f,.58f,.96f);
+        float lift = Mathf.SmoothStep(.41f,.93f,t);
+        float push = .66f*Mathf.SmoothStep(0,.47f,t)+.34f*lift;
+        var shot = Between(from,to,push);
+        var aim = marks.Chest.Lerp(marks.Eyes,.52f);
+        return shot with
+        {
+            Pivot = shot.Pivot.Lerp(aim,.86f*face),
+            Yaw = Mathf.Lerp(from.Yaw,to.Yaw,turn)+direction*(spin ? 15 : -8)*lean,
+            Pitch = Mathf.Lerp(from.Pitch,to.Pitch,.24f*turn+.76f*lift)
+                + (to.Pitch>0 ? -10 : 13)*lean,
+            Roll = shot.Roll+direction*(9*lean-5*face),
+            ScreenX = shot.ScreenX-direction*66*lean
+        };
+    }
+
+    Shot RevealFrame(float t,BayPose.Landmarks marks)
+    {
+        // Let the torso turn first. Back away in one move until the
+        // trailing boot lands, keeping the settling hips in the frame.
+        float open = Mathf.SmoothStep(.12f,.96f,t);
+        float turn = Mathf.SmoothStep(.02f,.69f,t);
+        float plant = Peak(t,.08f,.51f,.94f);
+        var shot = Between(from,to,open);
+        return shot with
+        {
+            Pivot = shot.Pivot+(marks.Chest-new Vector3(0,1.24f,0))*(.42f*plant),
+            Yaw = Mathf.Lerp(from.Yaw,to.Yaw,turn)+direction*7*plant,
+            Pitch = Mathf.Lerp(from.Pitch,to.Pitch,turn),
+            Roll = Mathf.Lerp(from.Roll,to.Roll,turn),
+            ScreenX = shot.ScreenX-direction*43*plant
+        };
+    }
+
+    Shot Sample(float t,BayPose.Landmarks track)
     {
         if (t >= 1) return to;
         if (preview) return Between(from,to,Mathf.SmoothStep(0,1,t));
@@ -273,7 +342,7 @@ public sealed class BayCamera
         return (lens.GlobalBasis*new Vector3(near.X,near.Y,-lens.Near)).Normalized();
     }
 
-    public void Update(float dt,Vector3 track = default,bool inspection = true)
+    public void Update(float dt,BayPose.Landmarks track = default,bool inspection = true)
     {
         if (Moving)
         {
