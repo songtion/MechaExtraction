@@ -39,7 +39,9 @@ void sky(){
 	float edge=smoothstep(.04,.48,m+detail*.54);
 	float lining=smoothstep(.12,.47,m+.13*detail)*smoothstep(-.45,-.14,-m);
 	color+=glare*vec3(1.,.962,.725)*(.37+edge*.64+lining*.16);
-	color+=pow(max(0.,dot(d,normalize(sun_direction))),128.)*vec3(4.6,4.21,3.14);
+	color+=pow(max(0.,dot(d,normalize(sun_direction))),213.)*vec3(3.24,2.98,2.38);
+	float disc=1.-smoothstep(.0043,.0063,length(d-normalize(sun_direction)));
+	color+=disc*vec3(16.,14.,10.);
 	color*=1.-.36*smoothstep(.26,.56,d.y)*(1.-edge);
 	color=mix(color,vec3(.24,.303,.35)*(.78+.58*c)+.07*glare,overcast*.97);
 	COLOR=mix(vec3(.315,.389,.426),color,smoothstep(-.18,.02,d.y));

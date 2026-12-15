@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "evidence_settings_version": 2,
+  "studio": {
+    "presentation": "dark",
+    "floor_color": [
+      0.009,
+      0.012,
+      0.018,
+      1.0
+    ],
+    "light_powers": [
+      68055.34566848692,
+      27222.138267394766,
+      102083.01850273038
+    ],
+    "camera_distance": 30.000532436370847,
+    "ortho_scale": 18.91337914466858,
+    "floor_size": 2608.7419509887695,
+    "floor_offset": 0.07826225852966309,
+    "clip_start": 0.013043709754943848,
+    "clip_end": 13043.709754943848
+  },
+  "requested_presentation": "dark",
+  "subject_luminance_hint": 0.25163700304747255,
+  "render_engine": "BLENDER_EEVEE",
+  "view_transform": "AgX",
+  "exposure": 0.0,
+  "input": "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\modules.glb",
+  "blender_version": "5.2.1 LTS",
+  "resolution": 432,
+  "material_mode": "source",
+  "hidden_objects": [],
+  "head_texture": null,
+  "bounds": {
+    "min": [
+      -6.649166,
+      -1.063,
+      -3.161949
+    ],
+    "max": [
+      6.394544,
+      0.75,
+      3.087982
+    ],
+    "dimensions": [
+      13.04371,
+      1.813,
+      6.249931
+    ]
+  },
+  "views": [
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\perspective.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\front.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\back.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\left.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\right.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\top.png"
+  ],
+  "contact_sheet": "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\contact_sheet.png",
+  "animation_frames": [],
+  "animation_contact_sheet": null
+}

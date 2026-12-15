@@ -14,14 +14,15 @@ function chunk(id, data) {
     b.writeUInt32BE(crc32(b.subarray(4, -4)), b.length - 4)
     return b
 }
-function save(name, n, rgb) {
+function save(name, n, rgb, channels=3) {
     const header = Buffer.alloc(13)
     header.writeUInt32BE(n)
     header.writeUInt32BE(n, 4)
     header[8] = 8
-    header[9] = 2
-    const scan = Buffer.alloc(n * (n * 3 + 1))
-    for (let i=0; i<n; i++) rgb.copy(scan, i * (n*3+1) + 1, i*n*3, (i+1)*n*3)
+    header[9] = channels===4 ? 6 : 2
+    const stride=n*channels
+    const scan = Buffer.alloc(n * (stride + 1))
+    for (let i=0; i<n; i++) rgb.copy(scan, i * (stride+1) + 1, i*stride, (i+1)*stride)
     fs.writeFileSync(path.join(out, name+'.png'), Buffer.concat([
         Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR',header),
         chunk('IDAT',deflateSync(scan)), chunk('IEND',Buffer.alloc(0))
@@ -185,7 +186,68 @@ function bake(name,n,reliefOnly=false) {
     save(name+'_normal',n,normal)
     save(name+'_orm',n,orm)
 }
-if(process.argv.includes('--mineral')){
+// Compact material signal for the last metre of detail. RG store the
+// tangent slopes, B the local reflectance, A the material mask. Work in
+// pixels here so height, abrasion and relief always meet at a shared edge.
+function micro(name,n) {
+    const metal=name==='mill', asphalt=name==='gravel'
+    const h=new Float32Array(n*n), rgba=Buffer.alloc(4*n*n)
+    const index=(x,y)=>(x&(n-1))+(y&(n-1))*n
+    const byte=v=>Math.round(255*clamp(v))
+    // Scatter irregular elliptical fragments with chipped perimeters.
+    const relief=new Float32Array(n*n), iron=new Float32Array(n*n)
+    for(let j=0;j<n*n/(metal?88:34);j++){
+        const x=hash(j,16)*n,y=hash(j,63)*n,r=1+Math.pow(hash(j,21),3)*(metal?4:asphalt?10:6)
+        const a=hash(j,703)*6.283, c=Math.cos(a),s=Math.sin(a)
+        const ratio=1+hash(j,89)*1.4, shade=hash(j,271), limit=Math.ceil(r*1.34)
+        for(let v=-limit;v<=limit;v++)for(let u=-limit;u<=limit;u++){
+            const p=Math.floor(x)+u,q=Math.floor(y)+v,k=index(p,q)
+            const dx=(p-x)*c-(q-y)*s,dy=((p-x)*s+(q-y)*c)*ratio
+            const d=Math.hypot(dx,dy)/r+.061*Math.sin(dx*1.73+dy*.71)+.078*Math.sin(dy*.96)
+            const face=(1-ramp(.46,1.08,d))*(.77+.23*shade)
+            if(face>relief[k]){relief[k]=face;iron[k]=shade}
+        }
+    }
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+        const i=index(x,y),u=x/n,v=y/n
+        const grain=hash(x+901,y+44)-.5,grit=field(u,v,451)-.5
+        const blot=field(u,v,15)*.42+field(u+.14,v,39)*.35+field(u,v,113)*.23
+        const speck=field(u+.56,v,249)-.5
+        const bed=relief[i], chip=iron[i]-.5
+        let light,mask
+        if(metal){
+            const rolled=field(u,v,14,672)-.5
+            const seam=field(u,v+.037*field(u,v,3),8,213)
+            const scratch=ramp(.786,.935,seam)*ramp(.22,.61,field(u,v,9))
+            mask=ramp(.49,.685,blot+.15*grit+.12*speck-.07*grain)
+            h[i]=.11*rolled+.055*grain-.47*scratch+mask*(.33*grit-.57*bed+.29*speck+.39)
+            light=.54+.11*rolled+.09*grain+.21*scratch+mask*(.37*grit-.35*bed-.071)
+        } else {
+            const holes=asphalt ? 0 : ramp(.61,.89,iron[i])*bed
+            const pocked=.44*speck+.39*grit+.13*grain
+            const compact=ramp(.25,.74,blot+.23*speck)
+            mask=asphalt ? bed : Math.max(holes,ramp(.36,.82,blot+.22*pocked))
+            h[i]=pocked*.52+grain*.16+bed*(asphalt?.86:.24)+.24*compact-1.18*holes
+            light=.51+.16*grain+.071*grit+.099*compact+bed*(chip*.6+.045)-.55*holes+.17*pocked
+        }
+        rgba[4*i+2]=byte(light)
+        rgba[4*i+3]=byte(.03+.94*mask)
+    }
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+        const k=index(x,y)*4
+        const dx=h[index(x-1,y)]-h[index(x+1,y)]
+        const dy=h[index(x,y+1)]-h[index(x,y-1)]
+        const inv=.5/Math.sqrt(1.4+dx*dx+dy*dy)
+        rgba[k]=byte(.5+dx*inv)
+        rgba[k+1]=byte(.5+dy*inv)
+    }
+    save(name+'_detail',n,rgba,4)
+}
+if(process.argv.includes('--micro')){
+    micro('gravel',2048)
+    micro('mortar',2048)
+    micro('mill',1024)
+}else if(process.argv.includes('--mineral')){
     for(const name of ['cast','bitumen']){
         bake(name,2048,true)
         bake(name,1024)

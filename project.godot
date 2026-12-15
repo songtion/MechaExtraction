@@ -39,3 +39,5 @@ project/assembly_name="MechaExtraction"
 
 anti_aliasing/quality/screen_space_aa=2
 anti_aliasing/quality/use_debanding=true
+reflections/reflection_atlas/reflection_count=2
+reflections/reflection_atlas/reflection_size=512

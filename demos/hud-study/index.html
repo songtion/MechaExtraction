@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메카 익스트랙션 | 게임 UI 시안</title>
+<style>
+*{box-sizing:border-box}
+body{--accent:#ffb13b;margin:0;background:#101215;color:#f3f4f2;font:14px 'Noto Sans KR','Malgun Gothic',sans-serif}
+main{width:min(100%,calc((100svh - 128px)*16/9));min-width:min(100%,740px);margin:auto}
+header,footer,nav,.row,button{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 0}
+header,footer{padding-inline:12px}
+header{min-height:72px}
+header b{font:700 15px Bahnschrift,Arial;letter-spacing:2px;display:flex;align-items:center;gap:10px}
+header b:before{content:'';width:22px;height:17px;transform:skew(-24deg);background:linear-gradient(to right,var(--accent) 31%,transparent 31% 44%,var(--accent) 44% 75%,transparent 75% 88%,var(--accent) 88%)}
+nav,.row{gap:4px}
+button{font:inherit;font-weight:600;color:#b6bdc6;background:#1b1f25;cursor:pointer;padding:8px 13px;border:1px solid transparent;gap:7px;line-height:1.55}
+button span{color:#939ca7;font:600 14px Bahnschrift,Arial}
+button:hover,button:focus-visible{color:white;border-color:#969da6}
+button[aria-pressed=true]{background:var(--accent);color:#121519}
+button[aria-pressed=true] span{color:#141618}
+#shot{width:100%;aspect-ratio:16/9;position:relative;isolation:isolate;overflow:hidden;background:#1c2025}
+#shot>img,#shot>svg{position:absolute;width:100%;height:100%;inset:0}
+#shot.off svg{visibility:hidden}
+#shot:fullscreen{background:#080a0d;width:100vw;height:100vh}
+#shot:fullscreen>img{object-fit:contain}
+svg{font-family:Bahnschrift,'Noto Sans KR','Malgun Gothic',sans-serif;user-select:none;font-variant-numeric:tabular-nums}
+.dim{filter:drop-shadow(0px 1px 2px #060a0dd9)}
+.item{filter:drop-shadow(0px 2px 2px #000a)}
+footer{color:#b9bec5;font-size:13px}
+#caption{max-width:66ch;margin:0}
+#kit{container-type:inline-size;position:absolute;inset:0;border:none;background:linear-gradient(100deg,#0e1116f5,#191d24ee);color:white;width:100%;height:auto;aspect-ratio:16/9;padding:0;max-width:100%;max-height:100%;margin:auto}
+#kit::backdrop{background:#06090e80}
+#kit section{position:absolute;left:6cqw;right:6cqw;top:3.5cqw;display:flex;justify-content:space-between;align-items:center;color:#bcc1c5;font:600 1.2cqw Bahnschrift;letter-spacing:.2cqw}
+#kit section b{border-left:.5cqw solid var(--accent);color:white;padding-left:1.3cqw;font:700 1.8cqw 'Noto Sans KR';letter-spacing:0}
+#kit button{font-size:1cqw}
+#close{padding:.45cqw 1cqw;background:#ffffff1c}
+#choice{position:absolute;display:grid;grid-template-columns:repeat(8,1fr);gap:.65cqw;left:6cqw;right:6cqw;bottom:4cqw}
+#choice button{display:grid;grid-template-rows:1fr auto;gap:.55cqw;justify-items:center;padding:.65cqw .15cqw;background:#ffffff0d;color:#e7e8e9;border-bottom:.21cqw solid #62676c}
+#choice img{width:6.2cqw;filter:drop-shadow(0 .4cqw .5cqw #0007)}
+#choice button[aria-pressed=true]{background:#ffffff22;color:white;border-color:var(--accent)}
+#hero{position:absolute;left:12cqw;top:9cqw;width:33cqw;height:30cqw;object-fit:contain;filter:drop-shadow(0 1.5cqw 1.4cqw #0304047a)}
+#kit:before{content:'';position:absolute;left:7cqw;top:10cqw;width:43cqw;height:28cqw;background:linear-gradient(#ffffff0e 1px,transparent 1px),linear-gradient(90deg,#ffffff0e 1px,transparent 1px),radial-gradient(ellipse,#58606980,transparent 72%);background-size:2.2cqw 2.2cqw,2.2cqw 2.2cqw,100% 100%;mask-image:radial-gradient(ellipse,#000 49%,transparent 76%)}
+#details{position:absolute;left:55cqw;top:14cqw;width:36cqw}
+#details small{font:600 1.2cqw Bahnschrift;letter-spacing:.19cqw;color:var(--accent)}
+#details h1{margin:.2cqw 0 1.6cqw;font-size:3.55cqw;letter-spacing:-.1cqw}
+#details p{margin:0;display:flex;justify-content:space-between;border-top:1px solid #fff4;padding:1cqw .3cqw;font-size:1.28cqw;color:#cccfd1}
+#details p b{color:white}
+@container (max-width:1140px){header,footer{padding:8px}header b{display:none}button{padding:7px 9px;font-size:13px}#caption{max-width:50%}}
+@container (max-width:820px){header,footer{justify-content:center}button{font-size:12px;padding:6px 7px}footer p{display:none}nav{flex-wrap:wrap;justify-content:center}}
+main{container-type:inline-size}
+#hud .instrument{filter:drop-shadow(0 1px 1.5px #02070bea) drop-shadow(0 0 3px #02070b99)}
+#hud .instrument text{font-family:Bahnschrift,'Noto Sans KR','Malgun Gothic',sans-serif}
+#hud .instrument .readout{stroke-linecap:square;stroke-linejoin:bevel}
+#routes[hidden]{display:none}
+body.console button[aria-pressed=true]{background:#20282c;color:var(--accent);border-bottom-color:currentColor}
+body.console button[aria-pressed=true] span{color:inherit}
+body.console header button,body.console footer button{background:transparent;font-weight:500}
+</style>
+<link rel="stylesheet" href="screens.css">
+<main>
+<header>
+<b>AFTER RAIN</b>
+<nav id="views" aria-label="화면 선택"></nav>
+<button id="full"><span>F</span> 전체 화면</button>
+</header>
+<div id="shot">
+<img alt="폐허 빌딩숲 레이드 캡처" id="backdrop" src="assets/district.png">
+<svg id="hud" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" aria-label="레이드 HUD 목업"></svg>
+<div id="screen" hidden></div>
+<dialog id="kit" aria-label="장비와 전리품 확대">
+<section><b>장비와 전리품</b> AFTER RAIN　 /　 FIELD EQUIPMENT <button id="close">닫기　×</button></section>
+<img id="hero" alt=""><div id="details" aria-live="polite"></div>
+<div id="choice" role="group" aria-label="아이템 선택"></div>
+</dialog>
+</div>
+<footer>
+<div id="variations" class="row">
+<select id="skin" aria-label="HUD 시안"><option value="4">05　윙 링크</option><option value="0">01　전술 지휘</option><option value="1">02　기체 계기</option><option value="2">03　파일럿 링크</option><option value="3">04　경량 정찰</option></select>
+<button data-state="0">탐색</button><button data-state="1">위기</button><button data-state="2">탈출 유도</button>
+</div>
+<p id="caption" aria-live="polite"></p>
+<div class="row" id="tools">
+<button id="bag"><span>TAB</span> 가방</button><button id="routes"><span>M</span> 지도</button>
+<button id="zoom"><span>I</span> 장비</button><button id="hide"><span>H</span> HUD 숨김</button>
+</div>
+<button id="reset">목업 초기화</button>
+</footer>
+</main>
+<script src="hud.js"></script>
+<script src="screens.js"></script>
+</html>

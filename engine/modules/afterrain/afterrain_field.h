@@ -1,42 +1,39 @@
 #pragma once
 
 #include "core/io/image.h"
-#include "core/templates/hash_map.h"
+#include "irradiance_trace.h"
 
 // CPU fallback for a static city with changing daylight. Units are metres.
 // The geometry volume spans the district, the irradiance clipmap follows the eye.
 class AfterRainField : public RefCounted {
 	GDCLASS(AfterRainField, RefCounted);
 
-	static constexpr int SIDE = 544;
-	static constexpr int HEIGHT = 32;
+	static constexpr int HEIGHT = IrradianceTrace::HEIGHT;
 	static constexpr int SIZE = 32;
 	static constexpr int LAYERS = 6;
-	static constexpr int STEP = 2;
-	static constexpr int RANGE = 12;
+	static constexpr int STEP = IrradianceTrace::STEP;
 	struct Probe {
 		Vector3i cell;
 		Vector3 light;
 		bool initialized = false;
 		bool open = false;
 	};
-	Vector<uint16_t> voxels;
-	Vector<Vector3> palette;
+	// Immutable voxel/palette storage is shared (COW). Each physical Y
+	// slice has a private shading cache and disjoint probe/output ranges.
+	IrradianceTrace slices[LAYERS];
+	struct LayerJob {
+		AfterRainField *field;
+		Probe *cache;
+		uint8_t *dst;
+		bool relight;
+		int updated[LAYERS] = {};
+	};
+	static void gather_layer(void *p_data, uint32_t p_y);
 	Vector<Probe> probes;
-	HashMap<uint64_t, Vector3> surfaces;
-	Vector3 sun;
-	Vector3 energy;
-	Vector3 sky;
 	Vector3i anchor;
 	bool ready = false;
 	int refreshes = 0;
-	int shaded = 0;
 	int traced = 0;
-
-	static int index(const Vector3i &p_cell);
-	bool blocked(const Vector3i &p_air) const;
-	Vector3 shade(const Vector3i &p_hit, const Vector3i &p_air, int p_face);
-	Vector3 gather(const Vector3i &p_cell);
 
 protected:
 	static void _bind_methods();

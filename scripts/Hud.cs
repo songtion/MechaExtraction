@@ -24,7 +24,7 @@ public partial class IconCache : Node
             vp.QueueFree(); vp = null; cur = -1;
         }
         if (queue.Count == 0) return;
-        cur = queue.Dequeue(); wait = 3; vp = Render(cur, 160); AddChild(vp);
+        cur = queue.Dequeue(); wait = 3; vp = Render(cur, 224); AddChild(vp);
     }
     // 부품 하나만 보이게 기체를 만들고, 보이는 메시의 범위에 카메라를 맞춘다
     static SubViewport Render(int partId, int px)
@@ -35,7 +35,11 @@ public partial class IconCache : Node
         vp.AddChild(new WorldEnvironment { Environment = env });
         var sun = new DirectionalLight3D { LightEnergy = .95f }; vp.AddChild(sun); sun.RotationDegrees = new Vector3(-40, 150, 0);
         var root = new Node3D(); vp.AddChild(root);
-        var defs = Enumerable.Range(0, Db.NS).ToArray(); defs[s] = partId; var m = MechModel.Build(root, Loadout.From(defs));
+        var defs = Enumerable.Range(0, Db.NS).ToArray();
+        defs[s] = partId;
+        var loadout = Loadout.From(defs);
+        var m = MechModel.Build(root, loadout);
+        AfterRain.FinishModel(m, loadout, true);
         if (d.Cat == Cat.Hand) { var arm = (Node3D)m.FindChild("ArmR", true, false); arm.Rotation = new Vector3(1.57f, 0, -.06f); arm.GetNode<Node3D>("E").Rotation = Vector3.Zero; }   // 손 무기는 앞으로 뻗어 옆에서 보이게
         foreach (var g in MechModel.Groups(m)) g.Visible = g.Name == "Slot" + s;
         var cam = new Camera3D { Fov = 30 }; vp.AddChild(cam);
@@ -56,49 +60,19 @@ public partial class IconCache : Node
     }
 }
 
-// 아이템 그림 그리기(가방·상자·창고 공용): 부품은 3D 그림, 재료는 색 도형
+// Shared inventory renderer. A short rarity stripe leaves the silhouette unobscured.
 public static class ItemDraw
 {
-    public static void Draw(CanvasItem c, Rect2 r, Stack st, Font font, bool full = true)
+    public static void Draw(CanvasItem c, Rect2 r, Stack st, Font font)
     {
         var rc = Items.RarCol[Items.Rar(st.Item)];
-        c.DrawRect(r, new Color(rc.R * .25f, rc.G * .25f, rc.B * .3f, .9f));
-        var ic = r.Grow(-4); if (full) ic.Size = new Vector2(ic.Size.X, ic.Size.Y - 10);
-        if (Items.IsPart(st.Item))
-        {
-            var t = IconCache.Get(st.Item - 100);
-            if (t != null) { float k = Mathf.Min(ic.Size.X, ic.Size.Y); c.DrawTextureRect(t, new Rect2(ic.GetCenter() - new Vector2(k, k) / 2, new Vector2(k, k)), false); }
-            else c.DrawRect(ic.Grow(-6), Items.Col(st.Item) with { A = .5f });
-        }
-        else Mat(c, ic, st.Item);
-        if (full)
-        {
-            string nm = Items.Name(st); int maxc = Mathf.Max(3, (int)(r.Size.X / 11)); if (nm.Length > maxc) nm = nm.Substring(0, maxc);
-            c.DrawString(font, new Vector2(r.Position.X + 3, r.End.Y - 3), nm, HorizontalAlignment.Left, r.Size.X - 4, 11, Colors.White);
-        }
-        if (st.N > 1) c.DrawString(font, new Vector2(r.Position.X, r.Position.Y + 13), "x" + st.N, HorizontalAlignment.Right, r.Size.X - 3, 13, Colors.White);
-        c.DrawRect(r, rc, false, 2);
-    }
-    // 재료 그림: 종류마다 모양을 다르게(고철 조각, 전선 코일, 회로판, 렌즈, 셀, 금괴 ...)
-    static void Mat(CanvasItem c, Rect2 r, int item)
-    {
-        var col = Items.Col(item); var cen = r.GetCenter(); float k = Mathf.Min(r.Size.X, r.Size.Y) * .42f; var dark = col.Darkened(.45f);
-        switch (item)
-        {
-            case Items.Scrap: c.DrawColoredPolygon(new[] { cen + new Vector2(-k, -k * .3f), cen + new Vector2(-k * .2f, -k), cen + new Vector2(k, -k * .5f), cen + new Vector2(k * .6f, k * .8f), cen + new Vector2(-k * .7f, k) }, col); break;
-            case Items.Wire: for (int i = 0; i < 3; i++) c.DrawArc(cen, k * (.5f + i * .22f), 0, Mathf.Tau, 18, col, 3); break;
-            case Items.Rubber: c.DrawArc(cen, k * .75f, 0, Mathf.Tau, 18, col, k * .4f); break;
-            case Items.Circuit: c.DrawRect(new Rect2(cen - new Vector2(k, k * .75f), new Vector2(k * 2, k * 1.5f)), col); for (int i = -1; i <= 1; i++) c.DrawLine(cen + new Vector2(-k * .7f, i * k * .4f), cen + new Vector2(k * .7f, i * k * .4f), new Color(.9f, .8f, .3f), 2); break;
-            case Items.Motor: c.DrawCircle(cen, k * .8f, col); c.DrawCircle(cen, k * .3f, dark); c.DrawRect(new Rect2(cen + new Vector2(k * .6f, -k * .15f), new Vector2(k * .5f, k * .3f)), dark); break;
-            case Items.Lens: c.DrawCircle(cen, k * .85f, dark); c.DrawCircle(cen, k * .6f, col); c.DrawCircle(cen - new Vector2(k * .2f, k * .2f), k * .15f, Colors.White); break;
-            case Items.Cell: case Items.Kit:
-                c.DrawRect(new Rect2(cen - new Vector2(k * .5f, k), new Vector2(k, k * 2)), col); c.DrawRect(new Rect2(cen - new Vector2(k * .25f, k * 1.15f), new Vector2(k * .5f, k * .2f)), dark);
-                if (item == Items.Kit) { c.DrawRect(new Rect2(cen - new Vector2(k * .12f, k * .45f), new Vector2(k * .24f, k * .9f)), Colors.White); c.DrawRect(new Rect2(cen - new Vector2(k * .4f, k * .12f), new Vector2(k * .8f, k * .24f)), Colors.White); }
-                break;
-            case Items.Gold: c.DrawColoredPolygon(new[] { cen + new Vector2(-k, k * .5f), cen + new Vector2(-k * .6f, -k * .4f), cen + new Vector2(k * .6f, -k * .4f), cen + new Vector2(k, k * .5f) }, col); break;
-            case Items.Drive: c.DrawRect(new Rect2(cen - new Vector2(k * .8f, k * .5f), new Vector2(k * 1.6f, k)), col); c.DrawRect(new Rect2(cen + new Vector2(k * .4f, -k * .3f), new Vector2(k * .3f, k * .6f)), dark); break;
-            default: c.DrawCircle(cen, k * .8f, col); c.DrawCircle(cen, k * .4f, dark); c.DrawArc(cen, k * .8f, 0, Mathf.Tau, 16, Colors.White with { A = .4f }, 2); break;
-        }
+        Wing.Fade(c, r, rc with { A = .15f }, new Color("aeced406"), true);
+        Wing.Image(c, Wing.Art(st.Item), r.Grow(-3), null, st.Rot);
+        c.DrawRect(new Rect2(r.Position.X, r.End.Y - 3, r.Size.X * .44f, 3), rc);
+        if (st.N < 2 && st.Lv == 0) return;
+        var count = st.N > 1 ? $"×{st.N}" : $"+{st.Lv}";
+        c.DrawRect(new Rect2(r.End.X - 31, r.End.Y - 20, 31, 19), new Color("071117db"));
+        c.DrawString(font, new Vector2(r.End.X - 31, r.End.Y - 5), count, Wing.Mid, 31, 14, Wing.Text);
     }
 }
 
@@ -106,14 +80,14 @@ public static class ItemDraw
 public partial class InvGrid : Control
 {
     public Func<Stack[]> Src; public int Cols = 4, Selected = -1, Hover = -1; public float Cell = 66; public string Title = "";
-    public Func<int, bool> Hidden; public Action<int, MouseButton> Clicked; public Tip Tip; Font font;
-    public override void _Ready() { MouseFilter = MouseFilterEnum.Stop; font = ThemeDB.FallbackFont; MouseExited += () => { Hover = -1; if (Tip != null) Tip.Cur = null; }; }
+    public Func<int, bool> Unrevealed; public Action<int, MouseButton> Clicked; public Tip Tip; Font font;
+    public override void _Ready() { MouseFilter = MouseFilterEnum.Stop; font = Wing.Font; MouseExited += () => { Hover = -1; if (Tip != null) Tip.Cur = null; }; }
     public Vector2 Need() { int n = Src?.Invoke()?.Length ?? 0; return new Vector2(Cols * Cell, 30 + Mathf.CeilToInt(n / (float)Cols) * Cell); }
-    public override void _Process(double d) { Size = Need(); CustomMinimumSize = Size; QueueRedraw(); }
+    public override void _Process(double d) { if (!IsVisibleInTree()) return; CustomMinimumSize = Need(); Size = CustomMinimumSize; QueueRedraw(); }
     int At(Vector2 p) { if (p.Y < 30 || p.X < 0 || p.X >= Cols * Cell) return -1; int i = (int)((p.Y - 30) / Cell) * Cols + (int)(p.X / Cell); var s = Src(); return i >= 0 && i < s.Length ? i : -1; }
     public override void _GuiInput(InputEvent e)
     {
-        if (e is InputEventMouseMotion mm) { Hover = At(mm.Position); var s = Src(); if (Tip != null) Tip.Cur = Hover >= 0 && s[Hover] != null && !(Hidden?.Invoke(Hover) ?? false) ? s[Hover] : null; }
+        if (e is InputEventMouseMotion mm) { Hover = At(mm.Position); var s = Src(); if (Tip != null) Tip.Cur = Hover >= 0 && s[Hover] != null && !(Unrevealed?.Invoke(Hover) ?? false) ? s[Hover] : null; }
         if (e is InputEventMouseButton mb && mb.Pressed) { int i = At(mb.Position); if (i >= 0) Clicked?.Invoke(i, mb.ButtonIndex); AcceptEvent(); }
     }
     public override void _Draw()
@@ -125,7 +99,7 @@ public partial class InvGrid : Control
             var r = new Rect2(i % Cols * Cell + 2, 30 + i / Cols * Cell + 2, Cell - 4, Cell - 4);
             DrawRect(r, new Color(.08f, .09f, .11f, .92f));
             var st = s[i];
-            if (st != null && (Hidden?.Invoke(i) ?? false)) { DrawRect(r.Grow(-8), new Color(.2f, .2f, .22f)); DrawString(font, r.Position + new Vector2(0, Cell * .6f), "?", HorizontalAlignment.Center, r.Size.X, 24, new Color(.6f, .6f, .6f)); }
+            if (st != null && (Unrevealed?.Invoke(i) ?? false)) { DrawRect(r.Grow(-8), new Color(.2f, .2f, .22f)); DrawString(font, r.Position + new Vector2(0, Cell * .6f), "?", HorizontalAlignment.Center, r.Size.X, 24, new Color(.6f, .6f, .6f)); }
             else if (st != null) { ItemDraw.Draw(this, r, st, font); var (gw, gh) = Items.Size(st.Item); if (gw * gh > 1) DrawString(font, r.Position + new Vector2(3, 13), $"{gw}x{gh}", HorizontalAlignment.Left, -1, 11, new Color(.8f, .8f, .8f)); }
             else DrawRect(r, new Color(.3f, .3f, .33f, .6f), false, 1);
             if (i == Selected) DrawRect(r.Grow(2), Colors.White, false, 3);
@@ -141,16 +115,19 @@ public partial class GridView : Control
     public Func<Stack, bool> Accept;                 // 이 격자에 넣을 수 있는가(안전 주머니: 희귀 등급까지)
     public Action<Stack, MouseButton> Clicked;       // 끌지 않고 누른 것: 좌클릭 = 선택, 우클릭 = 사용/버리기
     public Action Changed; public Stack Selected;
+    public Func<Stack, bool> Match;
     static readonly List<GridView> views = new();
     static Stack drag; static GridView dragFrom; static bool dragRot; static Vector2 pressAt; static Vector2I grab; static bool moved, pR;
     public static bool Dragging => drag != null;
+    public static void CancelDrag() { drag = null; dragFrom = null; moved = false; }
     Font font; Vector2I hoverCell = new(-1, -1);
-    public override void _Ready() { MouseFilter = MouseFilterEnum.Stop; font = ThemeDB.FallbackFont; views.Add(this); TreeExiting += () => { views.Remove(this); if (dragFrom == this) drag = null; }; MouseExited += () => { hoverCell = new(-1, -1); if (Tip != null && !Dragging) Tip.Cur = null; }; }
+    public override void _Ready() { MouseFilter = MouseFilterEnum.Stop; font = Wing.Font; views.Add(this); TreeExiting += () => { views.Remove(this); if (dragFrom == this) CancelDrag(); }; MouseExited += () => { hoverCell = new(-1, -1); if (Tip != null && !Dragging) Tip.Cur = null; }; }
     public Vector2 Need() { var g = Src?.Invoke(); return g == null ? Vector2.Zero : new Vector2(g.W * Cell, 26 + g.H * Cell); }
     Vector2I CellAt(Vector2 p) => new((int)Mathf.Floor(p.X / Cell), (int)Mathf.Floor((p.Y - 26) / Cell));
     public override void _Process(double d)
     {
-        Size = Need(); CustomMinimumSize = Size; QueueRedraw();
+        if (!IsVisibleInTree()) return;
+        CustomMinimumSize = Need(); Size = CustomMinimumSize; QueueRedraw();
         bool r = Input.IsKeyPressed(Key.R); if (r && !pR && drag != null && dragFrom == this) { dragRot = !dragRot; var (w, h) = Items.Size(drag.Item); grab = new Vector2I(Math.Min(grab.Y, dragRot ? h - 1 : w - 1), Math.Min(grab.X, dragRot ? w - 1 : h - 1)); } if (dragFrom == this || drag == null) pR = r;
         if (drag != null && dragFrom == this && !Input.IsMouseButtonPressed(MouseButton.Left)) Drop();
     }
@@ -195,13 +172,19 @@ public partial class GridView : Control
     {
         var g = Src?.Invoke(); if (g == null) return;
         DrawString(font, new Vector2(0, 19), Title, HorizontalAlignment.Left, -1, 16, Colors.White);
-        for (int y = 0; y < g.H; y++) for (int x = 0; x < g.W; x++) { var r = new Rect2(x * Cell + 1, 26 + y * Cell + 1, Cell - 2, Cell - 2); DrawRect(r, new Color(.08f, .09f, .11f, .92f)); DrawRect(r, Border, false, 1); }
+        for (int y = 0; y < g.H; y++) for (int x = 0; x < g.W; x++) { var r = new Rect2(x * Cell + 1, 26 + y * Cell + 1, Cell - 2, Cell - 2); DrawRect(r, new Color("12202a88")); DrawRect(r, Border, false, 1); }
         foreach (var st in g.L)
         {
             if (st == drag && moved) continue;
             var (w, h) = Grid.Dim(st); var r = new Rect2(st.X * Cell + 2, 26 + st.Y * Cell + 2, w * Cell - 4, h * Cell - 4);
             ItemDraw.Draw(this, r, st, font);
-            if (st == Selected) DrawRect(r.Grow(2), Colors.White, false, 3);
+            if (Match != null && !Match(st)) DrawRect(r, new Color("071018c9"));
+            if (st == Selected || st == Tip?.Cur)
+            {
+                DrawRect(r.Grow(1), Wing.Mint, false, 1.5f);
+                var p = r.Position;
+                DrawColoredPolygon(new Vector2[]{p,p+new Vector2(11,0),p+new Vector2(0,11)}, Wing.Mint);
+            }
         }
         // 끄는 중: 놓일 자리를 초록/빨강으로, 아이템은 마우스를 따라간다
         if (drag != null && moved)
@@ -210,7 +193,7 @@ public partial class GridView : Control
             if (GetRect().HasPoint(mp + Position) || new Rect2(Vector2.Zero, Size).HasPoint(mp))
             {
                 var c = CellAt(mp) - grab; bool ok = g.Free(c.X, c.Y, w, h, drag) && (Accept == null || Accept(drag));
-                var under = g.At(c.X + grab.X, c.Y + grab.Y); if (under != null && under != drag && under.Item == drag.Item && Items.Max(drag.Item) > 1) ok = true;
+                var under = g.At(c.X + grab.X, c.Y + grab.Y); if (under != null && under != drag && under.Item == drag.Item && under.N < Items.Max(drag.Item) && (Accept == null || Accept(drag))) ok = true;
                 DrawRect(new Rect2(c.X * Cell, 26 + c.Y * Cell, w * Cell, h * Cell), ok ? new Color(.3f, 1, .4f, .3f) : new Color(1, .3f, .3f, .3f));
             }
             if (dragFrom == this)
@@ -224,80 +207,10 @@ public partial class GridView : Control
     }
 }
 
-// 아이템 설명 풍선
-public partial class Tip : Control
+// Non-owning hover state shared by cargo, cache and the detail panel.
+public sealed class Tip
 {
-    public Stack Cur; public string Extra = ""; Font font;
-    public override void _Ready() { MouseFilter = MouseFilterEnum.Ignore; font = ThemeDB.FallbackFont; ZIndex = 50; }
-    public override void _Process(double d) => QueueRedraw();
-    public override void _Draw()
-    {
-        if (Cur == null || GridView.Dragging) return; var p = GetLocalMousePosition() + new Vector2(18, 10); var vs = GetViewportRect().Size;
-        bool wp = Items.IsPart(Cur.Item) && Items.Part(Cur.Item).Wpn != Wpn.None; float th = wp ? 190 : 130, tw = wp ? 430 : 300;
-        if (p.X + tw > vs.X) p.X -= tw + 30; if (p.Y + th > vs.Y) p.Y -= th + 10;
-        int rar = Items.Rar(Cur.Item); var (gw, gh) = Items.Size(Cur.Item);
-        DrawRect(new Rect2(p, new Vector2(tw, th)), new Color(.04f, .05f, .07f, .96f)); DrawRect(new Rect2(p, new Vector2(tw, th)), Items.RarCol[rar], false, 2);
-        DrawString(font, p + new Vector2(10, 24), Items.Name(Cur), HorizontalAlignment.Left, 280, 18, Items.RarCol[rar]);
-        DrawString(font, p + new Vector2(10, 46), $"{Items.RarName[rar]}   크기 {gw}x{gh}   무게 {Items.Wt(Cur.Item) * Cur.N:0.0}   가치 {Items.Val(Cur) * Cur.N}", HorizontalAlignment.Left, tw - 20, 14, Colors.White);
-        DrawMultilineString(font, p + new Vector2(10, 68), Items.Desc(Cur.Item) + (Extra != "" ? "\n" + Extra : "") + (!Items.IsPart(Cur.Item) && Main.I.Raid == null ? $"\n창고 보유: {Main.S.StashGrid.Count(Cur.Item)}개" : ""), HorizontalAlignment.Left, tw - 20, 13, 8, new Color(.8f, .8f, .8f));
-    }
-}
-
-// 출격 중 가방/수색 화면. 열려 있는 동안에도 세상은 멈추지 않는다
-public partial class BagUi : Control
-{
-    public Raid Raid; public Raid.Cont Cont; GridView bag, safe; InvGrid cont; Tip tip; Font font;
-    public override void _Ready()
-    {
-        SetAnchorsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; Visible = false; font = ThemeDB.FallbackFont;
-        tip = new Tip();
-        bag = new GridView { Src = () => Raid.Me.Bag, Cell = 56, Title = "가방", Tip = tip, Clicked = BagClick };
-        safe = new GridView { Src = () => Raid.Me.Safe, Cell = 56, Title = "안전 주머니", Tip = tip, Clicked = BagClick, Accept = st => Items.SafeOk(st.Item), Border = new Color(1, .8f, .2f, .8f) };
-        cont = new InvGrid { Src = () => Cont?.Items ?? Array.Empty<Stack>(), Cols = 4, Tip = tip, Hidden = i => Cont != null && Cont.Reveal[i] > 0, Clicked = (i, b) => { if (b == MouseButton.Left && Cont != null) Raid.TryTake(Cont, i); } };
-        AddChild(bag); AddChild(safe); AddChild(cont); AddChild(tip); tip.SetAnchorsPreset(LayoutPreset.FullRect);
-    }
-    public void Open(Raid.Cont c)
-    {
-        Cont = c; Visible = true; bag.Selected = safe.Selected = null; Input.MouseMode = Input.MouseModeEnum.Visible;
-        if (c != null && !c.Searched) { c.Searched = true; float acc = 0; for (int i = 0; i < c.Reveal.Length; i++) { if (c.Items[i] != null) acc += Items.SearchTime(c.Items[i].Item); c.Reveal[i] = acc; } }   // 귀한 것일수록 찾는 데 오래 걸린다
-    }
-    public void Close() { if (!Visible) return; Visible = false; Cont = null; tip.Cur = null; if (Raid.Me != null && !Raid.Me.Done) Input.MouseMode = Input.MouseModeEnum.Captured; }
-    public bool TakeAll()   // 하나라도 담으려 했으면 true
-    {
-        var c = Cont; if (c == null) return false; bool any = false; var sim = Raid.Me.Bag.Clone(); var simS = Raid.Me.Safe.Clone();
-        for (int i = 0; i < c.Items.Length; i++)
-        {
-            var st = c.Items[i]; if (st == null || c.Reveal[i] > 0) continue;
-            int left = sim.Add(st.Clone()); if (left > 0 && Items.SafeOk(st.Item)) left = simS.Add(new Stack { Item = st.Item, N = left, Lv = st.Lv });
-            if (left > 0) { Raid.Hud.Warn("가방에 자리가 없다"); continue; }
-            Main.Net.ReqTake(c.Id, i); any = true;
-        }
-        return any;
-    }
-    void BagClick(Stack st, MouseButton b)
-    {
-        if (st == null || b != MouseButton.Right) return; var me = Raid.Me;
-        if (st.Item == Items.Kit) me.UseKit();
-        else { Raid.Hud.Msg($"내려놓음: {Items.Name(st)} x{st.N}"); Main.Net.ReqDrop(me.GlobalPosition, new[] { st.Item }, new[] { st.N }); me.Bag.Remove(st); me.Safe.Remove(st); }   // 버린 것은 바닥에 남는다
-        tip.Cur = null;
-    }
-    public override void _Process(double d)
-    {
-        if (!Visible) return; var vs = GetViewportRect().Size;
-        if (Cont != null) { for (int i = 0; i < Cont.Reveal.Length; i++) if (Cont.Reveal[i] > 0) Cont.Reveal[i] -= (float)d; cont.Title = Raid.ContNames[Cont.Kind] + (Cont.Reveal.Any(r => r > 0) ? "  수색 중..." : ""); }
-        cont.Visible = Cont != null;
-        bag.Position = new Vector2(vs.X * .53f, vs.Y * .2f); safe.Position = bag.Position + new Vector2(bag.Need().X + 24, 0); cont.Position = new Vector2(vs.X * .47f - cont.Need().X, vs.Y * .2f);
-        QueueRedraw();
-    }
-    public override void _Draw()
-    {
-        var vs = GetViewportRect().Size; var me = Raid.Me;
-        DrawRect(new Rect2(vs.X * .16f, vs.Y * .13f, vs.X * .68f, vs.Y * .7f), new Color(.02f, .03f, .04f, .82f));
-        float bw = me.Bag.Weight + me.Safe.Weight, r = me.L.Ratio(bw);
-        DrawString(font, new Vector2(vs.X * .53f, vs.Y * .2f - 12), $"무게 {me.L.Weight + bw:0.0} / 적재 {me.L.Load:0}   칸 {me.Bag.Cells}/{me.Bag.W * me.Bag.H}   {(r > 1 ? "과적: 느려지고 EN을 더 먹는다" : "")}", HorizontalAlignment.Left, -1, 14, r > 1 ? new Color(1, .4f, .3f) : new Color(.8f, .8f, .8f));
-        string hint = Cont != null ? "상자: 좌클릭 한 칸씩 담기   C: 모두 담기, 한 번 더 C: 닫기   |   가방: 끌어서 옮기기(끄는 중 R 회전)   Tab/Esc: 닫기" : "끌어서 옮기기(끄는 중 R: 돌리기, 같은 재료 위에 놓으면 쌓임)   우클릭: 사용/내려놓기   금색 = 죽어도 남는 안전 주머니   Tab·C: 닫기";
-        DrawString(font, new Vector2(vs.X * .16f, vs.Y * .83f - 14), hint, HorizontalAlignment.Center, vs.X * .68f, 15, new Color(1, 1, .7f));
-    }
+    public Stack Cur;
 }
 
 public partial class Hud : Control
@@ -306,7 +219,7 @@ public partial class Hud : Control
     readonly List<(Vector3 p, string s, Color c, float t)> nums = new();
     readonly List<(Vector3 p, float t)> hurts = new();
     public void HurtFrom(Vector3 src) { hurts.Add((src, .9f)); if (hurts.Count > 8) hurts.RemoveAt(0); }
-    float hitT, kick, age, warnT, bannerT; bool hitWeak; string warn = "", banner = "", bannerSub = ""; Button back; Font font;
+    float hitT, kick, age, warnT, bannerT; bool hitWeak; string warn = "", banner = "", bannerSub = ""; Font font;
     public void Msg(string s) { msgs.Add((s, 4.5f)); if (msgs.Count > 6) msgs.RemoveAt(0); }
     public void Warn(string s) { warn = s; warnT = 1.6f; }
     public void ZoneBanner(string name, string sub) { banner = name; bannerSub = sub; bannerT = 4; }
@@ -320,11 +233,12 @@ public partial class Hud : Control
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; font = ThemeDB.FallbackFont;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore; Theme = Wing.Skin; font = Wing.Font;
+        scrim = Wing.Shade(this, new Color("09131af7"));
+        scrim.Visible = false;
         Bag = new BagUi { Raid = Raid }; AddChild(Bag);
-        back = new Button { Text = "대기실로 돌아가기", Visible = false, CustomMinimumSize = new Vector2(320, 60) };
-        back.AddThemeFontSizeOverride("font_size", 24); AddChild(back);
-        back.Pressed += () => Main.I.ShowHub();
+        Panels = new RaidPanels { Raid = Raid }; AddChild(Panels);
     }
     public override void _Process(double d)
     {
@@ -333,55 +247,18 @@ public partial class Hud : Control
         for (int i = hurts.Count - 1; i >= 0; i--) { hurts[i] = (hurts[i].p, hurts[i].t - dt); if (hurts[i].t <= 0) hurts.RemoveAt(i); }
         for (int i = picks.Count - 1; i >= 0; i--) { picks[i] = (picks[i].st, picks[i].t - dt); if (picks[i].t <= 0) picks.RemoveAt(i); }
         for (int i = nums.Count - 1; i >= 0; i--) { var n = nums[i]; nums[i] = (n.p + Vector3.Up * dt * 1.5f, n.s, n.c, n.t - dt); if (n.t <= 0) nums.RemoveAt(i); }
-        var me = Raid.Me; bool showBack = me != null && me.Done && Raid.AllDone;
-        var vs = GetViewportRect().Size; back.Visible = showBack; back.Position = new Vector2(vs.X / 2 - 160, vs.Y * .76f);
+        Panels.UpdateState();
+        scrim.Visible = OverlayOpen;
+        scrim.Color = Panels.Menu ? new Color("09131abe") : new Color("0b151ceb");
         QueueRedraw();
     }
-    // 롤 스킬칸처럼 화면 아래 가운데에 무기·기술 칸을 늘어놓고, 칸마다 누를 키를 적는다
-    void SkillBar(Player me, float cx, float H)
-    {
-        const float sz = 62, gap = 14, top = 112 + sz;   // 칸 윗변 = H - top
-        var white = Colors.White; var dim = new Color(.55f, .55f, .55f);
-        string Cdt(float c) => c >= 10 ? $"{c:0}" : $"{c:0.0}";
-        var slots = new List<(string key, string name, int part, string sub, float cd, bool off)>();
-        string[] hk = { "좌클릭", "F" };
-        for (int h = 0; h < 2; h++)
-        {
-            var hs = me.Hands[h]; int pid = Array.IndexOf(Db.Parts, me.L.D[5 + h]);
-            if (hs.W == null) { slots.Add((hk[h], "없음", -1, "", 0, true)); continue; }
-            string sub = hs.Charge > 0 ? $"충전 {hs.Charge / hs.W.ChargeTime * 100:0}%" : hs.Gun || hs.W.Saw ? (hs.W.HeatPer > 0 ? (hs.Overheat ? "과열" : $"열 {hs.Heat:0}%") : hs.ReloadT > 0 ? "장전 중" : $"{hs.Mag}/{hs.W.Mag}") : "근접";
-            slots.Add((hk[h], hs.W.Name, pid, sub, hs.Gun ? (hs.ReloadT > 0 ? hs.ReloadT : 0) : hs.Cd, hs.Overheat));
-        }
-        string[] sk = { "E", "Q" };
-        for (int k = 0; k < 2; k++) { var w = me.Shoulder(k); int pid = Array.IndexOf(Db.Parts, me.L.D[7 + k]); string ss = me.LcT[k] >= 0 ? "충전" : me.ShieldT[k] > 0 ? $"방어 {me.ShieldT[k]:0.0}" : me.DroneT[k] > 0 ? $"드론 {me.DroneT[k]:0}" : ""; slots.Add((sk[k], w != null ? w.Name : "없음", w != null ? pid : -1, ss, w != null ? me.CdS[k] : 0, w == null)); }
-        int kits = me.Bag.Count(Items.Kit) + me.Safe.Count(Items.Kit);
-        bool passive = me.L.Expansion == 40;
-        slots.Add(("G", Db.Parts[me.L.Expansion].Name, -2, passive ? (me.PulseLeft > 0 ? "대기" : "사용됨") : $"x{me.PulseLeft}", passive ? 0 : me.CdG, me.PulseLeft <= 0));
-        slots.Add(("T", "수리 키트", -3, $"x{kits}", 0, kits <= 0));
-        float total = slots.Count * sz + (slots.Count - 1) * gap + 14, x = cx - total / 2, y = H - top;
-        DrawRect(new Rect2(x - 8, y - 22, total + 16, sz + 30), new Color(0, 0, 0, .45f));
-        for (int i = 0; i < slots.Count; i++)
-        {
-            if (i == 4) x += 14;   // 무기 넷 | 기술 셋 사이를 조금 띄운다
-            var (key, name, part, sub, cd, off) = slots[i]; var r = new Rect2(x, y, sz, sz);
-            DrawRect(r, new Color(.08f, .1f, .13f, .9f));
-            if (part >= 0) { var t = IconCache.Get(part); if (t != null) DrawTextureRect(t, r.Grow(-3), false, off ? new Color(1, 1, 1, .35f) : Colors.White); }
-            else if (part == -2) { DrawArc(r.GetCenter(), 17, 0, Mathf.Tau, 24, new Color(.5f, .9f, 1), 3); DrawArc(r.GetCenter(), 8, 0, Mathf.Tau, 16, new Color(.5f, .9f, 1), 2); }
-            else if (part == -3) { DrawRect(new Rect2(r.GetCenter() - new Vector2(5, 16), new Vector2(10, 32)), new Color(.3f, .9f, .5f)); DrawRect(new Rect2(r.GetCenter() - new Vector2(16, 5), new Vector2(32, 10)), new Color(.3f, .9f, .5f)); }
-            else if (part == -4) { DrawArc(r.GetCenter(), 15, -.6f, 4.4f, 20, new Color(1, .85f, .5f), 3); DrawLine(r.GetCenter() + new Vector2(15, -9), r.GetCenter() + new Vector2(15, 2), new Color(1, .85f, .5f), 3); }
-            if (cd > 0) { DrawRect(r, new Color(0, 0, 0, .6f)); Txt(Cdt(cd), x, y + sz / 2 + 8, 20, white, HorizontalAlignment.Center, sz); }
-            DrawRect(r, off ? new Color(.3f, .3f, .3f) : cd > 0 ? new Color(.4f, .4f, .45f) : new Color(.55f, .75f, .9f), false, 2);
-            // 키 이름: 칸 위 가운데 노란 딱지
-            float kw = key.Length > 1 ? 44 : 22; DrawRect(new Rect2(x + sz / 2 - kw / 2, y - 18, kw, 17), new Color(.95f, .78f, .25f));
-            Txt(key, x + sz / 2 - kw / 2, y - 4, 13, new Color(.1f, .08f, .05f), HorizontalAlignment.Center, kw);
-            if (sub != "") Txt(sub, x + 2, y + sz - 4, 12, off ? new Color(1, .4f, .3f) : white, HorizontalAlignment.Right, sz - 6);
-            string shortName = name.Contains(' ') ? name.Substring(name.LastIndexOf(' ') + 1) : name; Txt(shortName, x - 6, y + sz + 13, 12, off ? dim : new Color(.85f, .9f, 1), HorizontalAlignment.Center, sz + 12);
-            x += sz + gap;
-        }
-    }
-
     void Txt(string s, float x, float y, int size, Color c, HorizontalAlignment al = HorizontalAlignment.Left, float w = -1)
-    { DrawString(font, new Vector2(x + 1, y + 1), s, al, w, size, new Color(0, 0, 0, .7f * c.A)); DrawString(font, new Vector2(x, y), s, al, w, size, c); }
+    {
+        var p = new Vector2(x, y);
+        var face = size >= 16 ? Wing.Strong : font;
+        DrawStringOutline(face, p, s, al, w, size, 4, new Color(.01f,.04f,.06f,.7f * c.A));
+        DrawString(face, p, s, al, w, size, c);
+    }
     void Bar(float x, float y, float w, float h, float f, Color c)
     { DrawRect(new Rect2(x - 2, y - 2, w + 4, h + 4), new Color(0, 0, 0, .55f)); DrawRect(new Rect2(x, y, w * Mathf.Clamp(f, 0, 1), h), c); }
 
@@ -390,35 +267,15 @@ public partial class Hud : Control
     { var to = world - me.GlobalPosition; float a = Mathf.Atan2(to.X, -to.Z) - Mathf.Atan2(-Mathf.Sin(me.Yaw), Mathf.Cos(me.Yaw)); return Mathf.Wrap(a, -Mathf.Pi, Mathf.Pi); }
     void DirArc(Player me, Vector3 world, float r, Color c, float w, float half = .22f)
     { var vs = GetViewportRect().Size; float a = -Mathf.Pi / 2 + Bearing(me, world); DrawArc(vs / 2, r, a - half, a + half, 10, c, w); }
-    void DrawMap(Player me, float W, float H)
-    {
-        float s = Mathf.Min(W, H) * .72f, x0 = W / 2 - s / 2, y0 = H / 2 - s / 2, k = s / 1000f; Vector2 P(float x, float z) => new Vector2(x0 + (x + 500) * k, y0 + (z + 500) * k);
-        DrawRect(new Rect2(x0 - 10, y0 - 40, s + 20, s + 90), new Color(.02f, .03f, .05f, .92f));
-        Txt("작전 지도   (M: 닫기)", x0, y0 - 14, 20, Colors.White);
-        (Rect2 r, Color c, int z)[] zs = { (City.Tower, new Color(.3f, .5f, .7f), 1), (City.Roofs, new Color(.6f, .6f, .25f), 2), (City.Sewer, new Color(.3f, .6f, .45f), 3) };
-        DrawRect(new Rect2(x0, y0, s, s), new Color(.2f, .2f, .2f, .6f));
-        foreach (var (r, c, z) in zs)
-        {
-            var a = P(r.Position.X, r.Position.Y); var sz = r.Size * k; DrawRect(new Rect2(a, sz), c with { A = .35f }); DrawRect(new Rect2(a, sz), c, false, 2);
-            Txt($"{City.ZoneNames[z]}  위험 {City.ZoneDanger[z]}/5", a.X + 6, a.Y + 20, 15, Colors.White); Txt(City.ZoneLoot[z], a.X + 6, a.Y + 38, 12, new Color(1, .9f, .6f), HorizontalAlignment.Left, sz.X - 10);
-        }
-        DrawCircle(P(0, 0), City.CraterR * k, new Color(.7f, .2f, .2f, .4f)); Txt("모함 분화구  위험 5/5", P(0, 0).X - 80, P(0, 0).Y, 14, Colors.White, HorizontalAlignment.Center, 160);
-        foreach (var ex in Raid.Exits)
-        {
-            var c = ex.State == 3 ? new Color(.5f, .3f, .3f) : ex.State == 2 ? new Color(1, 1, .3f) : ex.State == 1 ? new Color(1, .6f, .2f) : new Color(.4f, 1, .5f); var p = P(ex.Pos.X, ex.Pos.Z);
-            DrawRect(new Rect2(p - new Vector2(6, 6), new Vector2(12, 12)), c); Txt(ex.Name.Replace("탈출: ", "") + (ex.State == 3 ? " 마감" : ex.State == 0 ? $" {Mathf.Max(0, ex.CloseAt - Raid.Time) / 60:0.0}분" : ""), p.X + 10, p.Y + 19, 13, c);
-        }
-        foreach (var a in Raid.Avatars.Values) if (!a.Done) DrawCircle(P(a.GlobalPosition.X, a.GlobalPosition.Z), 5, new Color(.5f, 1, .7f));
-        if (Raid.Ping.HasValue && Raid.Time - Raid.Ping.Value.t < 12) { var p = P(Raid.Ping.Value.p.X, Raid.Ping.Value.p.Z); DrawArc(p, 8, 0, Mathf.Tau, 12, new Color(.3f, .9f, 1), 2.5f); }
-        var mp = P(me.GlobalPosition.X, me.GlobalPosition.Z); var f = new Vector2(-Mathf.Sin(me.Yaw), -Mathf.Cos(me.Yaw)); var rt = new Vector2(-f.Y, f.X);
-        DrawColoredPolygon(new[] { mp + f * 12, mp - f * 6 + rt * 7, mp - f * 6 - rt * 7 }, Colors.White);
-        Txt("흰 화살표: 나   초록 점: 동료   네모: 탈출 지점(남은 호출 시간)   하늘색 고리: 핑(V)", x0, y0 + s + 26, 14, new Color(.8f, .8f, .8f));
-    }
-
     public override void _Draw()
     {
         var me = Raid.Me; if (me == null || me.Cam == null) return;
+        if (OverlayOpen) return;
         var vs = GetViewportRect().Size; float W = vs.X, H = vs.Y, cx = W / 2, cy = H / 2; var cam = me.Cam; var white = Colors.White;
+        // Edge-only contrast wash keeps the 3D play area clear.
+        var dark = new Color("06101ab8"); var clear = dark with { A = 0 };
+        DrawPolygon(new Vector2[] { new(0,0), new(W,0), new(W,139), new(0,139) }, new[] { dark, dark, clear, clear });
+        DrawPolygon(new Vector2[] { new(0,H-240), new(W,H-240), new(W,H), new(0,H) }, new[] { clear, clear, dark, dark });
         if (me.HurtT > 0) DrawRect(new Rect2(0, 0, W, H), new Color(1, 0, 0, me.HurtT * .5f));
         float sp = me.Speed; if (sp > 12)
         {   // 속도선
@@ -434,31 +291,12 @@ public partial class Hud : Control
         {
             // 조준점: 조준(우클릭) 중엔 좁아진다
             float g = (me.Aiming ? 3 : 9) + kick * 12 + (me.Aiming ? 0 : Mathf.Min(10, sp * .2f)); var cc = hitT > 0 ? (hitWeak ? new Color(1, .8f, .2f) : new Color(1, .3f, .2f)) : white;
-            DrawLine(new Vector2(cx - g - 8, cy), new Vector2(cx - g, cy), cc, 2); DrawLine(new Vector2(cx + g, cy), new Vector2(cx + g + 8, cy), cc, 2);
-            DrawLine(new Vector2(cx, cy - g - 8), new Vector2(cx, cy - g), cc, 2); DrawLine(new Vector2(cx, cy + g), new Vector2(cx, cy + g + 8), cc, 2);
+            DrawPolyline(new Vector2[] { new(cx-g-19,cy-6), new(cx-g-8,cy), new(cx-g,cy) }, cc, 2, true);
+            DrawPolyline(new Vector2[] { new(cx+g+19,cy-6), new(cx+g+8,cy), new(cx+g,cy) }, cc, 2, true);
+            DrawPolyline(new Vector2[] { new(cx-9,cy+g+4), new(cx,cy+g+9), new(cx+9,cy+g+4) }, Wing.Mint, 2, true);
             DrawCircle(new Vector2(cx, cy), 1.5f, cc);
             if (hitT > 0) { float h = 10; foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) }) DrawLine(new Vector2(cx + sx * h, cy + sy * h), new Vector2(cx + sx * (h + 7), cy + sy * (h + 7)), cc, 2.5f); }
-            // 조준점 둘레 고리: 왼쪽 = 좌클릭 손(오른손), 오른쪽 = F 손(왼손), 아래 = 부스트 킥. 총이면 남은 탄, 칼이면 재사용
-            var cen = new Vector2(cx, cy);
-            float HandFrac(HandSt hs, out bool ready)
-            {
-                ready = true; if (hs.W == null) return 0;
-                if (hs.Blade) { ready = hs.Cd <= 0; return hs.Cd > 0 ? 1 - Mathf.Clamp(hs.Cd / hs.W.Cd, 0, 1) : 1; }
-                if (hs.ReloadT > 0) { ready = false; return hs.ReloadP; }
-                if (hs.W.HeatPer > 0) { ready = !hs.Overheat; return 1 - hs.Heat / 100; }
-                return (float)hs.Mag / hs.W.Mag;
-            }
-            for (int h = 0; h < 2; h++)
-            {
-                var hs = me.Hands[h]; if (hs.W == null) continue;
-                float fr = HandFrac(hs, out bool rd), a0 = h == 0 ? Mathf.Pi * .72f : -Mathf.Pi * .28f, a1 = h == 0 ? Mathf.Pi * 1.28f : Mathf.Pi * .28f;
-                var col = !rd ? new Color(.6f, .6f, .6f) : hs.Blade ? new Color(.4f, 1, .9f) : new Color(1, .8f, .3f);
-                DrawArc(cen, 30, a0, a1, 14, new Color(0, 0, 0, .4f), 4);
-                if (fr > 0) { if (h == 0) DrawArc(cen, 30, a1 - (a1 - a0) * fr, a1, 14, col, 3); else DrawArc(cen, 30, a0, a0 + (a1 - a0) * fr, 14, col, 3); }
-                Txt(h == 0 ? "L" : "F", h == 0 ? cx - 44 : cx + 36, cy + 5, 11, col with { A = .8f });
-            }
-            float fk = me.CdK > 0 ? 1 - Mathf.Clamp(me.CdK / T.KickCd, 0, 1) : 1;
-            if (fk < 1) DrawArc(cen, 30, Mathf.Pi * .5f - .35f, Mathf.Pi * .5f - .35f + .7f * fk, 8, new Color(1, .6f, .3f), 3);
+            if (me.CdK > 0) Wing.Meter(this, cx - 14, cy + 26, 28, 2, 1 - me.CdK / T.KickCd, Wing.Gold);
             // 위협 고리: 빨강 = 30m 안의 유도 미사일, 노랑 = 나를 겨눈 레이저·주포, 붉은 쐐기 = 방금 맞은 방향
             bool aimed = false;
             foreach (var p in Raid.EProjs)
@@ -481,16 +319,7 @@ public partial class Hud : Control
                 Txt(t.Staggered ? "스태거! 직격 보정: 지금 근접(F)" : weak.Length > 0 ? "약점: " + string.Join(", ", weak) : "", cx - bw / 2, by + 40, 14, t.Staggered ? white : new Color(1, .8f, .2f), HorizontalAlignment.Center, bw);
                 foreach (var p in t.Parts) if (p.Kind != 0 && !p.Broken && !cam.IsPositionBehind(p.Area.GlobalPosition)) DrawArc(cam.UnprojectPosition(p.Area.GlobalPosition), 7, 0, Mathf.Tau, 12, new Color(1, .8f, .2f, .8f), 1.5f);
             }
-            // AP / EN
-            Bar(cx - 220, H - 88, 440, 5, me.StaggerT > 0 ? 1 : me.Imp / me.L.Stability, me.StaggerT > 0 ? white : new Color(1, .7f, .1f));
-            if (me.StaggerT > 0) Txt("스태거", cx - 100, H - 222, 18, white, HorizontalAlignment.Center, 200);
-            Bar(cx - 220, H - 74, 440, 16, me.Ap / me.L.MaxAp, new Color(.3f, .85f, .5f)); Txt($"AP {me.Ap:0}", cx - 216, H - 61, 14, white);
-            // 재생 쉴드: AP 막대 위에 겹쳐 그린다(맞으면 번쩍, 다 깎이면 빈 테두리)
-            if (me.Shield > 0) DrawRect(new Rect2(cx - 220, H - 74, 440 * me.Shield / me.L.ShieldMax, 16), me.ShieldHit > 0 ? new Color(1, 1, 1, .75f) : new Color(.35f, .8f, 1, .55f));
-            else DrawRect(new Rect2(cx - 220, H - 74, 440, 16), new Color(.35f, .8f, 1, .25f + .2f * Mathf.Sin(age * 10)), false, 2);
-            Txt($"쉴드 {me.Shield:0}" + (me.BarrierHp > 0 ? $"   장막 {me.BarrierHp:0}" : ""), cx + 60, H - 61, 14, new Color(.6f, .9f, 1), HorizontalAlignment.Right, 156);
-            Bar(cx - 220, H - 50, 440, 10, me.En / me.L.EnMax, me.Exhausted ? new Color(.9f, .2f, .2f) : new Color(.3f, .7f, 1f));
-            if (me.Exhausted) Txt("EN 고갈: 착지해서 회복", cx - 100, H - 222, 16, new Color(1, .4f, .3f), HorizontalAlignment.Center, 200);
+            DrawStatus(me, W, H);
             if (me.Aiming) { var wd = me.Hands[0].Gun ? me.Hands[0].W : me.Hands[1].Gun ? me.Hands[1].W : null; float dist = me.Target != null && me.TargetT > 2.3f ? me.Target.Aim.DistanceTo(me.Center) : -1; if (dist > 0 && wd != null) { float k = me.L.AimRange / 140f; Txt(dist <= wd.Ideal * k ? $"{dist:0}m 이상 거리" : dist <= wd.Eff * k ? $"{dist:0}m 유효" : $"{dist:0}m 도탄", cx - 60, cy - 30, 14, dist <= wd.Ideal * k ? new Color(.5f, 1, .6f) : dist <= wd.Eff * k ? new Color(1, .9f, .4f) : new Color(.6f, .6f, .6f), HorizontalAlignment.Center, 120); } }
             // 무기 칸이 붙는 조준점 옆 탄수·과열·장전 표시
             for (int h = 0; h < 2; h++)
@@ -506,16 +335,10 @@ public partial class Hud : Control
                     DrawRect(new Rect2(rx + rw * hs.ReloadP - 1.5f, ry - 3, 3, 14), Colors.White);
                     if (h == 0 || !me.Hands[0].Gun || me.Hands[0].ReloadT <= 0) Txt(hs.ArState == 2 ? "걸림!" : "R: 흰 구간에서 바로 장전", rx, ry + 26, 13, hs.ArState == 2 ? new Color(1, .4f, .3f) : new Color(1, 1, 1, .8f), HorizontalAlignment.Center, rw);
                 }
-                else Txt($"{hs.Mag}", bx, cy + 44, 15, hs.Mag <= hs.W.Mag / 4 ? new Color(1, .5f, .3f) : white);
             }
             if (me.ChargeHand >= 0) Bar(cx - 30, cy + 34, 60, 4, me.ChargeT / me.Hands[me.ChargeHand].W.ChargeTime, new Color(.4f, 1, .9f));
-            SkillBar(me, cx, H);
             if (arT > 0) Txt(arOk ? "완벽 장전!" : "장전 실패", cx - 100, cy - 90, 24, (arOk ? new Color(1, .9f, .3f) : new Color(1, .4f, .3f)) with { A = Mathf.Min(1, arT * 3) }, HorizontalAlignment.Center, 200);
             if (dodgeT > 0) Txt("회피!", cx - 100, cy - 60, 26, new Color(.5f, 1, 1, Mathf.Min(1, dodgeT * 3)), HorizontalAlignment.Center, 200);
-            float ratio = me.L.Ratio(me.Bag.Weight + me.Safe.Weight); int used = me.Bag.Cells, cap = me.Bag.W * me.Bag.H;
-            Txt($"{sp * 3.6f:0} km/h", W - 220, H - 110, 26, white);
-            Txt($"적재 {me.L.Weight + me.Bag.Weight + me.Safe.Weight:0.0} / {me.L.Load:0}", W - 220, H - 82, 16, ratio > 1 ? new Color(1, .4f, .3f) : white);
-            Txt($"가방 {used}/{cap}칸  (Tab)", W - 220, H - 60, 16, used >= cap ? new Color(1, .4f, .3f) : white);
             for (int i = 0; i < picks.Count; i++) { var st = picks[i].st; Txt($"+ {Items.Name(st)} x{st.N}", W - 300, H - 160 - i * 22, 16, Items.RarCol[Items.Rar(st.Item)] with { A = Mathf.Min(1, picks[i].t) }); }
             if (Raid.PromptAt is Vector3 pa && !Bag.Visible && !cam.IsPositionBehind(pa))
             {   // 상호작용할 수 있는 물건 위에 [C] 딱지
@@ -538,7 +361,7 @@ public partial class Hud : Control
             if (me.Downed) Txt($"쓰러짐: 동료가 C로 소생시킬 수 있다 ({me.DownT:0}초)", cx - 300, cy - 80, 26, new Color(1, .5f, .4f), HorizontalAlignment.Center, 600);
             if (bannerT > 0 && !Bag.Visible) { float a = Mathf.Min(1, bannerT); DrawRect(new Rect2(0, H * .22f - 40, W, 80), new Color(0, 0, 0, .45f * a)); Txt(banner, cx - 400, H * .22f, 36, new Color(1, 1, 1, a), HorizontalAlignment.Center, 800); Txt(bannerSub, cx - 400, H * .22f + 30, 17, new Color(1, .9f, .6f, a), HorizontalAlignment.Center, 800); }
             bool helpOn = Input.IsKeyPressed(Key.F1) && !Bag.Visible;
-            if (!helpOn && !Bag.Visible) Txt("F1 꾹: 조작법", 24, H - 30, 14, new Color(.8f, .9f, 1, age < 20 ? .9f : .45f));
+            if (!helpOn && age < 15) Txt("F1  조작법     P  메뉴", 55, H - 16, 13, Wing.Dim);
             if (helpOn)
             {
                 DrawRect(new Rect2(cx - 420, H * .2f - 40, 840, 6 * 30 + 64), new Color(.02f, .03f, .05f, .9f));
@@ -548,48 +371,10 @@ public partial class Hud : Control
                 for (int i = 0; i < help.Length; i++) Txt(help[i], cx - 400, H * .2f + 26 + i * 30, 17, new Color(.85f, .92f, 1));
             }
         }
-        float left = Mathf.Max(0, T.RaidSeconds - Raid.Time);
-        Txt($"{(int)left / 60:00}:{(int)left % 60:00}", cx - 60, 36, 28, left < 180 ? new Color(1, .4f, .3f) : white, HorizontalAlignment.Center, 120);
-        Txt(City.RoomAt(me.GlobalPosition) is string rm ? $"{City.ZoneNames[1]} · {rm}" : City.ZoneNames[City.Zone(me.GlobalPosition)], cx - 150, 58, 15, new Color(.8f, .8f, .8f), HorizontalAlignment.Center, 300);
-        float ey = 30;
-        DrawRect(new Rect2(W - 382, 10, 370, Raid.Exits.Count * 20 + 28), new Color(0, 0, 0, .45f)); Txt("탈출 지점", W - 370, 24, 12, new Color(.6f, .65f, .72f)); ey = 46;
-        foreach (var ex in Raid.Exits)
-        {
-            int st = Raid.ExState(ex); float dist = ex.Pos.DistanceTo(me.GlobalPosition);
-            float cl = Mathf.Max(0, ex.CloseAt - Raid.Time); string state = st == 0 ? (Raid.Time < ex.ReadyAt ? $"재호출 {ex.ReadyAt - Raid.Time:0}초" : $"호출 마감 {(int)cl / 60}:{(int)cl % 60:00}") : st == 1 ? $"유도 {ex.Prog:0}/{Raid.ArriveSec:0}초" : st == 2 ? $"탑승 가능! {ex.OpenLeft:0}초" : "마감";
-            if (st == 1 && dist < 60) { Bar(cx - 160, 212, 320, 10, ex.Prog / Raid.ArriveSec, dist < Raid.PadR ? new Color(1, .8f, .3f) : new Color(.6f, .3f, .3f)); Txt(dist < Raid.PadR ? $"수송기 유도 중  {ex.Prog:0}/{Raid.ArriveSec:0}초" : "패드로 돌아가라! 유도가 멈췄다", cx - 200, 242, 16, new Color(1, .9f, .5f), HorizontalAlignment.Center, 400); }
-            var c = st == 3 ? new Color(.6f, .4f, .4f) : st == 2 ? new Color(1, 1, .3f) : new Color(.5f, 1, .6f);
-            Txt($"{ex.Name.Replace("탈출: ", "")}  {dist:0}m  {state}", W - 370, ey, 15, c); ey += 20;
-            var wp = ex.Pos + Vector3.Up * 6;
-            if (st != 3 && !cam.IsPositionBehind(wp)) { var p = cam.UnprojectPosition(wp); DrawCircle(p, 5, c); Txt($"{dist:0}m", p.X - 60, p.Y - 10, 14, c, HorizontalAlignment.Center, 120); }
-        }
-        // 나침반 띠 + 위협 단계
-        {
-            float cw = 520, cy0 = 68; DrawRect(new Rect2(cx - cw / 2, cy0, cw, 16), new Color(0, 0, 0, .4f));
-            void Mark(float bearing, string s, Color c, int size = 13) { if (Mathf.Abs(bearing) > 1.5f) return; Txt(s, cx + bearing / 1.5f * cw / 2 - 40, cy0 + 13, size, c, HorizontalAlignment.Center, 80); }
-            string[] card = { "북", "동", "남", "서" }; Vector3[] cd = { new(0, 0, -1), new(1, 0, 0), new(0, 0, 1), new(-1, 0, 0) };
-            for (int i = 0; i < 4; i++) Mark(Bearing(me, me.GlobalPosition + cd[i] * 10), card[i], new Color(.8f, .8f, .8f));
-            foreach (var ex in Raid.Exits) if (ex.State != 3) Mark(Bearing(me, ex.Pos), "▼", ex.State == 2 ? new Color(1, 1, .3f) : new Color(.4f, 1, .5f), 15);
-            if (Raid.Ping.HasValue && Raid.Time - Raid.Ping.Value.t < 12)
-            {
-                var pp = Raid.Ping.Value.p; Mark(Bearing(me, pp), "◆", new Color(.3f, .9f, 1), 15);
-                if (!cam.IsPositionBehind(pp)) { var sp2 = cam.UnprojectPosition(pp); DrawArc(sp2, 9, 0, Mathf.Tau, 12, new Color(.3f, .9f, 1), 2.5f); Txt($"핑 {pp.DistanceTo(me.GlobalPosition):0}m", sp2.X - 60, sp2.Y - 14, 14, new Color(.3f, .9f, 1), HorizontalAlignment.Center, 120); }
-            }
-            int th = (int)(Raid.Time / Raid.HuntEvery); float nh = Raid.HuntEvery - Raid.Time % Raid.HuntEvery;
-            Txt($"위협 단계 {th}   다음 추적대 {(int)nh / 60}:{(int)nh % 60:00}", cx - 150, 104, 13, th >= 3 ? new Color(1, .5f, .4f) : new Color(.8f, .8f, .8f), HorizontalAlignment.Center, 300);
-        }
-        if (me.Done && me.Spectating != null && !Raid.AllDone) Txt($"관전 중: {Main.Net.Players.GetValueOrDefault(me.Spectating.Peer, "동료")}", cx - 200, H - 60, 22, new Color(.6f, 1, .7f), HorizontalAlignment.Center, 400);
-        if (Raid.MapOpen && !me.Done) DrawMap(me, W, H);
-        float ty = 30;
+        DrawNavigation(me, W);
+        float ty = 106;
         foreach (var a in Raid.Avatars.Values)
         { Txt($"{Main.Net.Players.GetValueOrDefault(a.Peer, "동료")}  {(a.Done ? "종료" : a.Downed ? "쓰러짐!" : $"{a.GlobalPosition.DistanceTo(me.GlobalPosition):0}m")}", 24, ty, 16, a.Downed ? new Color(1, .5f, .4f) : new Color(.6f, 1, .7f)); ty += 22; }
         for (int i = 0; i < msgs.Count; i++) Txt(msgs[i].s, cx - 300, H * .3f + i * 24, 17, new Color(1, 1, 1, Mathf.Min(1, msgs[i].t)), HorizontalAlignment.Center, 600);
-        if (me.Done)
-        {
-            DrawRect(new Rect2(cx - 380, H * .14f, 760, H * .6f), new Color(0, 0, 0, .8f));
-            var lines = Main.I.LastResult.Split('\n');
-            for (int i = 0; i < lines.Length && i < 18; i++) Txt(lines[i].TrimEnd(), cx - 340, H * .14f + 56 + i * 26, i == 0 ? 30 : 17, i == 0 ? new Color(1, 1, .6f) : white);
-            if (!Raid.AllDone) Txt("동료의 귀환을 기다리는 중...", cx - 300, H * .76f + 30, 20, white, HorizontalAlignment.Center, 600);
-        }
     }
 }

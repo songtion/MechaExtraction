@@ -18,8 +18,94 @@ func _initialize() -> void:
 func run() -> void:
 	test_field()
 	test_geometry()
+	test_damage()
+	await test_buildings()
 	print("AFTER_RAIN_NATIVE failures=", failures)
 	quit(1 if failures else 0)
+
+func test_buildings() -> void:
+	var world:RefCounted=ClassDB.instantiate(&"AfterRainBuildings")
+	var grid:RefCounted=ClassDB.instantiate(&"AfterRainPlumeGrid")
+	if not world or not grid:
+		check(false,"Missing building or plume module")
+		return
+	var size:=Vector3(8.,7.,8.)
+	var first:Dictionary=world.call("support",Vector3(4.,0.,4.),size,1.1)
+	check(not first.failed and first.lean.x>0 and first.lean.z>0,"Lost corner should produce a moment")
+	var second:Dictionary=world.call("support",Vector3(4.,0.,-4.),size,1.1)
+	check(second.failed and second.lean.x>0 and absf(second.lean.z)<.01,"Lost edge should tilt the core")
+	var podium:RefCounted=ClassDB.instantiate(&"AfterRainBuildings")
+	var heavy:Dictionary
+	for i in 4:
+		heavy=podium.call("support",Vector3(32.,.8,150.),Vector3(300.,15.,300.),2.38)
+	check(not heavy.failed,"Localized hits at one bay demolished the entire podium")
+	var test_root:=Node3D.new()
+	root.add_child(test_root)
+	var body:=StaticBody3D.new()
+	test_root.add_child(body)
+	var shape:=CollisionShape3D.new()
+	shape.set_meta("map_member",true)
+	shape.shape=BoxShape3D.new()
+	shape.shape.size=size
+	body.add_child(shape)
+	body.rotate_y(.5)
+	check(world.call("build",test_root)==1,"Rotated member not registered")
+	var initial:Image=grid.call("bake",test_root)
+	var center:=136*272+136
+	check(initial.get_pixel(center%1024,center/1024).g==1.,"Cold smoke grid")
+	var hit:=body.global_transform*Vector3(0.,-2.,4.)
+	for i in 3: world.call("submit",hit,body.global_basis.z,1.,-1,false,false)
+	var changes:Array=[]
+	for frame in 120:
+		await process_frame
+		changes.append_array(world.call("poll"))
+		if world.call("idle"): break
+	check(changes.size()==1 and shape.disabled,"Repeated hits failed to open a single hole")
+	if changes.size()==1:
+		var change:Dictionary=changes[0]
+		check(not change.gone and not change.parts.is_empty(),"Entire wall removed on first cut")
+		check(change.plume==0,"Plume index mismatch")
+		grid.call("replace",change.plume,change.pose,change.parts)
+		grid.call("poll")
+		grid.call("replace",change.plume,change.pose,PackedVector3Array())
+		var refresh:=0
+		for frame in 120:
+			await process_frame
+			var next:Image=grid.call("poll")
+			if not next: continue
+			refresh+=1
+			var count:=next.get_pixel(center%1024,center/1024).g
+			if refresh==1: check(count>0,"Partial shell missing from grid")
+			if refresh==2:
+				check(count==0.,"Removed structure still blocks smoke")
+				break
+		check(refresh==2,"Lost a smoke update during a worker job")
+	test_root.free()
+
+func test_damage():
+	if not ClassDB.class_exists(&"AfterRainDamage"):
+		check(false,"Missing AfterRainDamage")
+		return
+	var field:RefCounted=ClassDB.instantiate(&"AfterRainDamage")
+	var bays:RefCounted=ClassDB.instantiate(&"AfterRainDamage")
+	check(bays.call("impact",Vector3.ZERO,Vector3.BACK,1,2.,7)==0,"Missing first lite")
+	check(bays.call("impact",Vector3.RIGHT*.12,Vector3.BACK,1,1.,8)==1,"Broken through a mullion")
+	check(bays.call("impact",Vector3.RIGHT*.16,Vector3.BACK,1,1.,8)==1,"Failed to accumulate within a lite")
+	check(field.call("impact",Vector3.ZERO,Vector3.ZERO,1,1.)==-1,"Invalid impact accepted")
+	check(field.call("impact",Vector3.ZERO,Vector3.BACK,1,.8)==0,"No pane")
+	var image:Image=field.call("atlas")
+	var radius:=image.get_pixel(0,128).a
+	check(image.get_pixel(63,63).g==1. and image.get_pixel(64,64).g==1.,"Gap across cells")
+	check(field.call("impact",Vector3.RIGHT*.02,Vector3.BACK,1,2.)==0,"Failed merge")
+	image=field.call("atlas")
+	check(image.get_pixel(0,129).a==1. and image.get_pixel(0,128).a>radius,"Pane became a wall")
+	check(field.call("impact",Vector3.ZERO,Vector3.FORWARD,1,.8)==1,"Opposite wall merged")
+	check(field.call("impact",Vector3.ZERO,Vector3.BACK,2,1.)==2,"Different materials merged")
+	for i in range(3,128):
+		field.call("impact",Vector3(i*2.,0.,0.),Vector3.UP,4,1.)
+	image=field.call("atlas")
+	check(field.call("size")==128 and field.call("impact",Vector3(-128.,0.,0.),Vector3.UP,4,1.)==-1,"Capacity overrun")
+	check(image.get_pixel(0,129).a==1.,"Old pane restored")
 
 func test_field() -> void:
 	var field: RefCounted = ClassDB.instantiate(&"AfterRainField")

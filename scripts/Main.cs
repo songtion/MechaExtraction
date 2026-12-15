@@ -129,6 +129,7 @@ public partial class Main : Node
 	// 탈출/사망 정산
 	public string Settle(bool extracted, Grid bag, Grid safe, string reason)
 	{
+		Raid?.Hud?.Panels?.Record(extracted, bag, safe, reason);
 		var sb = new System.Text.StringBuilder(); var stash = S.StashGrid;
 		if (extracted)
 		{

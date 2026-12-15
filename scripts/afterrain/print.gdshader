@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded,blend_disabled;
 uniform sampler2D scene:hint_screen_texture,repeat_disable,filter_linear_mipmap;
 uniform vec2 gap;
+uniform vec3 travel = vec3(0.);
 uniform bool limestone = false;
 uniform bool foundry = false;
 uniform float overcast = 0.;
@@ -24,6 +25,20 @@ void fragment(){
     vec2 uv=SCREEN_UV;
     float lod=max(0.,log2(1./(1080.*SCREEN_PIXEL_SIZE.y)));
     vec3 src=textureLod(scene,uv,0.).rgb;
+    // Only expose the periphery during acceleration. The subject, reticle
+    // and separately composited HUD keep their full spatial resolution.
+    vec2 radial=uv-vec2(.5,.478);
+    float rush=travel.z*smoothstep(.198,.595,length(radial*vec2(1.17,1.)));
+    if(rush>.007){
+        vec2 stroke=(radial*vec2(.035,.053)+travel.xy*vec2(.026,.044))*rush;
+        vec3 streak=vec3(0.);
+        float jitter=dither(FRAGCOORD.xy);
+        for(int i=0;i<8;i++){
+            float u=(float(i)+jitter)*.125;
+            streak+=textureLod(scene,uv-stroke*u,.75*rush).rgb*(1.5-u);
+        }
+        src=mix(src,streak/(8.5-jitter),.82*sqrt(rush));
+    }
     vec3 avg=textureLod(scene,uv,lod+1.42).rgb;
     vec3 surround=textureLod(scene,uv,lod+4.2).rgb;
     vec3 veil=textureLod(scene,uv,lod+6.38).rgb;
@@ -41,18 +56,18 @@ void fragment(){
     if (limestone) {
         // Silver shadows, bone-white sun and a quiet olive midtone. Keep
         // hazard paint legible and let warm highlights roll back to white.
-        vec3 ink=vec3(.031,.043,.048);
-        vec3 paper=vec3(1.,.998,.964);
-        float value=mix(y,smoothstep(.018,1.05,y),.34);
+        vec3 ink=vec3(.023,.033,.044);
+        vec3 paper=vec3(1.,.997,.947);
+        float value=mix(y,smoothstep(.027,1.04,y),.465);
         col=mix(ink,paper,value);
-        col+=vec3(.012,.019,.004)*4.*y*(1.-y);
+        col+=vec3(.003,.019,.009)*4.*y*(1.-y);
         sat=.69+.06*contrast+.094*leaves+.16*amber;
         dye+=vec3(.018,.004,-.005)*leaves;
     }
     col+=dye*sat*(1.-.54*smoothstep(.66,.92,y));
     if(foundry) {
-        col=mix(vec3(.047,.038,.076),vec3(1.,.949,.887),mix(y,smoothstep(.02,1.,y),.34));
-        col+=dye*(.61+.27*amber)+vec3(.035,-.014,.009)*4.*y*(1.-y);
+        col=mix(vec3(.033,.039,.065),vec3(1.,.963,.905),mix(y,smoothstep(.021,1.023,y),.39));
+        col+=dye*(.67+.24*amber)+vec3(.026,-.003,.004)*4.*y*(1.-y);
     }
     float sunlit=smoothstep(.58,.89,lum(veil));
     col+=vec3(.044,.046,.043)*sunlit*(1.-col);
@@ -60,13 +75,14 @@ void fragment(){
     vec2 stepUV=(gap-uv)*.042;
     vec2 cursor=uv+stepUV*dither(FRAGCOORD.xy);
     float source=(1.-smoothstep(.12,.89,length(gap-uv)));
+    if(limestone || foundry) source=0.;
     for (int i=0;i<11 && source>0.;i++){
         halo+=smoothstep(.706,.958,lum(textureLod(scene,cursor,lod+2.6).rgb));
         cursor+=stepUV;
     }
-    col+=vec3(.93,.986,.87)*halo*.007*source*(1.-col)*(1.-overcast);
+    col+=vec3(1.,.965,.795)*halo*.0042*source*(1.-col)*(1.-overcast);
     float radiance=exp(-length((gap-uv)*vec2(1.7,1.))*13.)*sunlit;
-    col+=vec3(1.,1.,.857)*radiance*.27*(1.-overcast);
+    if(!limestone && !foundry) col+=vec3(1.,1.,.857)*radiance*.27*(1.-overcast);
     vec2 v=(uv-.5)*vec2(1.18,1.);
     col*=1.-.089*smoothstep(.148,.699,dot(v,v));
     col+=(dither(FRAGCOORD.xy)-.5)*.004;

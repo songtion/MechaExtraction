@@ -419,7 +419,8 @@ public static class Vfx
         var n = r["normal"].AsVector3(); var hp = r["position"].AsVector3();
         if (Play(parent, "impact", hp + n * .06f, n, size, Colors.White))
         {
-            Decal(parent, hp, n, .16f * size, .34f * size);
+            if (parent is not Raid { Effects: { } effects } || !effects.Call("handles_surface",hp,n).AsBool())
+                Decal(parent, hp, n, .16f * size, .34f * size);
             return;
         }
         Burst(parent, hp + n * .05f, n, 7, new Color(1, .8f, .35f), 9 * size, .06f, .28f, 50, -18, true);                       // 불꽃
@@ -456,7 +457,9 @@ public static class Vfx
             l.GetTree().CreateTimer(.12).Timeout += () => { if (GodotObject.IsInstanceValid(l)) l.QueueFree(); };
         }
         var g = parent.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(p + Vector3.Up * .3f, p + Vector3.Down * (1.5f + r * .4f), T.LWorld));
-        if (g.Count > 0) Decal(parent, g["position"].AsVector3(), g["normal"].AsVector3(), r * .5f, r * .9f);
+        if (g.Count > 0 && (parent is not Raid { Effects: { } effects } ||
+            !effects.Call("handles_surface",g["position"].AsVector3(),g["normal"].AsVector3()).AsBool()))
+            Decal(parent, g["position"].AsVector3(), g["normal"].AsVector3(), r * .5f, r * .9f);
     }
     public static void Dust(Node parent, Vector3 at, float size = 1, int n = 4)
     {

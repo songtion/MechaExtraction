@@ -41,15 +41,27 @@ public partial class Raid : Node3D
         restoreTaa = !viewport.UseTaa && RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
             && !args.Contains("--rain-legacy") && !args.Contains("--no-rain-taa");
         if (restoreTaa) viewport.UseTaa = true;
+        City.BreakableLots=!Main.Net.Online && !args.Contains("--rain-legacy") && ClassDB.ClassExists("AfterRainDamage") && ClassDB.ClassExists("AfterRainBuildings")
+            && RenderingServer.GetCurrentRenderingMethod()=="forward_plus" && RenderingServer.GetRenderingDevice()!=null
+            && !args.Contains("--no-rain-damage") && !args.Contains("--no-rain-fx");
         City.Build(this, Seed); City.Sky(this); Giant.Make(this);
-        if ((City.Map == 0 || City.Map == 2) && RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
+        if ((City.Map == 0 || City.Map == 2 || City.BreakableLots) && RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
             && RenderingServer.GetRenderingDevice() != null && !args.Contains("--rain-legacy") && !args.Contains("--no-rain-fx"))
         {
             Effects = (Node3D)GD.Load<GDScript>("res://scripts/afterrain/fx/effects.gd").New().AsGodotObject();
             Effects.Name = "RainEffects";
             AddChild(Effects);
+            if (City.BreakableLots) Effects.Call("install_towers",City.TowerLots.ToArray());
+            if (!args.Contains("--no-rain-collision"))
+            {
+                if (ClassDB.ClassExists("AfterRainPlumeGrid")) Effects.Call("bake_solids");
+                else Effects.Call("bind_solids",PlumeGrid.Bake(this)); // Stock editor compatibility.
+            }
             if (City.Map == 2) GetNode("Foundry").Call("ignite", Effects);
         }
+        if (RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
+            && !args.Contains("--rain-legacy") && !args.Contains("--no-rain-fx"))
+            AddChild(new MotionTrace { Name = "MotionTrace" });
         var rng = new Random(Seed * 31 + 7);
         var spawn = City.Spawns[rng.Next(City.Spawns.Length)];
         float[] close = { 8 * 60, 14 * 60, 19 * 60 }; int rot = rng.Next(3);
@@ -430,15 +442,20 @@ public partial class Raid : Node3D
             UpdateCapsule(ex, dt);
         }
         bool tab = In.Key(Key.Tab), esc = In.Key(Key.Escape); bool tabE = tab && !pTab, escE = esc && !pEsc; pTab = tab; pEsc = esc;
-        bool mk = In.Key(Key.M); if (mk && !pM) MapOpen = !MapOpen; pM = mk;
+        bool mk = In.Key(Key.M); bool mapEdge = mk && !pM; pM = mk;
         if (Me == null || Me.Done) { Prompt = ""; return; }
         // 도시 붕괴: 이미 부른 수송기가 있으면 그 수송기가 떠날 때까지는 버틴다
         if (Time >= T.RaidSeconds && (!busy || Time >= T.RaidSeconds + 90)) { Me.Die("도시 붕괴에 휩쓸림"); return; }   // 유예는 최대 90초
-        if (Me.Downed) { Prompt = ""; Hud.Bag.Close(); return; }
+        if (Me.Downed) { Prompt = ""; Hud.Bag.Close(); Hud.Panels.Close(); return; }
         var mp = Me.GlobalPosition;
         int zone = City.Zone(mp); if (zone != lastZone) { lastZone = zone; if (zone >= 0) Hud.ZoneBanner($"{City.ZoneNames[zone]}   위험 {City.ZoneDanger[zone]}/5", $"{City.ZoneHints[zone]}   |   전리품: {City.ZoneLoot[zone]}"); }
-        if (tabE) { if (Hud.Bag.Visible) Hud.Bag.Close(); else Hud.Bag.Open(null); }
-        if (escE) { if (Hud.Bag.Visible) Hud.Bag.Close(); else if (MapOpen) MapOpen = false; else Input.MouseMode = Input.MouseMode == Input.MouseModeEnum.Captured ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured; }
+        if (!Me.Boarding) Hud.Panels.HandleKeys(tabE, mapEdge, escE);
+        if (Hud.Panels.Visible)
+        {
+            Prompt = ""; PromptAt = null; holdT = Progress = fHeld = 0;
+            pF = In.Key(Key.C); pV = In.Key(Key.V) || In.Btn(MouseButton.Middle);
+            return;
+        }
         if (Hud.Bag.Visible && Hud.Bag.Cont != null && Hud.Bag.Cont.Pos.DistanceTo(mp + Vector3.Up * .5f) > 6) Hud.Bag.Close();
         // 핑(V 또는 휠 클릭): 조준한 곳을 동료에게 알린다
         bool pv = In.Key(Key.V) || In.Btn(MouseButton.Middle); if (pv && !pV && !Hud.Bag.Visible) Main.Net.SendPing(Me.AimPoint(400, Me.AimDir).point); pV = pv;

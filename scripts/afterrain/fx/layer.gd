@@ -1,6 +1,6 @@
 extends Resource
 # One authored emitter. Event bits are shared with the stack in effects.gd.
-@export_flags("Landing", "Footstep", "Boost", "Impact", "Spark", "Burst", "Flare", "Furnace") var events := 1
+@export_flags("Landing", "Footstep", "Boost", "Impact", "Spark", "Burst", "Flare", "Furnace", "Collapse") var events := 1
 @export_enum("Dust", "Smoke", "Spark", "Wake", "Flash", "Ring", "Shock front", "Heat haze", "Fire", "Char") var shape := 0
 @export_range(0.,150.) var rate := 0.
 @export var size_over_life: Curve

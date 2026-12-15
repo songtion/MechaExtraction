@@ -10,7 +10,7 @@ void AfterRainPage::_bind_methods() {
 }
 
 bool AfterRainPage::build(const Array &p_arrays) {
-	if (!faces.is_empty() || p_arrays.size() != Mesh::ARRAY_MAX) {
+	if (!clusters.faces.is_empty() || p_arrays.size() != Mesh::ARRAY_MAX) {
 		return false;
 	}
 	const PackedVector3Array vertices = p_arrays[Mesh::ARRAY_VERTEX];
@@ -23,9 +23,9 @@ bool AfterRainPage::build(const Array &p_arrays) {
 	}
 	// The trim producer emits independent quads with constant attributes.
 	// Keep one copy per face on the CPU. Only selected leaves become GPU data.
-	faces.resize(count / 4);
+	clusters.faces.resize(count / 4);
 	for (int i = 0; i < count; i += 4) {
-		Face &face = faces.write[i / 4];
+		GeometryClusters::Face &face = clusters.faces.write[i / 4];
 		for (int j = 0; j < 4; ++j) {
 			face.corners[j] = vertices[i + j];
 			face.tangent[j] = tangents[i * 4 + j];
@@ -35,85 +35,12 @@ bool AfterRainPage::build(const Array &p_arrays) {
 		const real_t width = MIN(vertices[i].distance_to(vertices[i + 1]), vertices[i].distance_to(vertices[i + 3]));
 		face.last_level = width < 0.06 ? 0 : (width < 0.20 ? 1 : 2);
 	}
-	split(0, faces.size());
+	clusters.split(0, clusters.faces.size());
 	return true;
 }
 
-int AfterRainPage::split(int p_first, int p_count) {
-	int node = tree.size();
-	Cluster cluster;
-	cluster.first = p_first;
-	cluster.count = p_count;
-	cluster.bounds.position = faces[p_first].corners[0];
-	for (int i = p_first; i < p_first + p_count; ++i) {
-		for (const Vector3 &v : faces[i].corners) {
-			cluster.bounds.expand_to(v);
-		}
-	}
-	tree.push_back(cluster);
-	if (p_count <= 48) {
-		++leaves;
-		return node;
-	}
-	// Spatial median with a balanced fallback for long coincident beams.
-	int axis = cluster.bounds.get_longest_axis_index();
-	real_t pivot = cluster.bounds.get_center()[axis];
-	int mid = p_first;
-	Face *data = faces.ptrw();
-	for (int i = p_first; i < p_first + p_count; ++i) {
-		if (data[i].corners[0][axis] + data[i].corners[2][axis] < 2 * pivot) {
-			SWAP(data[mid], data[i]);
-			++mid;
-		}
-	}
-	if (mid - p_first < p_count / 4 || mid - p_first > p_count * 3 / 4) {
-		mid = p_first + p_count / 2;
-	}
-	split(p_first, mid - p_first);
-	int right = split(mid, p_first + p_count - mid);
-	tree.write[node].right = right;
-	return node;
-}
-
-bool AfterRainPage::select(int p_node, const Vector3 &p_eye, const Plane *p_planes, float p_focal, bool p_culled) {
-	Cluster &c = tree.write[p_node];
-	const Vector3 nearest = p_eye.clamp(c.bounds.position, c.bounds.get_end());
-	const real_t distance = p_eye.distance_to(nearest);
-	// Prefetch just outside the frustum. Hysteresis avoids repeated uploads on
-	// a camera sway or an orbit along a streaming boundary.
-	bool cold = c.level == 3;
-	bool outside = p_culled || distance > (cold ? 126 : 143);
-	for (int i = 0; i < 6 && !outside; ++i) {
-		const Plane &plane = p_planes[i];
-		outside = plane.distance_to(c.bounds.get_support(-plane.normal)) > (cold ? 6 : 12);
-	}
-	if (cold && outside) {
-		return false;
-	}
-	if (c.right >= 0) {
-		c.level = outside ? 3 : 0;
-		bool left_changed = select(p_node + 1, p_eye, p_planes, p_focal, outside);
-		bool right_changed = select(c.right, p_eye, p_planes, p_focal, outside);
-		return left_changed || right_changed;
-	}
-	const float pixels_per_metre = p_focal / MAX(0.1f, distance);
-	int level = 3;
-	if (!outside) {
-		if (pixels_per_metre * 0.06f >= (c.level == 0 ? 0.82f : 1.02f)) {
-			level = 0;
-		} else if (pixels_per_metre * 0.20f >= (c.level <= 1 ? 1.20f : 1.50f)) {
-			level = 1;
-		} else {
-			level = 2;
-		}
-	}
-	bool changed = c.level != level;
-	c.level = level;
-	return changed;
-}
-
 bool AfterRainPage::refresh(MeshInstance3D *p_instance, const Vector3 &p_eye, const TypedArray<Plane> &p_planes, float p_focal) {
-	if (!p_instance || tree.is_empty() || p_planes.size() != 6 || p_focal <= 0) {
+	if (!p_instance || clusters.tree.is_empty() || p_planes.size() != 6 || p_focal <= 0) {
 		return false;
 	}
 	// The city uses rigid, metre-scale page transforms.
@@ -123,7 +50,7 @@ bool AfterRainPage::refresh(MeshInstance3D *p_instance, const Vector3 &p_eye, co
 		Plane plane = p_planes[i];
 		local[i] = pose.xform_inv(plane);
 	}
-	if (!select(0, pose.xform_inv(p_eye), local, p_focal, false)) {
+	if (!clusters.select(0, pose.xform_inv(p_eye), local, p_focal, false)) {
 		return false;
 	}
 	upload(p_instance);
@@ -132,12 +59,12 @@ bool AfterRainPage::refresh(MeshInstance3D *p_instance, const Vector3 &p_eye, co
 
 void AfterRainPage::upload(MeshInstance3D *p_instance) {
 	Vector<int> selected;
-	for (const Cluster &c : tree) {
+	for (const GeometryClusters::Cluster &c : clusters.tree) {
 		if (c.right >= 0 || c.level == 3) {
 			continue;
 		}
 		for (int i = c.first; i < c.first + c.count; ++i) {
-			if (faces[i].last_level >= c.level) {
+			if (clusters.faces[i].last_level >= c.level) {
 				selected.push_back(i);
 			}
 		}
@@ -160,7 +87,7 @@ void AfterRainPage::upload(MeshInstance3D *p_instance) {
 	indices.resize(count * 6);
 	constexpr int winding[] = { 0, 1, 2, 0, 2, 3 };
 	for (int i = 0; i < count; ++i) {
-		const Face &face = faces[selected[i]];
+		const GeometryClusters::Face &face = clusters.faces[selected[i]];
 		for (int j = 0; j < 4; ++j) {
 			int v = i * 4 + j;
 			vertices.write[v] = face.corners[j];
@@ -189,8 +116,8 @@ void AfterRainPage::upload(MeshInstance3D *p_instance) {
 
 Dictionary AfterRainPage::stats() const {
 	Dictionary result;
-	result["clusters"] = leaves;
-	result["source_triangles"] = int(faces.size()) * 2;
+	result["clusters"] = clusters.leaves;
+	result["source_triangles"] = int(clusters.faces.size()) * 2;
 	result["resident_triangles"] = triangles;
 	result["uploads"] = uploads;
 	result["resident_pages"] = int(triangles > 0);

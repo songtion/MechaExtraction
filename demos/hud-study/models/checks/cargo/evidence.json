@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "evidence_settings_version": 2,
+  "studio": {
+    "presentation": "dark",
+    "floor_color": [
+      0.009,
+      0.012,
+      0.018,
+      1.0
+    ],
+    "light_powers": [
+      67898.96721369732,
+      27159.58688547893,
+      101848.45082054599
+    ],
+    "camera_distance": 29.96604480743408,
+    "ortho_scale": 18.891636943817137,
+    "floor_size": 2605.7430267333984,
+    "floor_offset": 0.07817229080200196,
+    "clip_start": 0.013028715133666992,
+    "clip_end": 13028.715133666992
+  },
+  "requested_presentation": "dark",
+  "subject_luminance_hint": 0.21719737475619783,
+  "render_engine": "BLENDER_EEVEE",
+  "view_transform": "AgX",
+  "exposure": 0.0,
+  "input": "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\cargo.glb",
+  "blender_version": "5.2.1 LTS",
+  "resolution": 384,
+  "material_mode": "source",
+  "hidden_objects": [],
+  "head_texture": null,
+  "bounds": {
+    "min": [
+      -6.447146,
+      -1.24,
+      -2.997146
+    ],
+    "max": [
+      6.581569,
+      0.95,
+      2.889359
+    ],
+    "dimensions": [
+      13.028715,
+      2.19,
+      5.886506
+    ]
+  },
+  "views": [
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\cargo\\perspective.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\cargo\\front.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\cargo\\back.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\cargo\\left.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\cargo\\right.png",
+    "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\cargo\\top.png"
+  ],
+  "contact_sheet": "C:\\Users\\kyu99\\MechaExtraction\\demos\\hud-study\\models\\checks\\cargo\\contact_sheet.png",
+  "animation_frames": [],
+  "animation_contact_sheet": null
+}

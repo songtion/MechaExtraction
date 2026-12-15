@@ -10,6 +10,14 @@ public sealed class RainFacade
     const float CellSize = 80, Storey = 3.7f, Skin = .027f;
     readonly Dictionary<Vector2I, Cell> cells = new();
     readonly StreetWorks fixtures = new();
+    readonly WindowSashes sashes = new();
+    // Preserve the procedural facade parameters for the engine. No per-hit
+    // scene traversal or managed reconstruction of the window positions.
+    readonly List<Vector3> layout = new();
+    // Only cores behind real ground-level window bays may recede. Keep the
+    // original footprint for roof coverage, GI, gameplay and FX collision.
+    readonly HashSet<Vector3> cores = new();
+    internal bool IsCore(Vector3 center) => cores.Contains(center);
 
     sealed class Cell
     {
@@ -82,6 +90,11 @@ public sealed class RainFacade
 
     internal void Building(Vector3 c, Vector3 size, RainFracture scar)
     {
+        if (AfterRain.Detailed && WindowSashes.Transmission && Mathf.Abs(c.Y-size.Y*.5f)<.3f)
+        {
+            if (scar == null) cores.Add(c);
+            else foreach (var part in scar.Pieces) cores.Add(part.GetCenter());
+        }
         var key = new Vector2I(Mathf.FloorToInt(c.X / CellSize), Mathf.FloorToInt(c.Z / CellSize));
         if (!cells.TryGetValue(key, out Cell cell)) cells.Add(key, cell = new Cell());
         int seed = unchecked((int)(c.X * 16) * 73856093 ^ (int)(c.Z * 16) * 19349663 ^ (int)(c.Y * 16) * 83492791);
@@ -133,8 +146,24 @@ public sealed class RainFacade
                 if (bays>=3 && id%3!=1)
                     fixtures.Add(StreetWorks.Kind.Condenser,unit.TranslatedLocal(new(bay*1.5f,3.48f,0)));
             }
+            // Match the shader's byte-quantized style. Negative height
+            // marks the bays with physical posts and transoms at street level.
+            bool framed = AfterRain.Detailed && bay>2 && Mathf.Abs(corner.Y)<.3f && h>=2.76f;
+            float encoded = Mathf.Floor(style*255f)/255f;
+            if (h >= 2.76f && bay > 1.16f)
+            {
+                layout.Add(Center(key) + P(0,0,0));
+                layout.Add(right*w);
+                layout.Add(new Vector3(bay,h,encoded));
+            }
+            float salt = r.NextSingle();
+            if (framed)
+            {
+                for (int floor=0;floor<2 && h-floor*Storey>=2.76f;floor++)
+                    sashes.Row(Center(key)+P(0,floor*Storey,Skin),right,n,bay,bays,h-floor*Storey,encoded,floor,salt);
+            }
             cell.Walls.Quad(P(0, 0, Skin), P(0, h, Skin), P(w, h, Skin), P(w, 0, Skin),
-                n, new Color(r.NextSingle(), style, value), new Vector2(w, h), new Vector2(bay, h));
+                n, new Color(salt, encoded+.0001f, value), new Vector2(w, h), new Vector2(bay, framed ? -h : h));
 
             var trim = cell.Trim;
             // Open-backed reveals, with a shaded return on either edge.
@@ -223,7 +252,9 @@ public sealed class RainFacade
     public void Emit(Node3D root)
     {
         if (cells.Count == 0) return;
+        root.SetMeta("facade_layout",layout.ToArray());
         var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/facade.gdshader") };
+        material.SetShaderParameter("open_bays", WindowSashes.Transmission);
         material.SetShaderParameter("masonry", GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));
         AfterRain.BindStone(material);
         AfterRain.BindSurface(material, "wall");
@@ -236,6 +267,7 @@ public sealed class RainFacade
             cell.Walls.Flush(root, origin, material, 344, $"RainWalls_{key.X}_{key.Y}");
             cell.Trim.Flush(root, origin, material, 124, $"RainSills_{key.X}_{key.Y}", stream);
         }
+        sashes.Emit(root);
         fixtures.Emit(root);
         cells.Clear();
     }

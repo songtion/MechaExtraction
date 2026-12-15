@@ -115,7 +115,7 @@ public partial class Player : CharacterBody3D
     Raid raid => Main.I.Raid;
     public float Speed => Velocity.Length();
     public Vector3 Center => GlobalPosition + new Vector3(0, Crouched ? .5f : .9f, 0);
-    public bool UiOpen => raid != null && raid.Hud.Bag.Visible;
+    public bool UiOpen => raid?.Hud?.OverlayOpen == true;
 
     public override void _Ready()
     {
@@ -133,6 +133,10 @@ public partial class Player : CharacterBody3D
         model = MechModel.Build(this, L);
         AfterRain.FinishModel(model, L);
         Cam = new Camera3D { Fov = ChaseCamera.Field, Near = .064f, Far = 4000, TopLevel = true }; AddChild(Cam); Cam.MakeCurrent();
+        var args = OS.GetCmdlineUserArgs();
+        if (RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
+            && !args.Contains("--rain-legacy") && !args.Contains("--no-rain-dof"))
+            Cam.AddChild(new RaidLens { Name = "RaidLens" });
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 

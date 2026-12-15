@@ -74,6 +74,8 @@ public sealed class AfterRain
     {
         BindSurface(material, "cast");
         BindSurface(material, "alloy");
+        material.SetShaderParameter("mortar_detail", GD.Load<Texture2D>(Path + "mortar_detail.png"));
+        material.SetShaderParameter("mill_detail", GD.Load<Texture2D>(Path + "mill_detail.png"));
     }
 
     internal static void BindRelief(ShaderMaterial material)
@@ -136,6 +138,8 @@ public sealed class AfterRain
         BindSurface(Street, "road");
         BindSurface(Street, "wall");
         BindRelief(Street);
+        Street.SetShaderParameter("mortar_detail", GD.Load<Texture2D>(Path + "mortar_detail.png"));
+        Street.SetShaderParameter("gravel_detail", GD.Load<Texture2D>(Path + "gravel_detail.png"));
         Street.SetShaderParameter("bitumen_relief", GD.Load<Texture2D>(Path + "bitumen_relief.png"));
         Street.SetShaderParameter("asphalt", GD.Load<Texture2D>(Path + "road.png"));
         Street.SetShaderParameter("stone", GD.Load<Texture2D>(Path + "wall.png"));
@@ -309,19 +313,23 @@ public sealed class AfterRain
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = unit,
-                UseColors = true, InstanceCount = parts.Count
+                UseColors = true, UseCustomData = WindowSashes.Transmission, InstanceCount = parts.Count
             };
             for (int i = 0; i < parts.Count; i++)
             {
                 var part = parts[i];
                 mm.SetInstanceTransform(i, part.transform.Translated(-center));
                 mm.SetInstanceColor(i, part.color);
+                if (mm.UseCustomData && facades.IsCore(part.transform.Origin))
+                    mm.SetInstanceCustomData(i,new Color(1,0,0,0));
             }
-            district.AddChild(new MultiMeshInstance3D
+            var batch = new MultiMeshInstance3D
             {
                 Position = center, Multimesh = mm, MaterialOverride = Street,
                 GIMode = GeometryInstance3D.GIModeEnum.Static
-            });
+            };
+            batch.SetMeta("map_batch", true);
+            district.AddChild(batch);
         }
         Approach(spawns[0], Mathf.Pi, 8.6f);
         Approach(spawns[1], 0, 8.6f);

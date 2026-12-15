@@ -28,12 +28,14 @@ func build(spawns: PackedVector3Array, metal: ShaderMaterial):
 	e.glow_intensity = .44
 	e.glow_hdr_threshold = 1.48
 	e.fog_enabled = true
-	e.fog_density = .0065
+	e.fog_density = .0046
 	e.fog_light_color = Color("c7c0bd")
 	e.fog_light_energy = .59
 	e.fog_sun_scatter = .064
 	var forward := RenderingServer.get_current_rendering_method()=="forward_plus"
 	e.ssao_enabled = forward
+	e.ssr_enabled = forward
+	e.ssr_max_steps = 32
 	e.ssao_radius = .77
 	e.ssao_intensity = 1.86
 	e.volumetric_fog_enabled = forward
@@ -41,7 +43,11 @@ func build(spawns: PackedVector3Array, metal: ShaderMaterial):
 	e.volumetric_fog_albedo = Color("e1c6b2")
 	e.volumetric_fog_length = 124.
 	e.volumetric_fog_anisotropy = .57
-	e.volumetric_fog_ambient_inject = .38
+	e.volumetric_fog_ambient_inject = .28
+	var air: Node3D
+	if forward and RenderingServer.get_rendering_device():
+		air=preload("res://scripts/afterrain/air.gd").new(true)
+		add_child(air)
 	world.environment = e
 	if forward and RenderingServer.get_rendering_device() and not OS.get_cmdline_user_args().has("--no-rain-glow"):
 		glow = GLOW.new()
@@ -51,11 +57,12 @@ func build(spawns: PackedVector3Array, metal: ShaderMaterial):
 	key.rotation_degrees = Vector3(-36.,-89.,0.)
 	key.light_color = Color("ffead0")
 	key.light_energy = 1.81
-	key.light_volumetric_fog_energy = .89
+	key.light_volumetric_fog_energy = 1.19
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 95.
 	key.shadow_blur = 1.32
 	add_child(key)
+	if air: air.call("illuminate",key)
 	var grade := CanvasLayer.new()
 	add_child(grade)
 	var rect := ColorRect.new()
@@ -79,11 +86,14 @@ func batch(root: Node3D, parts: Array, mesh: Mesh):
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = mesh is CylinderMesh
 	mm.mesh = mesh
 	mm.instance_count = parts.size()
 	for i in parts.size():
 		mm.set_instance_transform(i,parts[i][0])
 		mm.set_instance_color(i,parts[i][1])
+		if mm.use_custom_data:
+			mm.set_instance_custom_data(i,Color(1.,0.,0.,0.))
 	var piece := MultiMeshInstance3D.new()
 	piece.multimesh = mm
 	piece.material_override = iron
@@ -159,12 +169,22 @@ func gantry(origin: Vector3):
 	cylinder.height=1.
 	cylinder.radial_segments=36
 	cylinder.rings=0
-	batch(root,pipes,cylinder)
+	# Subdivide long sections for local dents. Keep bolt and flange budgets flat.
+	var lengths: Array=[]
+	var collars: Array=[]
+	for piece in pipes:
+		if piece[0].basis.y.length()>1.: lengths.append(piece)
+		else: collars.append(piece)
+	pipes.clear()
+	batch(root,collars,cylinder)
+	var tube:=cylinder.duplicate() as CylinderMesh
+	tube.rings=80
+	batch(root,lengths,tube)
 	var fire:=OmniLight3D.new()
 	fire.position=Vector3(-5.98,.62,-7.85)
 	fire.omni_range=9.2
 	fire.light_color=Color("ff8b39")
-	fire.light_volumetric_fog_energy=.65
+	fire.light_volumetric_fog_energy=1.18
 	fire.light_size=.31
 	fire.distance_fade_enabled=true
 	fire.distance_fade_begin=37.
@@ -231,4 +251,4 @@ func _process(delta):
 	if not camera.is_position_behind(target):
 		uv=camera.unproject_position(target)/get_viewport().get_visible_rect().size
 	film.set_shader_parameter("gap",uv)
-	if glow: glow.aim(uv,key.light_energy,camera.near)
+	if glow: glow.aim(uv,key.light_energy,camera.near,delta)

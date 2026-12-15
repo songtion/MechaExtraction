@@ -6,6 +6,11 @@ param(
     [switch] $CompareFeatures,
     [switch] $Study,
     [switch] $Motion,
+    [switch] $Velocity,
+    [switch] $Optics,
+    [switch] $Flow,
+    [switch] $Damage,
+    [switch] $Buildings,
     [switch] $Wild,
     [switch] $PropsOnly,
     [switch] $WeatherOnly
@@ -71,9 +76,49 @@ try {
         Invoke-AfterRainTest 'study' ($run + @('--rain-study','--rain-props')) 'STUDY_COMPLETE'
         return
     }
-    if ($Motion -or $Wild) {
+    if ($Motion -or $Wild -or $Velocity -or $Optics -or $Flow -or $Damage -or $Buildings) {
         $record = @('--no-focus','--resolution','1280x720','--disable-vsync','--audio-driver','Dummy',
                     '--rendering-method','forward_plus','--rendering-driver','vulkan','--quit-after','1800','--fixed-fps','30','--','--autoraid')
+    }
+    if ($Buildings) {
+        foreach ($level in 0,1,2,3) {
+            Invoke-AfterRainTest "member$level" ($record + @("--map=$level",'--bot=0:god;160:quit','--rain-buildings')) "BUILDINGS_OK level=$level"
+        }
+        if (!$Damage -and !$Flow -and !$Optics -and !$Velocity -and !$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
+    }
+    if ($Damage) {
+        New-Item -ItemType Directory -Path "$Output/collapse" | Out-Null
+        foreach ($level in 0,2) {
+            New-Item -ItemType Directory -Path "$Output/damage$level" | Out-Null
+            Invoke-AfterRainTest "damage$level" ($record + @("--map=$level",'--bot=0:god;160:quit','--rain-damage')) 'DAMAGE_OK'
+        }
+        if ((Get-ChildItem -LiteralPath "$Output/collapse" -Filter '*.jpg').Count -ne 240) { throw 'Missing collapse frames' }
+        if (!$Flow -and !$Optics -and !$Velocity -and !$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
+    }
+    if ($Flow) {
+        foreach ($level in 0,2) {
+            New-Item -ItemType Directory -Path "$Output/flow$level" | Out-Null
+            Invoke-AfterRainTest "flow$level" ($record + @("--map=$level",'--bot=0:god;160:quit','--rain-flow')) 'FLOW_OK'
+            if ((Get-ChildItem -LiteralPath "$Output/flow$level" -Filter '*.jpg').Count -ne 150) { throw 'Missing flow frames' }
+        }
+        if (!$Optics -and !$Velocity -and !$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
+    }
+    if ($Optics) {
+        New-Item -ItemType Directory -Path "$Output/glass" | Out-Null
+        New-Item -ItemType Directory -Path "$Output/rays" | Out-Null
+        New-Item -ItemType Directory -Path "$Output/adapt" | Out-Null
+        $look = '--bot=0:god;5.85:tp=419,0.04,418;5.86:yaw=1.57;5.87:pitch=-0.225;6.67:b+R;160:quit'
+        Invoke-AfterRainTest 'optics' ($record + @('--map=0',$look,'--rain-optics')) 'OPTICS_OK'
+        if ((Get-ChildItem -LiteralPath "$Output/glass" -Filter '*.jpg').Count -ne 105) { throw 'Missing window frames' }
+        if ((Get-ChildItem -LiteralPath "$Output/rays" -Filter '*.jpg').Count -ne 180) { throw 'Missing shaft frames' }
+        if ((Get-ChildItem -LiteralPath "$Output/adapt" -Filter '*.jpg').Count -ne 180) { throw 'Missing exposure frames' }
+        if (!$Velocity -and !$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
+    }
+    if ($Velocity) {
+        New-Item -ItemType Directory -Path "$Output/velocity" | Out-Null
+        $route = '--bot=0:god;5.85:tp=421,0.12,418;5.86:yaw=1.570796;5.87:pitch=0;6.51:k+W;7.02:k+Ctrl;8.46:k-Ctrl;8.52:k-W;160:quit'
+        Invoke-AfterRainTest 'velocity' ($record + @('--map=0',$route,'--rain-velocity')) 'VELOCITY_OK'
+        if (!$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
     }
     if ($Wild) {
         New-Item -ItemType Directory -Path "$Output/wild" | Out-Null

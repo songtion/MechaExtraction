@@ -1,4 +1,6 @@
 shader_type spatial;
+#include "damage.gdshaderinc"
+#include "building_mask.gdshaderinc"
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "irradiance.gdshaderinc"
 #include "relief.gdshaderinc"
@@ -6,6 +8,9 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D bitumen_relief : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D asphalt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+#include "micro.gdshaderinc"
+uniform sampler2D mortar_detail : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D gravel_detail : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cast_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cast_orm : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D bitumen_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -34,6 +39,9 @@ vec2 ripple(vec2 p) {
 	return normalize(d+.0001)*cos(ring*170.)*(1.-smoothstep(.012,.063,abs(ring)))*(1.-t)*smoothstep(.0,.13,t);
 }
 void vertex(){
+    // Move vertical backing faces only. Do not move the roof or floor.
+    if (INSTANCE_CUSTOM.r>.5 && abs(NORMAL.y)<.1)
+        VERTEX-=NORMAL*(.73/length(mat3(MODEL_MATRIX)*NORMAL));
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
@@ -46,6 +54,12 @@ void fragment(){
 	float grit=noise(p*66.);
 	float pigment=.76+(n-.5)*.53+(stroke-.5)*.19+(grit-.5)*.24;
 	bool road = abs(wp.y) < .006 && wn.y > .98;
+	if (!road && wp.y>.005 && wall_removed(wp)) discard;
+	if(road && damaged) {
+		vec3 axis;
+		vec4 hit=breach_at(wp,4,axis);
+		if(excavated(hit,axis)) discard;
+	}
 	vec3 eye=mat3(INV_VIEW_MATRIX)*VIEW;
 	float distance_m=length(VERTEX);
 	ROUGHNESS=.85;
@@ -98,6 +112,7 @@ void fragment(){
 		water=max(water,crevice*wet*.63)*(1.-layer.y);
 		col*=mix(vec3(1.),vec3(.47,.51,.53),wet);
 		col*=mix(.16,1.,bed.r);
+		grain_finish(gravel_detail,uv*2.34,distance_m,(1.-.66*water)*(1.-.46*paint),false,slope,col,bed.g);
 		vec3 offset=vec3(slope.x,0.,-slope.y)*mix(.81,.33,wet);
 		vec2 ripples=(ripple(p*.54)+ripple(p*.71+4.3))*climate.x*open_air(wp,wn);
 		if(climate.x>.0 && distance_m<28.) {
@@ -133,6 +148,7 @@ void fragment(){
 		float base=(1.-smoothstep(.15,2.4,abs(wp.y)))*smoothstep(.23,.68,drip*.52+n*.48);
 		col=mix(col,col*vec3(.44,.51,.21),base*smoothstep(.18,.59,crust.b));
 		col*=mix(.23,1.,cast_data.r);
+		grain_finish(mortar_detail,uv/rate*.53,distance_m,1.,false,slope,col,cast_data.g);
 		vec3 tilt=flat_face ? vec3(slope.x,0.,-slope.y) : (abs(wn.x)>abs(wn.z) ? vec3(0.,slope.y,slope.x) : vec3(slope,0.));
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*(tilt-wn*dot(tilt,wn))*.83);
 		ROUGHNESS=clamp(cast_data.g-base*.14,.47,.98);

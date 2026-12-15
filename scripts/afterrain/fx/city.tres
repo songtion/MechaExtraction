@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=33 format=3]
+[gd_resource type="Resource" load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/afterrain/fx/layer.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/afterrain/fx/library.gd" id="2"]
@@ -483,6 +483,39 @@ drag = 2.9
 turbulence = 6.5
 tint = Color(0.29, 0.69, 1, 0.86)
 
+[sub_resource type="Resource" id="Emitter_29"]
+resource_name = "Concrete • pressure dust"
+script = ExtResource("1")
+events = 256
+shape = 0
+count = 9
+life = 1.48
+diameter = 2.73
+speed = 5.7
+cone = 52
+radius = 0.52
+lift = 0.16
+drag = 1.48
+turbulence = 1.56
+tint = Color(0.5, 0.45, 0.37, 0.69)
+
+[sub_resource type="Resource" id="Emitter_30"]
+resource_name = "Concrete • suspended fines"
+script = ExtResource("1")
+events = 256
+shape = 0
+count = 5
+delay = 0.092
+life = 2.0
+diameter = 4.55
+speed = 2.61
+cone = 68
+radius = 0.73
+lift = 0.66
+drag = 1.17
+turbulence = 1.25
+tint = Color(0.44, 0.4, 0.34, 0.48)
+
 [resource]
 script = ExtResource("2")
-emitters = Array[Resource]([SubResource("Emitter_01"), SubResource("Emitter_02"), SubResource("Emitter_03"), SubResource("Emitter_04"), SubResource("Emitter_05"), SubResource("Emitter_06"), SubResource("Emitter_07"), SubResource("Emitter_08"), SubResource("Emitter_09"), SubResource("Emitter_10"), SubResource("Emitter_11"), SubResource("Emitter_12"), SubResource("Emitter_13"), SubResource("Emitter_14"), SubResource("Emitter_15"), SubResource("Emitter_16"), SubResource("Emitter_17"), SubResource("Emitter_18"), SubResource("Emitter_19"), SubResource("Emitter_20"), SubResource("Emitter_21"), SubResource("Emitter_22"), SubResource("Emitter_23"), SubResource("Emitter_24"), SubResource("Emitter_25"), SubResource("Emitter_26"), SubResource("Emitter_27"), SubResource("Emitter_28")])
+emitters = Array[Resource]([SubResource("Emitter_01"), SubResource("Emitter_02"), SubResource("Emitter_03"), SubResource("Emitter_04"), SubResource("Emitter_05"), SubResource("Emitter_06"), SubResource("Emitter_07"), SubResource("Emitter_08"), SubResource("Emitter_09"), SubResource("Emitter_10"), SubResource("Emitter_11"), SubResource("Emitter_12"), SubResource("Emitter_13"), SubResource("Emitter_14"), SubResource("Emitter_15"), SubResource("Emitter_16"), SubResource("Emitter_17"), SubResource("Emitter_18"), SubResource("Emitter_19"), SubResource("Emitter_20"), SubResource("Emitter_21"), SubResource("Emitter_22"), SubResource("Emitter_23"), SubResource("Emitter_24"), SubResource("Emitter_25"), SubResource("Emitter_26"), SubResource("Emitter_27"), SubResource("Emitter_28"), SubResource("Emitter_29"), SubResource("Emitter_30")])

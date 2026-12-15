@@ -54,10 +54,24 @@ public class City
     public List<Spot> Loot = new(); public List<ESpot> Enemies = new();
     public Vector3[] Spawns = { new(-38, 1, -418), new(418, 1, 418), new(-418, 1, 38) };   // 도로 교차점(건물 블록 사이)
     public (string name, Vector3 pos)[] Exits = new (string, Vector3)[3];
+    // These anchors are fixed before the raid seed populates the playable district.
+    const float SewerCell = 20;
+    static readonly (int i, int j)[] chambers = { (6, 7), (16, 5), (23, 11) };
+    public static Vector3 ExitAnchor(int index) => index switch
+    {
+        0 => new Vector3(-114, 0, -418),
+        1 => new Vector3(114, 0, -190),
+        2 => new Vector3(Sewer.Position.X + (chambers[2].i + .5f) * SewerCell, SewerFloor,
+            Sewer.Position.Y + (chambers[2].j + .5f) * SewerCell),
+        _ => throw new ArgumentOutOfRangeException(nameof(index))
+    };
     enum Surface { Solid, Tree, Boundary, Grass, Vine, Car, Cabin, Bus, Fracture, Median, Skip, Cargo, Sacks,
-        Refuse, Page, Chunk, Tyre, Scar, Spill, Post }
+        Refuse, Page, Chunk, Tyre, Scar, Spill, Post, Foundation }
     struct BoxI { public Transform3D X; public Vector3 S; public Color C; public int Grp; public Surface Skin; }
     RainFacade facades;
+    internal bool BreakableLots;
+    internal readonly List<Vector3> TowerLots = new();
+    bool deferSkin;
     readonly List<BoxI> boxes = new(); readonly List<(Vector3 p, Vector3 s, Color c, float a)> glow = new();
     Random rng;
 
@@ -74,7 +88,7 @@ public class City
         if (rot == null && !inFacade && s.Y >= 6.5f && s.Y < 100 && Mathf.Min(s.X, s.Z) >= 10 && Mathf.Max(s.X, s.Z) < 120)
         {
             var cut = facades == null ? null : RainFracture.Plan(c, s);
-            facades?.Building(c, s, cut);
+            if (!deferSkin || cut!=null) facades?.Building(c, s, cut);
             if (cut != null)
             {
                 // Both the renderer and physics consume these same boxes.
@@ -393,7 +407,7 @@ public class City
         foreach (var pit in pits) { var next = new List<Rect2>(); foreach (var g in ground) next.AddRange(Cut(g, pit)); ground = next; }
         if (Map == 3) ground = Decks();   // 비공정: 땅 대신 갑판 조각들. 그 사이는 구름바다
         if (Map == 1) gc = new Color(.3f, .36f, .22f); else if (Map == 2) gc = new Color(.2f, .19f, .18f); else if (Map == 3) gc = new Color(.62f, .5f, .36f);   // 나무 갑판
-        inFacade = true; foreach (var g in ground) Add(new Vector3(g.GetCenter().X, Map == 3 ? -1.5f : -8, g.GetCenter().Y), new Vector3(g.Size.X, Map == 3 ? 3 : 16, g.Size.Y), gc, 0); inFacade = false;
+        inFacade = true; foreach (var g in ground) Add(new Vector3(g.GetCenter().X, Map == 3 ? -1.5f : -8, g.GetCenter().Y), new Vector3(g.Size.X, Map == 3 ? 3 : 16, g.Size.Y), gc, 0, skin: Surface.Foundation); inFacade = false;
         if (Map == 3) foreach (var g in ground) if (g.Size.X > 20 && g.Size.Y > 20) Hull(g);
         // 구역 기둥(공장은 천장 밑에 걸리지 않게 짧게)
         if (Map == 0) Mast(ZoneCenter(1) + new Vector3(0, TowerFloors * TowerFloorH, 0) + new Vector3(70, 0, 70), 70, ZoneCol[1]);
@@ -738,7 +752,7 @@ public class City
     // ---- 1구역: 숲은 속이 찬 거대 고목과 그것을 둘러싼 연구 탑, 공장은 계단식 관제 탑, 비공정은 기함의 함교 성채 ----
     void Zone1()
     {
-        var cz = ZoneCenter(1); Exits[0] = (ExitNames[Map][0], new Vector3(-114, 0, -418));
+        var cz = ZoneCenter(1); Exits[0] = (ExitNames[Map][0], ExitAnchor(0));
         var dirs = new[] { Vector3.Right, Vector3.Back, Vector3.Left, Vector3.Forward };
         if (Map == 1) ForestBase(cz);
         else if (Map == 2)
@@ -1023,7 +1037,7 @@ public class City
     void Zone2()
     {
         var area = Roofs.Grow(-16); var tops = new List<(Vector3 P, float R)>(); var cz = ZoneCenter(2);
-        Exits[1] = (ExitNames[Map][1], new Vector3(114, 0, -190));
+        Exits[1] = (ExitNames[Map][1], ExitAnchor(1));
         if (Map != 3)
         {
             var hz = Map == 1 ? new Color(1, .35f, .75f) : new Color(1, .45f, .1f);
@@ -1127,7 +1141,7 @@ public class City
         E(new Vector3(x0 + 4 * cell, 0, z0 + 4 * cell), 4);                                    // 아트리움 바닥의 바스티온
         for (int k = 0; k < 4; k++) L(new Vector3(x0 + 4 * cell + R(-30, 30), .5f, z0 + 4 * cell + R(-30, 30)), 3);
         var pad = new Vector3(x0 + 1.5f * cell, F * fh, z0 + 1.5f * cell);                     // 옥상 헬리패드 = 탈출 지점
-        Exits[0] = (ExitNames[Map][0], new Vector3(-114, 0, -418));   // 캡슐은 땅으로 내려가므로 지상 도로에 둔다(옥상은 닿기 어렵다)
+        Exits[0] = (ExitNames[Map][0], ExitAnchor(0));   // 캡슐은 땅으로 내려가므로 지상 도로에 둔다(옥상은 닿기 어렵다)
     }
 
     // ===== 2. 수몰 옥상가: 지붕 위 =====
@@ -1192,7 +1206,7 @@ public class City
             Glow(new Vector3(Roofs.GetCenter().X, HazeY, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), hz, .5f);
             Glow(new Vector3(Roofs.GetCenter().X, HazeY - 6, Roofs.GetCenter().Y), new Vector3(Roofs.Size.X + 16, .3f, Roofs.Size.Y + 16), hz * .8f, Map == 2 ? .9f : .6f);
         }
-        Exits[1] = (ExitNames[Map][1], new Vector3(114, 0, -190));
+        Exits[1] = (ExitNames[Map][1], ExitAnchor(1));
     }
     void Bridge(Vector3 a, Vector3 b)
     {
@@ -1204,10 +1218,9 @@ public class City
     // ===== 3. 함몰 수로: 부서진 지면과 지하 =====
     void BuildSewer()
     {
-        float x0 = Sewer.Position.X, z0 = Sewer.Position.Y, cell = 20, fy = SewerFloor; int nx = 28, nz = 15;
+        float x0 = Sewer.Position.X, z0 = Sewer.Position.Y, cell = SewerCell, fy = SewerFloor; int nx = 28, nz = 15;
         var earth = new Color(.27f, .25f, .22f); var road = new Color(.3f, .3f, .31f); var tun = new Color(.2f, .28f, .25f);
         Add(new Vector3(Sewer.GetCenter().X, fy - 1, Sewer.GetCenter().Y), new Vector3(Sewer.Size.X, 2, Sewer.Size.Y), tun, 3);
-        (int i, int j)[] chambers = { (6, 7), (16, 5), (23, 11) };
         bool Cham(int i, int j) { foreach (var c in chambers) if (Math.Abs(i - c.i) <= 1 && Math.Abs(j - c.j) <= 1) return true; return false; }
         bool Tun(int i, int j) => j % 4 == 1 || i % 5 == 2 || Cham(i, j);
         for (int i = 0; i < nx; i++)
@@ -1242,7 +1255,7 @@ public class City
             if (k < 2) E(c + new Vector3(8, 0, 8), 4); E(c + new Vector3(-10, 0, 5), 2); E(c + new Vector3(10, 0, -10), 2);
         }
         Glow(new Vector3(Sewer.GetCenter().X, fy + .35f, Sewer.GetCenter().Y), new Vector3(Sewer.Size.X, .2f, Sewer.Size.Y), new Color(.15f, .4f, .45f), .55f);   // 고인 물
-        Exits[2] = (ExitNames[Map][2], new Vector3(x0 + (chambers[2].i + .5f) * cell, fy, z0 + (chambers[2].j + .5f) * cell));
+        Exits[2] = (ExitNames[Map][2], ExitAnchor(2));
     }
 
     // ===== 4. 모함 분화구 =====
@@ -1456,7 +1469,17 @@ public class City
         if (!roofPlay && Lot(c, w, h, col)) return;
         var center = c + Vector3.Up * h / 2;
         var size = new Vector3(w, h, d);
+        // Keep the original layout rolls, rooftop loot, ramps and fractured
+        // corners. Only replace plain unoccupied, non-traversal office lots.
+        int first=boxes.Count, lootStart=Loot.Count;
+        // These sites get a paired office model. All map buildings register
+        // independently of this architectural variation at emission time.
+        deferSkin=BreakableLots && Map==0 && !roofPlay && h>=21 && w>=24 && d>=24 &&
+            TowerLots.Count<5 && !TowerLots.Exists(p=>p.DistanceSquaredTo(c)<185*185) &&
+            System.Array.TrueForAll(Spawns,p=>p.DistanceSquaredTo(c)>58*58);
         var scar = Add(center, size, col, 0);
+        bool candidate=deferSkin && scar==null;
+        deferSkin=false;
         var panel = c + new Vector3(R(-w / 3, w / 3), h + 1, R(-d / 3, d / 3));
         var panelSize = new Vector3(R(4, w * .4f), 2, .6f);
         Vector3 Supported(Vector3 point, float halfX, float halfZ)
@@ -1478,6 +1501,15 @@ public class City
                 if (scar != null && Mathf.Abs(spot.Z - panel.Z) < 1.4f && Mathf.Abs(spot.X - panel.X) < panelSize.X * .5f + 1)
                     spot.Z = panel.Z - scar.Direction.Z * 1.65f;
                 L(spot, 1);
+            }
+            if (candidate)
+            {
+                if (Loot.Count!=lootStart) facades.Building(center,size,null);
+                else
+                {
+                    boxes.RemoveRange(first,boxes.Count-first);
+                    TowerLots.Add(c);
+                }
             }
             return;
         }
@@ -1694,6 +1726,8 @@ public class City
             root.AddChild(hall);
             hall.Call("build",Spawns,metal);
         }
+        if (BreakableLots && mat is StandardMaterial3D)
+            mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/architecture.gdshader") };
         var bodies = new Dictionary<int, StaticBody3D>();
         for (int g = 0; g < 4; g++)
         {
@@ -1732,12 +1766,17 @@ public class City
                 }
                 int key = Mathf.FloorToInt(b.X.Origin.X / 120) * 100 + Mathf.FloorToInt(b.X.Origin.Z / 120);
                 if (!bodies.TryGetValue(key, out var body)) { body = new StaticBody3D { CollisionLayer = T.LWorld, CollisionMask = 0 }; root.AddChild(body); bodies[key] = body; }
-                body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = b.S }, Transform = b.X });
+                var collider = new CollisionShape3D { Shape = new BoxShape3D { Size = b.S }, Transform = b.X };
+                if (BreakableLots && b.Skin is Surface.Solid or Surface.Fracture && b.S.X < 900 && b.S.Z < 900)
+                    collider.SetMeta("map_member", true);
+                body.AddChild(collider);
             }
             if (mm != null)
             {
                 mm.VisibleInstanceCount = visibleCount;
-                root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat });
+                var batch = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat };
+                batch.SetMeta("map_batch", true);
+                root.AddChild(batch);
             }
         }
         // 꾸밈은 120m 조각으로 나눠 340m 밖에서는 그리지 않는다

@@ -29,10 +29,12 @@ void fragment() {
         float tongue=q.x+.135*sin(4.7*q.y-7.*t+seed*29.)+.36*(n-.5);
         float width=.61+.23*q.y;
         float density=1.-length(vec2(tongue/width,q.y))+(n-.5)*1.72-.24*t;
-        float hot=smoothstep(.18,.91,density+.21*q.y-.47*t);
+        float filament=curl_field(p*1.69+vec2(.016,.14*t),t);
+        density+=(filament-.5)*.67;
+        float hot=smoothstep(.14,.93,density+.25*q.y-.48*t+.24*(filament-.5));
         vec3 deep=vec3(1.18,.063,.009);
         vec3 orange=vec3(4.92,.81,.038);
-        vec3 white=vec3(9.4,6.1,1.88);
+        vec3 white=vec3(8.7,5.6,2.31);
         tint=mix(mix(deep,orange,smoothstep(.01,.64,hot)),white,hot*hot*hot);
         tint*=mix(vec3(1.),COLOR.rgb,.38);
         a=smoothstep(.065,.36,density)*(.64+.32*hot);
@@ -48,9 +50,14 @@ void fragment() {
         float smoke=step(.5,kind);
         float billow=.82-r+(n-.5)*1.41;
         float cloud=smoothstep(-.17,.53,billow);
-        float shade=.31+.82*n+.23*(1.-q.y);
+        // Directional self-shadow and hot under-light. Keep the motion
+        // coherent with the actual advected plume as the kernel expands.
+        float flank=curl_field(p+vec2(-.016,-.021),t);
+        float rim=smoothstep(.12,.47,n-flank+.14)*(1.-.68*cloud);
+        float shade=.27+.61*n+.24*(1.-q.y)+.61*(n-flank);
         tint=COLOR.rgb*shade*mix(1.,.56,smoke);
-        tint+=vec3(.63,.167,.024)*smoke*(1.-smoothstep(.01,.29,t))*cloud;
+        float bounce=(1.-smoothstep(.015,.38,t))*(.48+.37*q.y+.33*n);
+        tint+=smoke*(vec3(1.12,.237,.035)*bounce*cloud+vec3(.25,.198,.11)*rim);
         a=cloud*smoothstep(.0,.14,t)*(1.-smoothstep(.21,1.,t));
         a*=mix(.56,.91,smoke)*smoothstep(.03,.56,n+.23*billow);
     }

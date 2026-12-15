@@ -26,6 +26,15 @@ if (!(Test-Path -LiteralPath $checkout)) {
 }
 $base = git -C $checkout rev-parse HEAD
 if ($base -ne $revision) { throw "Expected $revision in $checkout. Found $base." }
+# Apply once to the pinned checkout. Abort if local edits overlap the patch.
+foreach ($name in 'reflection-cubemap-lifetime.patch','deepblue-splash.patch') {
+    $patch = Join-Path $PSScriptRoot "patches/$name"
+    git -C $checkout apply --reverse --check --quiet $patch
+    if ($LASTEXITCODE) {
+        git -C $checkout apply $patch
+        if ($LASTEXITCODE) { throw "Could not apply $patch in $checkout." }
+    }
+}
 New-Item -ItemType Directory -Path $build,$destination -Force | Out-Null
 $site = Join-Path $build 'site'
 $oldPythonPath = $env:PYTHONPATH

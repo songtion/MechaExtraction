@@ -1,12 +1,31 @@
 shader_type fog;
+uniform sampler2D flow : filter_linear_mipmap, repeat_enable;
+uniform bool industrial = false;
+uniform float storm = 0.;
+uniform float boundary = 0.;
+uniform vec3 eye = vec3(0.);
 
-// In world coordinates so the lanes of haze stay put through camera cuts.
 void fog() {
-    vec3 p = WORLD_POSITION;
-    float floor_band = smoothstep(-2.,.65,p.y)*(1.-smoothstep(2.,17.,p.y));
-    float drift = .52+.19*sin(p.x*.088+p.z*.033+TIME*.064)
-                       +.17*sin(p.z*.13-p.x*.061-TIME*.057)
-                       +.12*sin(p.x*.23+p.z*.17+p.y*.37);
-    DENSITY = floor_band*(.00035+.0049*smoothstep(.27,.89,drift));
-    ALBEDO = mix(vec3(.36,.56,.44),vec3(.67,.79,.55),drift);
+    vec3 p=WORLD_POSITION;
+    // High, slow banks and faster wisps passing close to the road, both
+    // stratified by height. Explicit LOD for the volumetric compute pass.
+    float air=1.-smoothstep(7.,industrial?32.:23.,p.y);
+    if(air>.0){
+        vec2 q=p.xz+vec2(.27,-.34)*p.y;
+        vec2 wind=vec2(.48,.17)*(1.+storm)*TIME;
+        float bank=textureLod(flow,(q-wind*.43)*.0067,1.).r;
+        vec2 shear=vec2(bank,-bank)*3.8+vec2(.76,.41)*p.y;
+        float eddy=textureLod(flow,(q+shear-wind)*.018,1.).r;
+        float wisp=textureLod(flow,(q-shear-1.3*wind)*.036,1.65).r;
+        float cover=smoothstep(.31,.73,.47*bank+.36*eddy+.17*wisp);
+        float low=1.-smoothstep(.34,1.05+4.3*eddy,p.y);
+        float ground=smoothstep(-2.,.17,p.y)*low*smoothstep(.37,.71,.7*wisp+.3*eddy);
+        float dust=.00022+.0048*cover*cover+.0107*ground;
+        float nearby=1.-smoothstep(9.,27.,distance(eye,p));
+        dust+=boundary*nearby*(.0017+.0052*cover+.0013*eddy)*smoothstep(-.4,.38,p.y);
+        DENSITY=air*dust*(industrial?.95:1.+.57*storm);
+        vec3 shade=mix(vec3(.35,.54,.47),vec3(.76,.83,.55),cover);
+        ALBEDO=industrial ? mix(vec3(.45,.39,.37),vec3(.86,.67,.44),cover) :
+                            mix(shade,vec3(.68,.8,.83),storm);
+    }
 }

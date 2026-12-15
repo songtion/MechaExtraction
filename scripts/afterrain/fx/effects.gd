@@ -8,12 +8,28 @@ const GLOW = preload("res://scripts/afterrain/fx/radiance.gdshader")
 const REFRACTION = preload("res://scripts/afterrain/fx/refraction.gdshader")
 const LIBRARY = preload("res://scripts/afterrain/fx/city.tres")
 const FLAGS = GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_ROTATION_SCALE | GPUParticles3D.EMIT_FLAG_VELOCITY | GPUParticles3D.EMIT_FLAG_COLOR | GPUParticles3D.EMIT_FLAG_CUSTOM
-const EVENTS = [&"landing", &"step", &"boost", &"impact", &"spark", &"burst", &"flare", &"furnace"]
+const EVENTS = [&"landing", &"step", &"boost", &"impact", &"spark", &"burst", &"flare", &"furnace", &"collapse"]
 var curves: ImageTexture
 var turbulence: ImageTexture
 var row_by_layer: Dictionary = {}
 var sources: Dictionary = {}
 var furnace := false
+var destruction
+var structures
+
+func handles_surface(at:Vector3,n:Vector3) -> bool:
+	if not destruction: return false
+	if structures and structures.is_envelope(at): return true
+	if n.y>.98 and absf(at.y)<.012: return true
+	if furnace: return destruction.pipe_contact(at,n,.56)!=null
+	if absf(n.y)>=.1: return false
+	var contact:Dictionary={}
+	return destruction.wall_clearance(at,n,contact)!=0. or contact.has("frame")
+
+func install_towers(sites:PackedVector3Array):
+	structures=preload("res://scripts/afterrain/fx/structures.gd").new()
+	add_child(structures)
+	structures.build(sites)
 const MAX_PACKET = 192
 const LIGHT_CAP = 4
 var elapsed := PackedFloat32Array()
@@ -33,10 +49,33 @@ var available := MAX_PACKET
 var sent := 0
 var dropped := 0
 var triggers := 0
+var solids: ImageTexture
+var plume_grid: RefCounted
+
+func bake_solids() -> void:
+	plume_grid=ClassDB.instantiate(&"AfterRainPlumeGrid")
+	var image:Image=plume_grid.call("bake",get_parent())
+	bind_solids(ImageTexture.create_from_image(image))
+
+func _exit_tree() -> void:
+	plume_grid=null
+
+func bind_solids(atlas: ImageTexture) -> void:
+	solids = atlas
+	for emitter in [fog_pool,hot_pool,distortion]:
+		if emitter == null: continue
+		for mat in [emitter.process_material,emitter.draw_pass_1.material]:
+			mat.set_shader_parameter("solid_grid",atlas)
+			mat.set_shader_parameter("collide_world",atlas!=null)
 
 func _ready() -> void:
 	rng.seed = 90361
 	furnace = get_parent().has_node("Foundry")
+	if ClassDB.class_exists(&"AfterRainDamage") and not OS.get_cmdline_user_args().has("--no-rain-damage"):
+		destruction=preload("res://scripts/afterrain/fx/destruction.gd").new()
+		add_child(destruction)
+		var zone=get_parent().get_node_or_null("Foundry" if furnace else "AfterRain")
+		destruction.setup(zone if zone else get_parent(),furnace)
 	var ramp := Image.create(128,2*LIBRARY.emitters.size(),false,Image.FORMAT_RGBAH)
 	for row in LIBRARY.emitters.size():
 		var layer = LIBRARY.emitters[row]
@@ -82,6 +121,7 @@ func _ready() -> void:
 		light.light_bake_mode = Light3D.BAKE_DISABLED
 		light.light_volumetric_fog_energy = .48
 		light.light_size = .21
+		light.light_specular = 1.29
 		add_child(light)
 		lights.append(light)
 
@@ -126,6 +166,11 @@ func detach_source(anchor: Node3D) -> void:
 	sources.erase(anchor)
 
 func _process(delta: float) -> void:
+	if plume_grid:
+		var updated:Image=plume_grid.call("poll")
+		if updated:
+			if solids.get_height()==updated.get_height(): solids.update(updated)
+			else: solids.set_image(updated)
 	available = MAX_PACKET
 	for anchor in sources.keys():
 		if not is_instance_valid(anchor):
@@ -185,6 +230,13 @@ func pulse(at: Vector3, color: Color, energy: float, scale_m: float, seconds: fl
 func play(event: StringName, at: Vector3, axis: Vector3, strength: float, tint: Color, density: float, remainder: Dictionary = {}, dt := 0.) -> void:
 	if not layers.has(event):
 		return
+	if destruction and event in [&"impact",&"burst"]:
+		destruction.last_material=0
+		if not structures or not structures.hit(at,axis,strength,event==&"burst"):
+			destruction.receive(event,at,axis.normalized(),strength)
+		if event==&"impact":
+			if destruction.last_material==destruction.PANE: return
+			if destruction.last_material==destruction.WALL: event=&"step"
 	var camera := get_viewport().get_camera_3d()
 	var distance := camera.global_position.distance_to(at) if camera else 0.
 	if distance > 142. or (event == &"step" and distance > 44.):
@@ -239,6 +291,8 @@ func play(event: StringName, at: Vector3, axis: Vector3, strength: float, tint: 
 			var packet := Color(-layer.delay,duration,diameter,code)
 			if layer.radius>0.:
 				spawn.origin = at + (across*cos(phi)+side*sin(phi))*sqrt(rng.randf())*layer.radius*scale_m
+			# The simulation consumes this once before storing velocity here.
+			spawn.basis.y = spawn.origin-at
 			destination.emit_particle(spawn,velocity,rgb,packet,FLAGS)
 
 func stats() -> Dictionary:

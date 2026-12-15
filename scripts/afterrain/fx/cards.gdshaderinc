@@ -1,4 +1,6 @@
 uniform sampler2D depth_buffer : hint_depth_texture, repeat_disable, filter_nearest;
+#include "solids.gdshaderinc"
+varying vec2 wall_gap;
 varying vec4 packet;
 uniform sampler2D life_data : filter_linear,repeat_disable;
 
@@ -55,6 +57,13 @@ void vertex() {
         xy*=.18+.92*(1.-(1.-age)*(1.-age));
     }
     VERTEX=center+vec3(xy*size,0.);
+    wall_gap=vec2(2.);
+    if(collide_world && packet.x>=0. && (kind<2. || kind>=4.)) {
+        vec4 second;
+        vec4 face=clearance(MODEL_MATRIX[3].xyz,1.68,second);
+        vec3 offset=mat3(INV_VIEW_MATRIX)*vec3(xy*size,0.);
+        wall_gap=vec2(face.w+dot(face.xyz,offset),second.w+dot(second.xyz,offset));
+    }
     NORMAL=vec3(0.,0.,1.);
     if(packet.x<0.) VERTEX=vec3(0.,0.,1.);
 }
@@ -63,5 +72,6 @@ float soft_edge(vec2 uv, float view_z, mat4 inv_project) {
     float raw=textureLod(depth_buffer,uv,0.).r;
     vec4 pos=inv_project*vec4(uv*2.-1.,raw,1.);
     float depth=-pos.z/max(pos.w,.00001);
-    return smoothstep(.0,min(.42,.12*packet.z+.028),depth+view_z) * smoothstep(.14,.79,-view_z);
+    float barrier=smoothstep(.0,min(.19,.065*packet.z+.014),min(wall_gap.x,wall_gap.y));
+    return barrier*smoothstep(.0,min(.42,.12*packet.z+.028),depth+view_z) * smoothstep(.14,.79,-view_z);
 }

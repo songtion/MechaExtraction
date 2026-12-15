@@ -12,6 +12,10 @@ var clouds := ShaderMaterial.new()
 var sky_direction := Vector3(.172,.56,.81)
 const MaterialGlow = preload("res://scripts/afterrain/material_glow.gd")
 var haze_glow: MaterialGlow
+const AIR = preload("res://scripts/afterrain/air.gd")
+var air: AIR
+var damage_surfaces: Array[ShaderMaterial]=[]
+var architectural_surfaces: Array[ShaderMaterial]=[]
 var weather_time := 0.
 var weather := false
 var climate = preload("res://scripts/afterrain/weather.gd").new()
@@ -20,6 +24,10 @@ func wants_weather() -> bool:
 	return not renderer.legacy and RenderingServer.get_current_rendering_method() == "forward_plus" and RenderingServer.get_rendering_device() != null
 
 func bind_weather(surface: ShaderMaterial):
+	if surface.shader.resource_path.get_file() in ["street.gdshader","facade.gdshader","pane.gdshader","recess.gdshader","sash.gdshader"]:
+		architectural_surfaces.append(surface)
+	if surface.shader.resource_path.get_file() in ["street.gdshader","facade.gdshader","pane.gdshader"]:
+		damage_surfaces.append(surface)
 	if wants_weather():
 		climate.bind(surface)
 
@@ -45,9 +53,10 @@ func apply_weather():
 	if not renderer.legacy:
 		var sunlight := 2.85 + .24*sin(.19*weather_time) + .085*sin(.43*weather_time)
 		sun.light_energy = sunlight * (1.-.64*overcast)
-	environment.fog_density = .0063 + .003*state.x + .008*state.y
-	environment.volumetric_fog_density = .0032 + .0014*storm
-	environment.fog_light_color = Color("b0c4c1").lerp(Color("c1ced7"),state.y)
+	if air: air.weather(storm)
+	environment.fog_density = .0041 + .004*state.x + .009*state.y
+	environment.volumetric_fog_density = .0036 + .0014*storm
+	environment.fog_light_color = Color("b1c9be").lerp(Color("c1ced7"),state.y)
 	clouds.set_shader_parameter("overcast",overcast)
 	film.set_shader_parameter("overcast",overcast)
 
@@ -66,6 +75,7 @@ func seed_field(bounds: PackedVector3Array, colors: PackedColorArray, street: Sh
 		environment.sdfgi_energy = .99
 
 func bind_field(material: ShaderMaterial):
+	if material.shader.resource_path.get_file()=="works.gdshader": architectural_surfaces.append(material)
 	bind_weather(material)
 	if renderer.field:
 		renderer.receivers.append(material)
@@ -133,30 +143,26 @@ func _ready():
 	sun.rotation_degrees=Vector3(-34,12,0)
 	if not renderer.legacy:
 		e.ambient_light_color = Color("b1c8c1")
-		e.ambient_light_energy = .57
+		e.ambient_light_energy = .49
 		e.tonemap_exposure = 1.02
 		e.adjustment_saturation = .94
-		e.fog_light_color = Color("b0c4c1")
-		e.fog_density = .0063
+		e.fog_light_color = Color("b1c9be")
+		e.fog_density = .0041
 		e.fog_sun_scatter = .13
 		e.fog_sky_affect = .18
 		e.volumetric_fog_albedo = Color("c7ded2")
-		e.volumetric_fog_anisotropy = .64
-		e.volumetric_fog_density = .0032
+		e.volumetric_fog_anisotropy = .54
+		e.volumetric_fog_density = .0036
 		e.volumetric_fog_length = 138.
-		e.volumetric_fog_ambient_inject = .37
+		e.volumetric_fog_ambient_inject = .29
 		e.volumetric_fog_sky_affect = .18
-		e.volumetric_fog_temporal_reprojection_amount = .84
+		e.volumetric_fog_temporal_reprojection_amount = .77
 		e.glow_intensity = .49
 		e.glow_hdr_threshold = 1.82
 		e.glow_hdr_luminance_cap = 6.
 		if e.volumetric_fog_enabled and RenderingServer.get_rendering_device():
-			var mist := FogVolume.new()
-			mist.shape = RenderingServer.FOG_VOLUME_SHAPE_WORLD
-			var shader := ShaderMaterial.new()
-			shader.shader = preload("res://scripts/afterrain/ground_mist.gdshader")
-			mist.material = shader
-			add_child(mist)
+			air=AIR.new(false)
+			add_child(air)
 			if not OS.get_cmdline_user_args().has("--no-rain-glow"):
 				haze_glow = MaterialGlow.new()
 				world.compositor = Compositor.new()
@@ -167,13 +173,14 @@ func _ready():
 		e.sdfgi_energy = .78 if renderer.field else .99
 		sun.light_color = Color("fff2d8")
 		sun.light_energy = 2.85
-		sun.light_volumetric_fog_energy = 1.44
+		sun.light_volumetric_fog_energy = 1.51
 		sun.directional_shadow_max_distance = 112.
 		sun.rotation_degrees = Vector3(-34,-24,0)
 		weather = not OS.get_cmdline_user_args().has("--rain-fixed-sun")
 		sky_direction = sun.basis.z
 		clouds.set_shader_parameter(&"sun_direction", sky_direction)
 	add_child(sun)
+	if air: air.illuminate(sun)
 	var grade := CanvasLayer.new()
 	grade.layer = 0
 	add_child(grade)
@@ -206,7 +213,7 @@ func _process(delta):
 		uv = cam.unproject_position(target) / get_viewport().get_visible_rect().size
 	film.set_shader_parameter("gap", uv)
 	if haze_glow:
-		haze_glow.aim(uv, sun.light_energy if sun.visible else 0., cam.near)
+		haze_glow.aim(uv, sun.light_energy if sun.visible else 0., cam.near, delta)
 
 # Keep the elevator hatch and camera pocket behind the concourse clear.
 # Boxes follow the load-bearing parts of the mesh, not the small leaf cards.

@@ -1,0 +1,101 @@
+diff --git a/main/SCsub b/main/SCsub
+index 18e6a7b..e53793c 100644
+--- a/main/SCsub
++++ b/main/SCsub
+@@ -23,10 +23,10 @@ env_main.CommandNoCache(
+     env.Run(main_builders.make_splash),
+ )
+ 
+-if env_main.editor_build and not env_main["no_editor_splash"]:
++if env_main.editor_build:
+     env_main.CommandNoCache(
+         "#main/splash_editor.gen.h",
+-        "#main/splash_editor.png",
++        "#modules/afterrain/deepblue.png",
+         env.Run(main_builders.make_splash_editor),
+     )
+ 
+diff --git a/main/main.cpp b/main/main.cpp
+index 2fc62fd..34ddc7c 100644
+--- a/main/main.cpp
++++ b/main/main.cpp
+@@ -130,7 +130,7 @@
+ #include "editor/settings/editor_settings.h"
+ #include "editor/translations/editor_translation.h"
+ 
+-#if defined(TOOLS_ENABLED) && !defined(NO_EDITOR_SPLASH)
++#ifdef TOOLS_ENABLED
+ #include "main/splash_editor.gen.h"
+ #endif
+ 
+@@ -3276,6 +3276,11 @@ Error Main::setup2(bool p_show_boot_logo) {
+ 		}
+ 
+ 		Color boot_bg_color = GLOBAL_DEF_BASIC("application/boot_splash/bg_color", boot_splash_bg_color);
++#ifdef TOOLS_ENABLED
++		if (editor || project_manager) {
++			boot_bg_color = boot_splash_editor_bg_color;
++		}
++#endif
+ 		DisplayServer::set_early_window_clear_color_override(true, boot_bg_color);
+ 
+ 		DisplayServerEnums::Context context;
+@@ -3949,6 +3954,14 @@ void Main::setup_boot_logo() {
+ 
+ 		Ref<Image> boot_logo;
+ 
++#ifdef TOOLS_ENABLED
++		// Branding belongs to the editor, including the project manager.
++		// A game launched from this binary keeps its own boot settings.
++		if (editor || project_manager) {
++			boot_logo = memnew(Image(boot_splash_editor_png));
++			print_verbose("Main: Deep Blue editor splash");
++		} else
++#endif
+ 		if (boot_logo_image) {
+ 			if (!boot_logo_path.is_empty()) {
+ 				boot_logo.instantiate();
+@@ -3967,8 +3980,10 @@ void Main::setup_boot_logo() {
+ 
+ 		Color boot_bg_color = GLOBAL_GET("application/boot_splash/bg_color");
+ 
+-#if defined(TOOLS_ENABLED) && !defined(NO_EDITOR_SPLASH)
+-		boot_bg_color = GLOBAL_DEF_BASIC("application/boot_splash/bg_color", (editor || project_manager) ? boot_splash_editor_bg_color : boot_splash_bg_color);
++#ifdef TOOLS_ENABLED
++		if (editor || project_manager) {
++			RenderingServer::get_singleton()->set_boot_image_with_stretch(boot_logo, boot_splash_editor_bg_color, RSE::SPLASH_STRETCH_MODE_KEEP, true);
++		} else
+ #endif
+ 		if (boot_logo.is_valid()) {
+ 			RenderingServer::get_singleton()->set_boot_image_with_stretch(boot_logo, boot_bg_color, boot_stretch_mode, boot_logo_filter);
+@@ -3976,11 +3991,7 @@ void Main::setup_boot_logo() {
+ 		} else {
+ #ifndef NO_DEFAULT_BOOT_LOGO
+ 			MAIN_PRINT("Main: Create bootsplash");
+-#if defined(TOOLS_ENABLED) && !defined(NO_EDITOR_SPLASH)
+-			Ref<Image> splash = (editor || project_manager) ? memnew(Image(boot_splash_editor_png)) : memnew(Image(boot_splash_png));
+-#else
+ 			Ref<Image> splash = memnew(Image(boot_splash_png));
+-#endif
+ 
+ 			MAIN_PRINT("Main: ClearColor");
+ 			RenderingServer::get_singleton()->set_default_clear_color(boot_bg_color);
+diff --git a/main/main_builders.py b/main/main_builders.py
+index 63d0bb2..ca31486 100644
+--- a/main/main_builders.py
++++ b/main/main_builders.py
+@@ -22,12 +22,11 @@ def make_splash_editor(target, source, env):
+     buffer = methods.get_buffer(str(source[0]))
+ 
+     with methods.generated_wrapper(str(target[0])) as file:
+-        # The editor splash background color is taken from the default editor theme's background color.
+-        # This helps achieve a visually "smoother" transition between the splash screen and the editor.
++        # Match the letterbox bars to the embedded Deep Blue editor splash.
+         file.write(f"""\
+ #include "core/math/color.h"
+ 
+-static const Color boot_splash_editor_bg_color = Color(0.125, 0.145, 0.192);
++static const Color boot_splash_editor_bg_color = Color(7 / 255.f, 21 / 255.f, 32 / 255.f);
+ inline constexpr const unsigned char boot_splash_editor_png[] = {{
+ {methods.format_buffer(buffer, 1)}
+ }};

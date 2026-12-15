@@ -14,6 +14,8 @@ const X:=Vector3.RIGHT
 const ATLAS=preload("res://scripts/afterrain/wall.png")
 const CONCRETE:="""
 shader_type spatial;
+#include "res://scripts/afterrain/micro.gdshaderinc"
+uniform sampler2D mortar_detail:filter_linear_mipmap_anisotropic,repeat_enable;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://scripts/afterrain/exposure.gdshaderinc"
 uniform sampler2D wall:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -49,6 +51,7 @@ void fragment(){
     slope+=.55*(texture(wall_normal,stone_uv).rg*2.-1.);
     data.r*=grit.r;
     data.g=mix(data.g,grit.g,.35);
+    grain_finish(mortar_detail,p*.65,length(VERTEX),.98,false,slope,color,data.g);
     vec3 v=abs(n.y)>.62?vec3(slope.x,0.,slope.y):(abs(n.x)>.66?vec3(0.,slope.y,slope.x):vec3(slope,0.));
     NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*(v-n*dot(v,n))*.95);
     ALBEDO=color*mix(.42,1.,data.r);
@@ -62,6 +65,8 @@ void fragment(){
 const METAL:="""
 shader_type spatial;
 #include "res://scripts/afterrain/exposure.gdshaderinc"
+#include "res://scripts/afterrain/micro.gdshaderinc"
+uniform sampler2D mill_detail:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D oxide:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D grain:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D finish:filter_linear_mipmap_anisotropic,repeat_enable;
@@ -81,10 +86,19 @@ void fragment(){
     NORMAL_MAP=texture(grain,plate).rgb;
     AO=finish_data.r;
     METALLIC=mix(max(.53,finish_data.b),.05,rust);
+    ANISOTROPY=.38*(1.-rust);
+    ANISOTROPY_FLOW=vec2(1.,0.);
     ROUGHNESS=clamp(finish_data.g+rust*.28-worn*.25,.26,.95);
     vec3 at=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
     vec3 coat=weather_layer(at,mat3(INV_VIEW_MATRIX)*NORMAL,.18,TIME);
+    vec2 slope=NORMAL_MAP.rg*2.-1.;
+    grain_finish(mill_detail,plate*1.27,length(VERTEX),1.,true,slope,ALBEDO,ROUGHNESS);
+    NORMAL_MAP.rg=.5+.5*slope;
     weather_finish(coat,at,ALBEDO,ROUGHNESS);
+    float lip=worn*(1.-coat.y)*smoothstep(.28,.74,finish_data.r);
+    ROUGHNESS=mix(ROUGHNESS,.094,lip);
+    CLEARCOAT=lip*.67;
+    CLEARCOAT_ROUGHNESS=.07;
     METALLIC*=1.-coat.y;
 }
 """
@@ -304,6 +318,8 @@ func build():
     var steel:=ShaderMaterial.new()
     steel.shader=Shader.new()
     steel.shader.code=METAL
+    stone.set_shader_parameter("mortar_detail",preload("res://scripts/afterrain/mortar_detail.png"))
+    steel.set_shader_parameter("mill_detail",preload("res://scripts/afterrain/mill_detail.png"))
     steel.set_shader_parameter("oxide",preload("res://scripts/afterrain/patina.png"))
     steel.set_shader_parameter("grain",preload("res://scripts/afterrain/alloy_normal.png"))
     steel.set_shader_parameter("finish",preload("res://scripts/afterrain/alloy_orm.png"))

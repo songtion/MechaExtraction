@@ -12,16 +12,33 @@ func _ready():
 	sun = raid.find_children("*","DirectionalLight3D",true,false)[0]
 	print("DEVICE ", RenderingServer.get_video_adapter_name()," ",vp.size," ",RenderingServer.get_current_rendering_method(), " vsync=",DisplayServer.window_get_vsync_mode())
 	var capture := OS.get_cmdline_user_args()
-	if "--rain-motion" in capture or "--rain-camera" in capture or "--rain-wild" in capture:
-		if "--rain-wild" in capture:
+	if "--rain-buildings" in capture:
+		for arg in capture:
+			if arg.begins_with("--map="): await building_study(raid,int(arg.trim_prefix("--map=")))
+		await finish_capture(raid)
+		return
+	if "--rain-damage" in capture:
+		await damage_study(raid)
+		await finish_capture(raid)
+		return
+	if "--rain-flow" in capture:
+		await plume_study(raid)
+		await finish_capture(raid)
+		return
+	if "--rain-optics" in capture:
+		await optics_study(raid)
+		await finish_capture(raid)
+		return
+	if "--rain-motion" in capture or "--rain-camera" in capture or "--rain-wild" in capture or "--rain-velocity" in capture:
+		if "--rain-velocity" in capture:
+			await velocity_study(raid)
+		elif "--rain-wild" in capture:
 			await wild_study(raid)
 		elif "--rain-camera" in capture:
 			await camera_study(raid)
 		else:
 			await motion_study(raid)
-		raid.queue_free()
-		for i in 8: await get_tree().process_frame
-		get_tree().quit()
+		await finish_capture(raid)
 		return
 	if raid.has_node("Foundry"):
 		await foundry_study(raid)
@@ -178,6 +195,548 @@ func camera_study(raid: Node):
 
 # Recorded at fixed 30 Hz. Keep the wind running while player input and AI
 # are frozen so that changing the art cannot change the camera path.
+func finish_capture(raid: Node):
+	# Leave the render callback before releasing the camera and its buffers.
+	await get_tree().process_frame
+	raid.queue_free()
+	for i in 8: await get_tree().process_frame
+	print("CAPTURE_RELEASED")
+	get_tree().quit()
+
+# Read back the actual position of one GPU particle. No gameplay readback.
+# AABB growth is symmetric about the active particle's center.
+func track_flow(fx: Node, at: Vector3, collide: bool, kind: int, frames: int) -> Vector3:
+	var probe: GPUParticles3D=fx.pool("FlowTest",1,fx.HAZE)
+	probe.process_material.set_shader_parameter("solid_grid",fx.solids)
+	probe.process_material.set_shader_parameter("collide_world",collide)
+	var packet:=Color(0.,2.6,.58,kind+.27)
+	var pose:=Transform3D(Basis(Vector3.RIGHT,Vector3.ZERO,Vector3.BACK),at)
+	probe.emit_particle(pose,Vector3.UP*5.,Color.WHITE,packet,fx.FLAGS)
+	for i in frames: await RenderingServer.frame_post_draw
+	var center:=probe.capture_aabb().get_center()
+	probe.queue_free()
+	return center
+
+func building_study(raid:Node,level:int):
+	for i in 48: await get_tree().process_frame
+	raid.set_process(false)
+	raid.set_physics_process(false)
+	for child in raid.find_children("*","Node",true,false):
+		if child.get_script() is CSharpScript:
+			child.set_process(false)
+			child.set_physics_process(false)
+	for layer in raid.find_children("*","CanvasLayer",true,false): layer.visible=false
+	var fx=raid.get_node("RainEffects")
+	var system=fx.structures
+	var world=system.world
+	var space:=fx.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+	var target:CollisionShape3D
+	var point:=Vector3.ZERO
+	var face:=Vector3.BACK
+	var count:=0
+	var best:=-1e9
+	# Find a real exposed wall in the authored map, not a test proxy.
+	for item in raid.find_children("*","CollisionShape3D",true,false):
+		if not item.has_meta("map_member") or not item.shape is BoxShape3D: continue
+		count+=1
+		var size:Vector3=item.shape.size
+		var base:Vector3=item.global_position-Vector3.UP*size.y*.5
+		if absf(base.y)>.04 or size.y<6. or size.y>37.: continue
+		# The forest laboratory is built from 1.6 m partitions, not solid lots.
+		if level==1:
+			if not is_equal_approx(size.z,1.6) or size.x<10.: continue
+		elif minf(size.x,size.z)<7.: continue
+		if not item.global_basis.is_equal_approx(Basis.IDENTITY): continue
+		var score:=minf(size.x,size.z)-absf(size.y-13.)-base.length()*.012
+		if score<=best: continue
+		var p:=base+Vector3(size.x*.11,.89,size.z*.5)
+		var ray:=space.intersect_ray(PhysicsRayQueryParameters3D.create(p+face*5.,p-face*.81,1))
+		if ray.is_empty() or p.distance_to(ray.position)>.02: continue
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(p-face*.1,p-face*2.,1)).is_empty(): continue
+		best=score
+		target=item
+		point=p
+	if not target or count>world.bound_parts:
+		push_error("Missing map members %s/%s, selected %s"%[count,world.bound_parts,target])
+		return
+	var camera:=vp.get_camera_3d()
+	camera.global_position=point+Vector3(-2.,1.4,5.)
+	camera.look_at(point+Vector3.UP*.72)
+	for i in 18: await RenderingServer.frame_post_draw
+	var prefix:=here+"member"+str(level)
+	vp.get_texture().get_image().save_png(prefix+"_off.png")
+	for i in 3:
+		fx.play(&"impact",point+face*.06,face,1.2,Color.WHITE,1.)
+		for tick in 5: await get_tree().physics_frame
+	for i in 42: await RenderingServer.frame_post_draw
+	vp.get_texture().get_image().save_png(prefix+"_on.png")
+	var through:=space.intersect_ray(PhysicsRayQueryParameters3D.create(point+face*.56,point-face*2.2,1))
+	var right:=point+Vector3.RIGHT*2.45
+	var edge:=space.intersect_ray(PhysicsRayQueryParameters3D.create(right+face*.56,right-face*1.28,1))
+	var clear:=through.is_empty()
+	print("WALL_OPEN level=",level," registered=",world.bound_parts," authored=",count," holes=",world.openings," free=",clear," edge=",not edge.is_empty()," render_fail=",world.missing_render," at=",point," size=",target.shape.size)
+	if not clear or not target.disabled or edge.is_empty() or world.missing_render!=0 or world.openings<1:
+		push_error("Rendering and collision did not open together")
+		return
+	if level==0:
+		var change:Dictionary=world.last_change
+		var checked:=0
+		for window:AABB in change.windows:
+			var glazed:AABB=window.intersection(change.opening.grow(.08))
+			if not glazed.has_volume(): continue
+			checked+=1
+			for k in range(0,change.parts.size(),2):
+				var part_size:Vector3=change.parts[k+1]
+				var box:AABB=change.pose*AABB(change.parts[k]-part_size*.5,part_size)
+				if box.intersects(glazed.grow(-.002)): push_error("Concrete regenerated across glazing")
+		print("MIXED_BREACH windows=",checked," glass_fragments=",world.window_fragments)
+		if checked==0 or world.window_fragments==0: push_error("Missing mixed window and wall fracture")
+	var before:int=world.removed
+	var original:int=world.last_change.id
+	var bays:=maxi(1,ceili(minf(target.shape.size.x,target.shape.size.z)/32.))
+	for i in 4*bays:
+		# Strike surviving piers along both sides. Tall podiums require
+		# distributed damage, and must not fall from the first local hit.
+		var offset:=(2.45+float(i/2)*4.6)*(1. if i%2==0 else -1.)
+		var pier:=point+Vector3.RIGHT*offset
+		fx.play(&"burst",pier+face*.06,face,2.38,Color.WHITE,1.)
+		for tick in 3: await get_tree().physics_frame
+		if not world.shell.has(original): break
+	for i in 260:
+		await get_tree().physics_frame
+		if i>44 and system.active_assemblies==0 and world.native.call("idle"): break
+	if world.shell.has(original) or world.removed<=before or system.released.is_empty():
+		push_error("Original map structure did not collapse")
+		return
+	print("BUILDINGS_OK level=",level," failed_members=",world.removed," connected=",system.active_assemblies," released=",system.released.size())
+
+func damage_study(raid:Node):
+	for i in 152: await get_tree().process_frame
+	# Leave physics active so the recorded rigid fragments actually fall.
+	raid.set_process(false)
+	raid.set_physics_process(false)
+	for child in raid.find_children("*","Node",true,false):
+		if child.get_script() is CSharpScript:
+			child.set_process(false)
+			child.set_physics_process(false)
+	var plant:=raid.has_node("Foundry")
+	var district=raid.get_node("Foundry" if plant else "AfterRain")
+	var fx=raid.get_node("RainEffects")
+	if not fx.destruction: push_error("Missing destruction")
+	var damage=fx.destruction
+	district.process_mode=Node.PROCESS_MODE_ALWAYS
+	fx.process_mode=Node.PROCESS_MODE_ALWAYS
+	for layer in raid.find_children("*","CanvasLayer",true,false):
+		if layer.get_parent()!=district: layer.visible=false
+	var camera:=vp.get_camera_3d()
+	camera.fov=49.
+	camera.attributes.dof_blur_amount=0.
+	var shots:Dictionary={}
+	if plant:
+		var base:Transform3D=district.burners[1].get_parent_node_3d().global_transform
+		shots.pipe=[base*Vector3(-4.15,1.57,-4.56),base*Vector3(-6.21,1.,-6.32),base.basis.x,1.45]
+	else:
+		district.set_weather("clear")
+		var target:=Vector3(408.52,2.16,412.15)
+		var space:=raid.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+		var hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(target+Vector3.BACK,target+Vector3.FORWARD*2.,1))
+		if hit.is_empty(): push_error("No facade surface"); return
+		target=hit.position
+		var eye:=target+Vector3(-1.14,.06,2.64)
+		shots.pane=[eye,target,Vector3.BACK,1.]
+		shots.repeat=[eye,target,Vector3.BACK,2.38]
+		var pier:=target
+		var clear:=0.
+		var checked_frame:=false
+		for i in range(-140,141):
+			var test_point:=target+Vector3.RIGHT*(i*.018)
+			var contact:Dictionary={}
+			var gap:float=damage.wall_clearance(test_point,Vector3.BACK,contact)
+			if not checked_frame and gap==0. and contact.has("frame"):
+				var count:int=damage.field.call("size")
+				damage.surface(test_point,Vector3.BACK,2.,false)
+				if count!=damage.field.call("size") or not fx.handles_surface(test_point,Vector3.BACK):
+					push_error("Frame produced masonry or generic decal")
+				checked_frame=true
+			if gap>clear:
+				pier=test_point
+				clear=gap
+		if not checked_frame: push_error("No sash tested")
+		shots.wall=[pier+Vector3(-.46,.19,1.79),pier,Vector3.BACK,1.58]
+		shots.crater=[Vector3(416.8,1.85,414.6),Vector3(416.91,0.,412.54),Vector3.UP,2.38]
+	var number:=0
+	for shot in shots:
+		var data:Array=shots[shot]
+		var p:Vector3=data[1]
+		var axis:Vector3=data[2]
+		camera.global_position=data[0]
+		camera.look_at(p)
+		for i in 35: await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png(here+shot+"_off.png")
+		for i in 100:
+			if i==15:
+				fx.play(&"burst" if shot in ["crater","repeat"] else &"impact",p+axis*.06,axis,data[3],Color.WHITE,1.)
+			await RenderingServer.frame_post_draw
+			var img:=vp.get_texture().get_image()
+			if img.save_jpg(here+("damage2/" if plant else "damage0/")+"%04d.jpg"%number,.965)!=OK:
+				push_error("Missing damage frame")
+			number+=1
+		for i in 46: await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png(here+shot+"_on.png")
+		var image:Image=damage.atlas.get_image()
+		if shot=="pane":
+			var fallen:=0
+			for part in damage.debris:
+				if part.global_position.y<.85: fallen+=1
+			print("FALLING_SHARDS settled=",fallen," total=",damage.debris.size())
+			if fallen<4: push_error("Rigid fragments suspended in air")
+		if shot=="repeat":
+			if not damage.wall_limits.is_empty(): push_error("Pane excavated masonry")
+			if not fx.handles_surface(p,axis): push_error("Default decal on pane")
+		var type:int={"pane":1,"repeat":1,"wall":2,"pipe":3,"crater":4}[shot]
+		var found:=false
+		for j in damage.field.call("size"):
+			var record:=image.get_pixel(j,128)
+			if int(image.get_pixel(j,129).a)==type and Vector3(record.r,record.g,record.b).distance_to(p)<.25:
+				found=true
+				if shot=="wall" and record.a>damage.wall_clearance(p,axis)+.0001: push_error("Spall exceeded pier width")
+				print("DAMAGE_RESULT ",shot," at=",p," radius=",record.a," pieces=",damage.debris.size())
+		if not found or damage.debris.size()>72: push_error("Wrong damage outcome "+shot)
+	if not plant: await collapse_study(fx,camera)
+	print("DAMAGE_OK ",number)
+
+func collapse_study(fx:Node,camera:Camera3D):
+	var sites=fx.structures
+	if not sites or sites.blocks.size()<4:
+		push_error("No independent buildings")
+		return
+	var main:Dictionary=sites.blocks[0]
+	var at:Vector3=main.base
+	var test_glass:=at+Vector3(-5.44,1.95,1.41)
+	for i in 4: fx.play(&"impact",test_glass,Vector3.LEFT,1.42,Color.WHITE,1.)
+	fx.play(&"burst",test_glass,Vector3.UP,2.23,Color.WHITE,1.)
+	fx.play(&"impact",at+Vector3(-5.44,2.43,1.41),Vector3.LEFT,1.42,Color.WHITE,1.)
+	if main.failed or main.supports[0]<1. or main.supports[1]<1. or main.supports[2]<1. or main.supports[3]<1.:
+		push_error("Glazing carried structural stress")
+	camera.fov=76.
+	var eye:=at+Vector3(9.2,15.8,24.)
+	camera.global_position=eye
+	camera.look_at(at+Vector3(2.,13.9,0.))
+	for i in 53: await RenderingServer.frame_post_draw
+	var path:=here+"collapse/"
+	var settled:=0
+	for i in 240:
+		var t:=smoothstep(66.,198.,i)
+		camera.global_position=eye+Vector3(1.4,-6.6,-3.2)*t
+		camera.look_at(at+Vector3(2.,13.9-10.7*t,0.))
+		if i==21 or i==48:
+			fx.play(&"burst",at+Vector3(5.46,1.04,0.),Vector3.UP,2.23,Color.WHITE,1.)
+		if i==39 and main.failed: push_error("Failed before supports were lost")
+		if i==58:
+			if not main.core or main.next!=0 or main.lean.x<=0.: push_error("Lost coherent upper section")
+			if sites.blocks[1].failed and sites.linked_contacts==0: push_error("Annex failed without a contact")
+		if i%24==0:
+			print("CRUSH ",i," floor=",main.next," contacts=",sites.crushing_contacts," linked=",sites.linked_contacts," active=",sites.active_assemblies)
+		await RenderingServer.frame_post_draw
+		var frame:=vp.get_texture().get_image()
+		if frame.save_jpg(path+"%04d.jpg"%i,.97)!=OK: push_error("Missing collapse frame")
+		if i==12 or i==233: frame.save_png(here+("office_off.png" if i==12 else "office_on.png"))
+	for part in sites.released:
+		if part.global_position.y<5.: settled+=1
+	print("COLLAPSE sites=",sites.blocks.size()," contacts=",sites.contact_events," ground=",sites.ground_contacts," secondary=",sites.secondary_failures," bodies=",sites.released.size()," below5m=",settled," distant=",sites.blocks[2].failed," position=",at)
+	print("TRANSFER direct=",sites.linked_contacts," joules=",sites.structural_energy," floors=",sites.crushing_contacts," first_drop=",main.first_drop)
+	if main.first_drop<1. or sites.linked_contacts<1 or sites.crushing_contacts!=10 or sites.active_assemblies!=0: push_error("Missing underside or neighbor contact")
+	if not main.failed or main.next!=8 or not sites.blocks[1].failed or sites.secondary_failures!=1 or sites.blocks[2].failed or sites.contact_events<1 or settled<8:
+		push_error("Load transfer failed")
+
+func plume_study(raid:Node):
+	for i in 145: await get_tree().process_frame
+	get_tree().paused=true
+	var plant:=raid.has_node("Foundry")
+	var district=raid.get_node("Foundry" if plant else "AfterRain")
+	var fx=raid.get_node("RainEffects")
+	district.process_mode=Node.PROCESS_MODE_ALWAYS
+	fx.process_mode=Node.PROCESS_MODE_ALWAYS
+	for layer in raid.find_children("*","CanvasLayer",true,false):
+		if layer.get_parent()!=district: layer.visible=false
+	var camera:=vp.get_camera_3d()
+	var pose:Transform3D
+	var at:=Vector3(.4,1.78,1.3)
+	var limit:=3.16
+	if plant:
+		pose=district.burners[1].get_parent_node_3d().global_transform
+		at=Vector3(-6.6,.35,-7.85)
+		limit=.61
+		camera.global_position=pose*Vector3(-2.1,1.34,-2.62)
+		camera.look_at(pose*Vector3(-6.,1.89,-8.))
+	else:
+		district.set_weather("clear")
+		for shape in district.find_children("*","CollisionShape3D",true,false):
+			if shape.shape is BoxShape3D and shape.shape.size.is_equal_approx(Vector3(10.6,.38,5.84)) and shape.global_position.distance_to(Vector3(418.,0.,418.))<30.:
+				pose=shape.get_parent().global_transform
+		if pose==Transform3D.IDENTITY:
+			push_error("No canopy")
+			return
+		camera.global_position=pose*Vector3(4.,2.1,-5.4)
+		camera.look_at(pose*Vector3(1.,2.4,-.24))
+	var atlas:ImageTexture=fx.solids
+	if not atlas: push_error("Missing GPU collision data")
+	var steps:=5 if plant else 16
+	for kind in [1,8]:
+		var free:=pose.affine_inverse()*await track_flow(fx,pose*at,false,kind,steps)
+		var blocked:=pose.affine_inverse()*await track_flow(fx,pose*at,true,kind,steps)
+		print("FLOW_PATH kind=",kind," free=",free," contact=",blocked," ceiling=",limit)
+		if free.y<limit+.13 or blocked.y>limit+.01 or blocked.y<at.y-.1 or (blocked-at).length()>3.:
+			push_error("Smoke/flame GPU contact failed")
+	if not plant:
+		var source:=OmniLight3D.new()
+		district.add_child(source)
+		source.global_position=pose*Vector3(1.,.66,-.24)
+		source.omni_range=6.
+		source.light_energy=3.42
+		source.light_color=Color("ff9e41")
+		fx.attach_source(source,&"furnace",1.0)
+	for i in 60: await RenderingServer.frame_post_draw
+	var path:=here+("flow2/" if plant else "flow0/")
+	for i in 150:
+		await RenderingServer.frame_post_draw
+		if vp.get_texture().get_image().save_jpg(path+"%04d.jpg"%i,.967)!=OK:
+			push_error("Missing flow frame")
+			return
+	print("FLOW_OK ",pose)
+
+func beam_study(camera:Camera3D,district:Node):
+	var air=district.air
+	var initial:=Engine.time_scale
+	var faces:Dictionary={
+		"threshold":[Vector3(416.8,1.39,412.87),Vector3(.13,-.41,0.)],
+		"canopy":[Vector3(410.6,1.52,413.71),Vector3(.18,-.28,0.)],
+		"alley":[Vector3(416.82,1.36,414.18),Vector3(0.,.21,-1.)]
+	}
+	camera.fov=60.
+	Engine.time_scale=1.
+	for place in faces:
+		camera.global_position=faces[place][0]
+		if place=="alley": camera.look_at(camera.global_position+faces[place][1])
+		else: camera.look_at(camera.global_position+sun.global_basis.z+faces[place][1])
+		for i in 42: await RenderingServer.frame_post_draw
+		var edge:float=air.boundary
+		Engine.time_scale=0.
+		for mode in ["off","beam","on"]:
+			air.shafts=mode!="off"
+			air.motes_enabled=mode=="on"
+			district.haze_glow.shafts_enabled=air.shafts
+			for i in 21: await RenderingServer.frame_post_draw
+			var img:=vp.get_texture().get_image()
+			if img.save_png(here+place+"_"+mode+".png")!=OK: push_error("Beam proof failed")
+		print("BEAM_EDGE ",place," strength=",edge)
+		Engine.time_scale=1.
+		if place=="threshold" or place=="canopy":
+			for i in 90:
+				camera.global_position=faces[place][0]+Vector3(.77,.03,.42)*smoothstep(0.,1.,i/89.)
+				await RenderingServer.frame_post_draw
+				var frame:int=i+(90 if place=="canopy" else 0)
+				if vp.get_texture().get_image().save_jpg(here+"rays/%04d.jpg"%frame,.97)!=OK:
+					push_error("Beam motion failed")
+	Engine.time_scale=initial
+
+func optics_study(raid: Node):
+	var district = raid.get_node("AfterRain")
+	var camera := vp.get_camera_3d()
+	var lens := camera.attributes as CameraAttributesPractical
+	if not lens:
+		push_error("Missing gameplay optics")
+		return
+	for i in 193: await get_tree().process_frame
+	var rest := lens.dof_blur_amount
+	for i in 46: await get_tree().process_frame
+	var aimed := lens.dof_blur_amount
+	if aimed<=rest or not lens.dof_blur_near_enabled or not lens.dof_blur_far_enabled:
+		push_error("Focus did not respond to aim")
+	get_tree().paused=true
+	district.process_mode=Node.PROCESS_MODE_ALWAYS
+	district.weather=false
+	Engine.time_scale=0.
+	for layer in raid.find_children("*","CanvasLayer",true,false):
+		if layer.get_parent()!=district: layer.visible=false
+	var lamp:=OmniLight3D.new()
+	lamp.omni_range=5.
+	lamp.light_size=.075
+	lamp.light_color=Color("ffbf76")
+	lamp.light_energy=4.6
+	lamp.light_specular=1.35
+	lamp.light_volumetric_fog_energy=0.
+	lamp.visible=false
+	district.add_child(lamp)
+	var gains: Dictionary = {}
+	for shot in ["dof","window","glint","sun","disc"]:
+		if shot=="window" or shot=="glint":
+			lens.dof_blur_amount=rest
+			camera.global_position=Vector3(407.05,2.12,414.76)
+			camera.look_at(Vector3(408.36,2.13,412.15))
+			lamp.global_position=Vector3(409.02,2.11,413.81)
+			camera.fov=52.
+		if shot=="sun" or shot=="disc":
+			camera.fov=59.
+			lamp.visible=false
+			camera.global_position=Vector3(419.,2.2,417.)
+			camera.look_at(camera.global_position+sun.global_basis.z+Vector3(.42,-.31,.0))
+			if shot=="disc":
+				camera.global_position=Vector3(418.,6.,417.)
+				camera.look_at(camera.global_position+sun.global_basis.z+Vector3(.392,-.219,.0))
+		for i in 25: await RenderingServer.frame_post_draw
+		var images: Array[Image] = []
+		for enabled in [false,true]:
+			if shot=="dof": lens.dof_blur_amount=aimed if enabled else 0.
+			elif shot=="window": lamp.visible=enabled
+			else: district.haze_glow.lens_enabled=enabled
+			for i in 18: await RenderingServer.frame_post_draw
+			var view := vp.get_texture().get_image()
+			images.append(view)
+			if view.save_png(here+shot+("_on.png" if enabled else "_off.png"))!=OK:
+				push_error("Could not write optics proof")
+		var change := 0.
+		for y in range(0,vp.size.y,4):
+			for x in range(0,vp.size.x,4):
+				change+=absf(images[1].get_pixel(x,y).get_luminance()-images[0].get_pixel(x,y).get_luminance())
+		gains[shot]=change
+		if change<1.: push_error("No measurable response for "+shot)
+	# Move across the same opening. A fixed lamp should slide across the
+	# surviving panes, with visible parallax between the glass and each rail.
+	var frames := district.find_children("RainSash_*","MultiMeshInstance3D",true,false)
+	if frames.is_empty(): push_error("No window profiles were generated")
+	camera.fov=53.
+	camera.global_position=Vector3(408.08,2.04,415.1)
+	var target := Vector3(408.5,2.12,412.13)
+	camera.look_at(target)
+	lamp.light_energy=2.05
+	lamp.visible=true
+	for i in 38: await RenderingServer.frame_post_draw
+	for i in 105:
+		var t:=smoothstep(0.,1.,i/104.)
+		camera.global_position=Vector3(408.08-1.83*t,2.04+.22*t,415.1-1.95*t)
+		camera.look_at(target)
+		await RenderingServer.frame_post_draw
+		if vp.get_texture().get_image().save_jpg(here+"glass/%04d.jpg"%i,.975)!=OK:
+			push_error("Could not record window parallax")
+			return
+	Engine.time_scale=1.
+	lamp.visible=false
+	await glass_study(camera,district)
+	await adaptation_study(camera)
+	await beam_study(camera,district)
+	print("OPTICS_OK rest=",rest," aim=",aimed," far=",lens.dof_blur_far_distance," changes=",gains," sash_groups=",frames.size())
+
+func glass_study(camera:Camera3D,district:Node):
+	var bays:=district.find_children("RainBay_*","MultiMeshInstance3D",true,false)
+	if bays.is_empty():
+		push_error("No transparent bays")
+		return
+	var pane:ShaderMaterial=bays[0].multimesh.mesh.surface_get_material(1)
+	var room:ShaderMaterial=bays[0].multimesh.mesh.surface_get_material(0)
+	var frozen:=Engine.time_scale
+	Engine.time_scale=0.
+	camera.global_position=Vector3(407.02,2.29,413.52)
+	camera.look_at(Vector3(408.53,2.58,412.15))
+	camera.fov=37.
+	var saved_pane:Shader=pane.shader
+	var saved_room:Shader=room.shader
+	var pictures:Array[Image]=[]
+	for thickness in [0.,.012]:
+		pane.set_shader_parameter("thickness_m",thickness)
+		for i in 35: await RenderingServer.frame_post_draw
+		var img:=vp.get_texture().get_image()
+		pictures.append(img)
+		img.save_png(here+("bend_on.png" if thickness>0. else "bend_off.png"))
+	var changed:=0
+	for y in range(0,vp.size.y,2):
+		for x in range(0,vp.size.x,2):
+			if absf(pictures[0].get_pixel(x,y).get_luminance()-pictures[1].get_pixel(x,y).get_luminance())>.023:
+				changed+=1
+	if changed<50 or saved_pane==saved_room: push_error("No measurable refraction")
+	print("GLASS_BEND samples=",changed," groups=",bays.size())
+	Engine.time_scale=frozen
+
+func adaptation_study(camera: Camera3D):
+	camera.fov=60.
+	var number:=0
+	for shot in ["settle","bright","shade"]:
+		var bright:bool=shot=="bright"
+		camera.global_position=Vector3(419.,1.69,417.) if bright else Vector3(416.8,1.31,414.3)
+		camera.look_at(Vector3(413.,5.6,431.7) if bright else Vector3(416.2,2.63,410.3))
+		var start:=0.
+		var end:=0.
+		var count:=60 if bright else 90
+		for i in count:
+			await RenderingServer.frame_post_draw
+			if shot=="settle" and i<60: continue
+			var img:=vp.get_texture().get_image()
+			if img.save_jpg(here+"adapt/%04d.jpg"%number,.97)!=OK:
+				push_error("Could not record adaptation")
+				return
+			number+=1
+			if shot=="settle" or (i!=2 and i!=count-1): continue
+			var mean:=0.
+			var area:=0
+			for y in range(0,img.get_height(),8):
+				for x in range(0,img.get_width(),8):
+					mean+=img.get_pixel(x,y).get_luminance()
+					area+=1
+			mean/=area
+			if i==2: start=mean
+			else: end=mean
+			img.save_png(here+shot+("_early.png" if i==2 else "_late.png"))
+		if shot!="settle":
+			print("EXPOSURE ",shot," early=",start," late=",end)
+			if (bright and start-end<.012) or (not bright and end-start<.012):
+				push_error("Insufficient adaptation toward "+shot)
+
+func velocity_study(raid: Node):
+	var district := raid.get_node("AfterRain")
+	var motion := raid.get_node("MotionTrace")
+	var pilot := raid.get_node("Me") as CharacterBody3D
+	var camera := vp.get_camera_3d()
+	for i in 182: await get_tree().process_frame
+	var peak := Vector3.ZERO
+	for i in 120:
+		await RenderingServer.frame_post_draw
+		var stats: Vector3 = motion.get_meta("trace")
+		if i%10==0: print("RUSH ",i," ",pilot.velocity.length()," ",stats," ",pilot.global_position)
+		peak=peak.max(stats)
+		if vp.get_texture().get_image().save_jpg(here+"velocity/%04d.jpg"%i,.97)!=OK:
+			push_error("Failed to save chase frame")
+			return
+	if peak.x<1 or peak.y<1 or peak.z<.25 or peak.z>1. or motion.get_meta("trace").z>.02:
+		push_error("Incorrect acceleration or recovery: "+str(peak))
+	get_tree().paused = true
+	for layer in raid.find_children("*","CanvasLayer",true,false):
+		if layer.get_parent()!=district: layer.visible=false
+	district.process_mode = Node.PROCESS_MODE_ALWAYS
+	motion.process_mode = Node.PROCESS_MODE_ALWAYS
+	var start := Vector3(422.,.02,418.)
+	raid.call("SpawnEnemy",990001,7,start)
+	var rival := raid.get_child(-1) as Node3D
+	rival.rotation.y=PI*.5
+	rival.process_mode=Node.PROCESS_MODE_ALWAYS
+	pilot.global_position=Vector3(371.,0.,418.)
+	camera.fov=48.
+	var other := Vector3.ZERO
+	for i in 90:
+		var travel := 16.*smoothstep(.22,2.18,i/30.)
+		rival.global_position=start+Vector3.LEFT*travel
+		camera.global_position=rival.global_position+Vector3(-1.34,1.13,4.57)
+		camera.look_at(rival.global_position+Vector3(.36,1.14,0.))
+		await RenderingServer.frame_post_draw
+		var stats: Vector3 = motion.get_meta("trace")
+		if i%10==0: print("RIVAL ",i," ",stats)
+		other=other.max(stats)
+		if vp.get_texture().get_image().save_jpg(here+"velocity/%04d.jpg"%(120+i),.97)!=OK:
+			push_error("Failed to save rival frame")
+			return
+	if other.x<1 or other.y<1 or other.z>.01 or motion.get_meta("trace")!=Vector3.ZERO:
+		push_error("Rival isolation or recovery failed: "+str(other))
+	print("VELOCITY_OK ",peak," ",other)
+
 func wild_study(raid: Node):
 	for i in 170: await get_tree().process_frame
 	get_tree().paused = true
@@ -335,7 +894,7 @@ func foundry_study(raid: Node):
 	var fx = raid.get_node("RainEffects")
 	var stats: Dictionary = fx.stats()
 	print("FOUNDRY ",stats)
-	if stats.sources != 3 or stats.particles < 48 or stats.refraction < 1 or stats.layers != 28:
+	if stats.sources != 3 or stats.particles < 48 or stats.refraction < 1 or stats.layers != 30:
 		push_error("Missing continuous FX")
 	var camera := vp.get_camera_3d()
 	var worker := raid.get_node("Me") as Node3D
