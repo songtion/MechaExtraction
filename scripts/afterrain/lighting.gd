@@ -51,14 +51,27 @@ func apply_weather():
 	var storm := clampf(state.x+state.y,0.,1.)
 	var overcast := maxf(storm,state.w*.34)
 	if not renderer.legacy:
-		var sunlight := 2.85 + .24*sin(.19*weather_time) + .085*sin(.43*weather_time)
+		var sunlight := 3.02 + .17*sin(.19*weather_time) + .074*sin(.43*weather_time)
 		sun.light_energy = sunlight * (1.-.64*overcast)
+		weather_light(state,storm,overcast)
+	else:
+		environment.fog_density = .0041 + .004*state.x + .009*state.y
+		environment.volumetric_fog_density = .0036 + .0014*storm
+		environment.fog_light_color = Color("b1c9be").lerp(Color("c1ced7"),state.y)
 	if air: air.weather(storm)
-	environment.fog_density = .0041 + .004*state.x + .009*state.y
-	environment.volumetric_fog_density = .0036 + .0014*storm
-	environment.fog_light_color = Color("b1c9be").lerp(Color("c1ced7"),state.y)
 	clouds.set_shader_parameter("overcast",overcast)
 	film.set_shader_parameter("overcast",overcast)
+
+# Keep skylight cooler than direct light. Storms broaden the penumbra
+# and increase diffuse fill as the direct beam dies away.
+func weather_light(state:Vector4,storm:float,overcast:float):
+	environment.fog_density=.00255+.0048*state.x+.0095*state.y
+	environment.volumetric_fog_density=.00248+.00192*storm
+	environment.fog_light_color=Color("a9c8c0").lerp(Color("bdccda"),state.y)
+	environment.ambient_light_color=Color("afc5dc").lerp(Color("b9c8cf"),overcast)
+	environment.ambient_light_energy=.445+.115*overcast
+	sun.light_color=Color("ffe6ba").lerp(Color("e1ecf6"),overcast)
+	sun.shadow_blur=1.10+.76*overcast
 
 func wants_pages() -> bool:
 	return renderer.stream
@@ -142,21 +155,26 @@ func _ready():
 	sun.shadow_normal_bias=1.24
 	sun.rotation_degrees=Vector3(-34,12,0)
 	if not renderer.legacy:
-		e.ambient_light_color = Color("b1c8c1")
-		e.ambient_light_energy = .49
-		e.tonemap_exposure = 1.02
-		e.adjustment_saturation = .94
-		e.fog_light_color = Color("b1c9be")
-		e.fog_density = .0041
-		e.fog_sun_scatter = .13
-		e.fog_sky_affect = .18
-		e.volumetric_fog_albedo = Color("c7ded2")
-		e.volumetric_fog_anisotropy = .54
-		e.volumetric_fog_density = .0036
-		e.volumetric_fog_length = 138.
-		e.volumetric_fog_ambient_inject = .29
-		e.volumetric_fog_sky_affect = .18
-		e.volumetric_fog_temporal_reprojection_amount = .77
+		weather_light(Vector4.ZERO,0.,0.)
+		e.tonemap_exposure = 1.015
+		e.adjustment_saturation = 1.0
+		e.fog_sun_scatter = .065
+		e.fog_sky_affect = .08
+		e.fog_light_energy = .59
+		e.volumetric_fog_albedo = Color("c0daca")
+		e.volumetric_fog_anisotropy = .39
+		e.volumetric_fog_length = 122.
+		e.volumetric_fog_ambient_inject = .215
+		e.volumetric_fog_sky_affect = .11
+		e.volumetric_fog_temporal_reprojection_amount = .84
+		# Small-scale occlusion for grounded props and tight facade joints.
+		e.ssao_radius = .86
+		e.ssao_intensity = 1.92
+		e.ssao_detail = .76
+		e.ssao_sharpness = .94
+		e.ssao_light_affect = .16
+		e.ssr_depth_tolerance = .135
+		e.ssr_fade_out = 2.1
 		e.glow_intensity = .49
 		e.glow_hdr_threshold = 1.82
 		e.glow_hdr_luminance_cap = 6.
@@ -171,10 +189,16 @@ func _ready():
 		e.ssr_max_steps = 36
 		# Retain large-scale SDFGI, reducing overlap with the local bounce.
 		e.sdfgi_energy = .78 if renderer.field else .99
-		sun.light_color = Color("fff2d8")
-		sun.light_energy = 2.85
-		sun.light_volumetric_fog_energy = 1.51
-		sun.directional_shadow_max_distance = 112.
+		sun.light_energy = 3.02
+		sun.light_volumetric_fog_energy = 1.21
+		sun.shadow_bias = .052
+		sun.shadow_normal_bias = .82
+		sun.shadow_opacity = .985
+		sun.directional_shadow_max_distance = 115.
+		sun.directional_shadow_split_1 = .081
+		sun.directional_shadow_split_2 = .206
+		sun.directional_shadow_split_3 = .486
+		sun.directional_shadow_blend_splits = true
 		sun.rotation_degrees = Vector3(-34,-24,0)
 		weather = not OS.get_cmdline_user_args().has("--rain-fixed-sun")
 		sky_direction = sun.basis.z

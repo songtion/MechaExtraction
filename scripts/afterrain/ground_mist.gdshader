@@ -21,8 +21,12 @@ void fog() {
         float low=1.-smoothstep(.34,1.05+4.3*eddy,p.y);
         float ground=smoothstep(-2.,.17,p.y)*low*smoothstep(.37,.71,.7*wisp+.3*eddy);
         float dust=.00022+.0048*cover*cover+.0107*ground;
+        if(!industrial) {
+            float gap=smoothstep(2.,11.,distance(eye,p));
+            dust=.00009+.0036*cover*cover+mix(.002,.0115,gap)*ground;
+        }
         float nearby=1.-smoothstep(9.,27.,distance(eye,p));
-        dust+=boundary*nearby*(.0017+.0052*cover+.0013*eddy)*smoothstep(-.4,.38,p.y);
+        dust+=boundary*nearby*(.0011+.0048*cover+.0013*eddy)*smoothstep(-.4,.38,p.y);
         DENSITY=air*dust*(industrial?.95:1.+.57*storm);
         vec3 shade=mix(vec3(.35,.54,.47),vec3(.76,.83,.55),cover);
         ALBEDO=industrial ? mix(vec3(.45,.39,.37),vec3(.86,.67,.44),cover) :

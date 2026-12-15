@@ -1012,7 +1012,8 @@ func weather_study(raid: Node, district: Node, camera: Camera3D):
 func light_study(raid: Node, district: Node, camera: Camera3D):
 	# Extra camera angles for the fixed test seed. Preserve the in-world
 	# lighting pass and hide HUD layers only for these diagnostic images.
-	for i in 170: await get_tree().process_frame
+	var lighting := "--rain-lighting" in OS.get_cmdline_user_args()
+	for i in (84 if lighting else 170): await get_tree().process_frame
 	get_tree().paused = true
 	for layer in raid.find_children("*","CanvasLayer",true,false):
 		if layer.get_parent() != district:
@@ -1038,7 +1039,13 @@ func light_study(raid: Node, district: Node, camera: Camera3D):
 	}
 	if "--rain-props" in OS.get_cmdline_user_args():
 		views={"corner":views.corner,"masonry":views.masonry,"avenue":views.avenue,"verge":views.verge,"glass":views.glass}
-	for kind in ["Median","Skip","Cargo","Sacks","Shutter","Condenser","Riser","Drain","Debris","Tyre","Chunk","Post"]:
+	var props := ["Median","Skip","Cargo","Sacks","Shutter","Condenser","Riser","Drain","Debris","Tyre","Chunk","Post"]
+	if lighting:
+		# Exposure is temporal, so use the same camera order and dwell time.
+		views={"avenue":views.avenue,"glass":views.glass,"verge":views.verge,"treelight":views.treelight,
+			"masonry":views.masonry,"road":views.road,"sunshafts":views.sunshafts}
+		props.clear()
+	for kind in props:
 		var near_point:=Vector3(418,0,418)
 		var best:=INF
 		var pose:=Transform3D.IDENTITY
@@ -1078,12 +1085,36 @@ func light_study(raid: Node, district: Node, camera: Camera3D):
 		sun.rotation_degrees = Vector3(-19,53,0) if shot == "masonry_late" else original
 		if district.haze_glow:
 			district.haze_glow.shafts_enabled = shot != "filtered_off"
-		for i in 48: await get_tree().process_frame
+		for i in (30 if lighting else 48): await get_tree().process_frame
 		print("LIGHT_STUDY ",shot," ",district.renderer.stats())
-		var result := vp.get_texture().get_image().save_png(here + shot + ".png")
+		var frame := vp.get_texture().get_image()
+		if lighting:
+			check_lighting(frame,shot)
+		var result := frame.save_png(here + shot + ".png")
 		if result != OK:
 			push_error("Cannot save " + shot + " " + error_string(result))
+	if lighting and (not district.haze_glow or not district.haze_glow.dispatched):
+		push_error("Lighting study did not run the HDR compositor")
 	print("STUDY_COMPLETE ",views.size())
+
+func check_lighting(frame: Image, shot: String):
+	# Broad limits catch a black frame, lost contrast or widespread clipping.
+	# Log the distribution for review without prescribing a particular palette.
+	var samples := PackedFloat32Array()
+	var clipped := 0
+	for y in range(4,frame.get_height(),8):
+		for x in range(4,frame.get_width(),8):
+			var luma := frame.get_pixel(x,y).get_luminance()
+			samples.append(luma)
+			if luma >= .975: clipped += 1
+	samples.sort()
+	var count := samples.size()
+	var p05 := samples[int(count*.05)]
+	var p95 := samples[int(count*.95)]
+	var white := float(clipped)/count
+	print("LIGHT_RANGE ",shot," p05=",p05," p95=",p95," white=",white)
+	if p95-p05 < .16 or white > .18:
+		push_error("Unexpected lighting range in "+shot)
 
 func measure(tag: String,count: int):
 	var elapsed := PackedFloat64Array()

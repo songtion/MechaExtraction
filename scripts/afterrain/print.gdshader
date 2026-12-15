@@ -56,13 +56,18 @@ void fragment(){
     if (limestone) {
         // Silver shadows, bone-white sun and a quiet olive midtone. Keep
         // hazard paint legible and let warm highlights roll back to white.
-        vec3 ink=vec3(.023,.033,.044);
-        vec3 paper=vec3(1.,.997,.947);
-        float value=mix(y,smoothstep(.027,1.04,y),.465);
-        col=mix(ink,paper,value);
-        col+=vec3(.003,.019,.009)*4.*y*(1.-y);
-        sat=.69+.06*contrast+.094*leaves+.16*amber;
-        dye+=vec3(.018,.004,-.005)*leaves;
+        vec3 ink=vec3(.014,.021,.035);
+        vec3 paper=vec3(1.,.994,.977);
+        float value=mix(y,smoothstep(.03,1.01,y),.50);
+        float mid=4.*value*(1.-value);
+        float sun=mix(.75,1.,1.-overcast)*smoothstep(.43,.88,y);
+        vec3 shade=mix(vec3(-.021,.006,.038),vec3(.038,.013,-.026),sun);
+        col=mix(ink,paper,value)+shade*mid;
+        sat=.805+.11*contrast+.082*leaves+.09*amber;
+        dye+=vec3(.022,.003,-.008)*leaves;
+        // Keep chroma in light plaster and roll off saturating highlights.
+        float peak=max(src.r,max(src.g,src.b));
+        dye*=1.-.12*smoothstep(.79,1.,peak);
     }
     col+=dye*sat*(1.-.54*smoothstep(.66,.92,y));
     if(foundry) {
@@ -70,7 +75,7 @@ void fragment(){
         col+=dye*(.67+.24*amber)+vec3(.026,-.003,.004)*4.*y*(1.-y);
     }
     float sunlit=smoothstep(.58,.89,lum(veil));
-    col+=vec3(.044,.046,.043)*sunlit*(1.-col);
+    col+=vec3(.032,.031,.025)*sunlit*(1.-col);
     float halo=0.;
     vec2 stepUV=(gap-uv)*.042;
     vec2 cursor=uv+stepUV*dither(FRAGCOORD.xy);

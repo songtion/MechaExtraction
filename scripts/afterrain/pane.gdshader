@@ -9,8 +9,10 @@ uniform sampler2D mill_detail : repeat_enable, filter_linear_mipmap;
 uniform float glass_ior : hint_range(1.0,1.7) = 1.52;
 uniform float thickness_m = .012;
 varying vec3 wp;
-varying vec4 layout_data;
-varying vec2 span;
+// The hash and mullion count must agree across every triangle in this bay.
+// Perspective interpolation can move even a constant integer across floor().
+varying flat vec4 layout_data;
+varying flat vec2 span;
 
 void vertex() {
     layout_data=INSTANCE_CUSTOM;
@@ -61,7 +63,8 @@ void fragment() {
     vec3 up=VIEW_MATRIX[1].xyz;
     vec3 right=normalize(cross(up,NORMAL));
     vec2 bow=(cell-.5)*vec2(.021,.013)+vec2(id-.5,fract(id*11.)-.5)*.019;
-    vec2 slope=bow+(grit.rg-.5)*.013+vec2(.056,-.09)*wet.z;
+    float detail=1.-smoothstep(.009,.055,aa);
+    vec2 slope=bow+(grit.rg-.5)*.011*detail+vec2(.056,-.09)*wet.z;
     vec3 facet=right*(id-.52)+up*(fract(id*91.)-.48);
     vec3 n=normalize(NORMAL+right*slope.x+up*slope.y+facet*shard.y*.34);
 
@@ -81,16 +84,21 @@ void fragment() {
     vec3 transmitted=textureLod(scene,mix(SCREEN_UV,uv,valid),0.).rgb;
     // Two dielectric boundaries, with an iron-green tint along longer paths.
     float grazing=pow(1.-clamp(dot(n,VIEW),0.,1.),5.);
-    float loss=mix(.084,1.,grazing);
+    float f0=(glass_ior-1.)/(glass_ior+1.);
+    float fresnel=mix(f0*f0,1.,grazing);
+    float loss=2.*fresnel/(1.+fresnel);
     if(dot(out_ray,out_ray)<.01) loss=1.;
     vec3 attenuation=exp(-path*vec3(10.2,3.9,5.8));
     NORMAL=n;
     ALBEDO=vec3(.032,.045,.042)*grime;
     float chip=clamp(shard.y*1.67,0.,1.);
-    ROUGHNESS=mix(.029+.134*grime,.027,chip);
-    SPECULAR=mix(.76,.99,chip);
-    CLEARCOAT=.96;
-    CLEARCOAT_ROUGHNESS=.026+.09*grime;
+    float film=mix(.043+.168*grime,.035,chip);
+    // Prefilter the reflection of subpixel chips without blurring the room.
+    float spread=min(.018,.2*dot(fwidth(n),fwidth(n)));
+    ROUGHNESS=sqrt(film*film+spread);
+    SPECULAR=mix(clamp(f0*2.5,0.,1.),.85,chip);
+    CLEARCOAT=.82-.38*grime;
+    CLEARCOAT_ROUGHNESS=.037+.102*grime+.035*(1.-detail);
     EMISSION=transmitted*attenuation*(1.-loss)*(1.-.64*grime);
     EMISSION+=vec3(.44,.54,.5)*chip*(.13+.42*pow(max(0.,n.y),3.)+.37*grazing);
     ALPHA=clamp(shard.x+shard.y,0.,1.);

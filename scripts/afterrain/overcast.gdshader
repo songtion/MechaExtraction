@@ -34,12 +34,15 @@ void sky(){
 	float detail=fractal(p*3.4+vec2(m*.38));
 	float c=smoothstep(-.23,.37,m+.286*detail);
 	float glare=pow(max(0.,dot(d,normalize(sun_direction))),9.);
-	vec3 storm=mix(vec3(.235,.315,.309),vec3(.695,.826,.795),c);
-	vec3 color=mix(storm,vec3(.66,.745,.773),hor*.186);
+	// A cooler sky in open shade and a bright aerosol band toward the horizon.
+	vec3 clear=mix(vec3(.132,.274,.396),vec3(.48,.64,.688),pow(hor,1.6));
+	float billow=smoothstep(.11,.86,c+.21*detail);
+	vec3 cloud=mix(vec3(.325,.395,.435),vec3(.894,.936,.979),billow);
+	vec3 color=mix(clear,cloud,smoothstep(.18,.69,c)*.92);
 	float edge=smoothstep(.04,.48,m+detail*.54);
 	float lining=smoothstep(.12,.47,m+.13*detail)*smoothstep(-.45,-.14,-m);
-	color+=glare*vec3(1.,.962,.725)*(.37+edge*.64+lining*.16);
-	color+=pow(max(0.,dot(d,normalize(sun_direction))),213.)*vec3(3.24,2.98,2.38);
+	color+=glare*vec3(1.,.962,.725)*(.165+edge*.35+lining*.255);
+	color+=pow(max(0.,dot(d,normalize(sun_direction))),213.)*vec3(2.78,2.35,1.63);
 	float disc=1.-smoothstep(.0043,.0063,length(d-normalize(sun_direction)));
 	color+=disc*vec3(16.,14.,10.);
 	color*=1.-.36*smoothstep(.26,.56,d.y)*(1.-edge);

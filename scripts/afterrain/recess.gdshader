@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D plaster : source_color, repeat_enable, filter_linear_mipmap;
 varying vec3 location;
-varying float seed;
-varying float layer;
+varying flat float seed;
+varying flat float layer;
 varying vec3 wp;
 
 void vertex(){

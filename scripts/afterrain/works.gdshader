@@ -76,6 +76,23 @@ void fragment() {
             paint=kind==15?vec3(.023,.019,.016):vec3(.078,.072,.067);
             rough=kind==15?.14+.37*edge:.83;
             paint*=.41+1.38*grit;
+        } else if(kind==12){
+            // Wrap the tread around the tyre, with dust caught at the shoulder.
+            // Fade grooves to their average coverage once they are subpixel.
+            float radius=length(local.xz);
+            float shoulder=smoothstep(.261,.303,radius);
+            float phase=atan(local.x,local.z)*7.63944+abs(local.y)*8.3;
+            float detail=1.-smoothstep(.16,.56,fwidth(phase));
+            float groove=1.-smoothstep(.055,.16,abs(fract(phase)-.5));
+            float tread=shoulder*mix(.21,groove,detail);
+            float ridge=1.-smoothstep(.001,.004+min(.01,fwidth(radius)),abs(radius-.236));
+            float dust=smoothstep(.16,.52,grit.g+.34*stain)*(.41+.59*max(wn.y,0.));
+            paint=mix(max(paint,vec3(.029,.031,.034)),vec3(.14,.113,.083),dust*.62);
+            paint*=1.-.53*tread+.24*ridge;
+            slope*=.29;
+            slope.y+=.21*sin(phase*6.283185)*shoulder*detail;
+            rough=.68+.16*stain+.09*tread-.12*ridge;
+            soil*=.47;
         } else if(kind==13){
             float ink=step(.63,fract(UV.y*14.))*step(.13,hem);
             paint*=.73+.23*stain-.37*ink;

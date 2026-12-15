@@ -22,6 +22,13 @@ uniform sampler2D wall_orm : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 wp;
 varying vec3 wn;
 varying vec2 surface_uv;
+// Pixel coverage of a repeated mark, including the two edges of a dash.
+float marking(float x,float period,float width) {
+	float half_pixel=clamp(.5*fwidth(x),.006,.5*period);
+	float d=abs(mod(x,period)-.5*period);
+	float stripe=1.-smoothstep(.5*width-half_pixel,.5*width+half_pixel,d);
+	return mix(stripe,width/period,smoothstep(.18*period,.5*period,half_pixel));
+}
 float hash(vec2 p) {
 	vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
 	q+=dot(q,q.yzx+33.33);
@@ -106,9 +113,15 @@ void fragment(){
 		vec2 route=across ? grid.yx : grid.xy;
 		float crossroad=smoothstep(5.,8.,abs(route.y));
 		float dist=abs(route.x)-4.35;
-		float stripes=1.-smoothstep(.046,.065,abs(dist));
-		stripes=max(stripes,(1.-smoothstep(.048,.06,abs(abs(route.x)-.108)))*step(.86,mod(route.y+2.6,3.4)));
-		float stop=step(.41,mod(route.x,1.05))*step(abs(abs(route.y)-8.1),1.45)*step(abs(route.x),4.26);
+		// Integrate narrow lane lines over the pixel footprint at grazing angles.
+		float footprint=clamp(fwidth(route.x)*.5,.009,.28);
+		float paint_coverage=min(1.,.056/footprint);
+		float stripes=1.-smoothstep(.056-footprint,.056+footprint,abs(dist));
+		float dash=marking(route.y+2.17,3.4,2.54);
+		stripes=max(stripes,(1.-smoothstep(.054-footprint,.054+footprint,abs(abs(route.x)-.108)))*dash)*paint_coverage;
+		float line_end=max(.01,.5*fwidth(route.y));
+		float stop=marking(route.x-.205,1.05,.64)*(1.-smoothstep(1.45-line_end,1.45+line_end,abs(abs(route.y)-8.1)));
+		stop*=1.-smoothstep(4.26-footprint,4.26+footprint,abs(route.x));
 		float highway = 1.-smoothstep(460.,493.,max(abs(p.x),abs(p.y)));
 		highway *= smoothstep(112.,137.,length(p));
 		float paint=max(stripes*crossroad,stop)*faded*highway*smoothstep(.42,.89,bed.r);
@@ -118,8 +131,11 @@ void fragment(){
 		col=mix(col,vec3(.097,.115,.034),moss*.86);
 
 		float level=low*.72+.23*noise(p*.64)+.05*(1.-tone)+.042*(.89-bed.r);
-		float water=smoothstep(.509,.537,level+layer.x*.077)*(1.-moss);
-		float wet=smoothstep(.39,.555,level+.09*(inset.b-.5)+.11*crevice);
+		// The film fills fissures before it covers raised aggregate or paint.
+		float basin=level+.072*layer.x+.029*(.5-inset.g)+.026*(.57-grain.r)-.028*paint;
+		float lip=clamp(fwidth(basin),.008,.041);
+		float water=smoothstep(.552-lip,.56+lip,basin)*(1.-moss);
+		float wet=smoothstep(.438,.575,level+.09*(inset.b-.5)+.11*crevice+.065*layer.x);
 		water=max(water,crevice*wet*.63)*(1.-layer.y);
 		col*=mix(vec3(1.),vec3(.47,.51,.53),wet);
 		col*=mix(.16,1.,bed.r);
@@ -130,16 +146,20 @@ void fragment(){
 			ripples+=climate.x*open_air(wp,wn)*(ripple(p*1.74)*3.6+ripple(p*2.62+4.3)*2.);
 			ripples+=layer.z*vec2(.47,1.27)*sin(p.y*48.-TIME*8.+n*6.);
 		}
-		vec3 reflect_normal=vec3(ripples.x*.014,.0,ripples.y*.014+.006*(stroke-.5));
+		float meniscus=4.*water*(1.-water);
+		vec2 wrinkle=vec2(stroke-.5,wave-.5)*.021+mix(.009,.054,meniscus)*slope;
+		vec3 reflect_normal=vec3(ripples.x*.014+wrinkle.x,.0,ripples.y*.014+wrinkle.y);
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*mix(offset,reflect_normal,water));
-		float fresnel=pow(1.-max(0.,dot(NORMAL,VIEW)),4.);
-		ROUGHNESS=mix(mix(bed.g,max(.28,bed.g*.59),wet),.113,water);
+		float variance=dot(fwidth(NORMAL),fwidth(NORMAL));
+		float film_rough=.075+.044*grain.g+.085*meniscus;
+		float microsurface=mix(mix(max(.55,bed.g),max(.34,bed.g*.71),wet),film_rough,water);
+		ROUGHNESS=sqrt(min(1.,microsurface*microsurface+min(.082,.18*variance)));
 		AO=mix(bed.r,1.,water);
 		AO_LIGHT_AFFECT=.42;
 		// Reflect the real street and sky. The camera can travel in any direction.
 		METALLIC=0.;
-		SPECULAR=.32+.10*water;
-		reflected=vec3(.065,.071,.089)*water*fresnel + col*.052;
+		SPECULAR=.31+.055*water;
+		reflected=col*.038*(1.-water);
 	} else {
 		vec2 rate=vec2(.2174,.18);
 		vec2 uv=relief_uv(cast_relief,p*rate,surface_eye(eye,wn)*rate*.041,dot(wn,eye),distance_m);

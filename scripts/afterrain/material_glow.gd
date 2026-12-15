@@ -37,7 +37,7 @@ void meter(ivec2 dims) {
     }
     if(lane==0){
         vec2 key=moments[0].xy/moments[0].z;
-        float goal=clamp(.79*(log2(.157)-key.x)-.82*key.y,-2.06,1.54);
+        float goal=clamp(.715*(log2(.15)-key.x)-.68*key.y,-1.91,1.42);
         float ev=goal;
         if(adaptation.y<.5) {
             float previous=imageLoad(exposure_history,ivec2(0)).r;
@@ -56,24 +56,36 @@ vec3 shafts(ivec2 p,ivec2 dims,float z) {
     vec2 ray=sun.xy-uv;
     float r=length(ray*vec2(float(dims.x)/float(dims.y),1.));
     float forward=1.-smoothstep(.1,1.23,r);
-    float fog=1.-exp(-max(0.,sun.w/z-1.6)*.062);
+    float meters=sun.w/z;
+    float fog=1.-exp(-max(0.,meters-2.3)*.046);
     if(forward*fog<.015) return vec3(0.);
     float noise=fract(52.982*fract(dot(vec2(p),vec2(.06711056,.00583715))));
-    float lit=0.;
+    // A roof close to the receiver should leave a shadow in the haze.
+    // Concentrate taps near the receiver and attenuate a segment after
+    // crossing a blocker. Clear sky already scatters in the fog volume.
+    float lit=0.,transmission=1.,weight=0.;
     for(int i=0;i<24;i++) {
-        float t=(float(i)+noise)/24.;
-        vec2 sample_uv=uv+ray*(t*.92);
+        float u=(float(i)+noise)/24.;
+        float t=u*(.4+.6*u);
+        vec2 sample_uv=uv+ray*(t*.95);
         if(any(lessThan(sample_uv,vec2(0.))) || any(greaterThanEqual(sample_uv,vec2(1.)))) break;
         float scene_z=textureLod(depth_tex,sample_uv,0.).r;
-        float sky=1.-smoothstep(.000001,sun.w/180.,scene_z);
-        lit+=sky*(1.-t*.67);
+        // A distant building still masks sunlight. Allow a softer transition
+        // only near the far clip, where depth approaches the clear value.
+        float sky=1.-smoothstep(.000001,sun.w/1450.,scene_z);
+        float nearer=smoothstep(z*1.04,z*1.72,scene_z);
+        transmission*=1.-.22*nearer;
+        float w=(.7+.6*u)*exp2(-1.68*t);
+        lit+=w*sky*transmission;
+        weight+=w;
     }
-    return vec3(1.,.91,.61)*(lit/16.)*sun.z*forward*fog*.94;
+    float beam=lit/max(9.,weight);
+    return vec3(1.,.84,.53)*beam*sun.z*forward*fog*(.47+.57*beam);
 }
 // Distant landmarks opt out of the city's short-range fog. Keep their
 // silhouette, with atmospheric fill instead of clipping to paper white.
 float distant(float d) {
-    return d>0. ? 1.-smoothstep(sun.w/1380.,sun.w/780.,d) : 0.;
+    return d>0. ? 1.-smoothstep(sun.w/950.,sun.w/340.,d) : 0.;
 }
 // Lens-space effects are generated only from visible HDR peaks. The
 // diffuse threshold in the extraction pass keeps white walls out.
@@ -278,7 +290,7 @@ void main() {
     float haze=distant(z/512.);
     if(haze>0.) {
         vec3 color=max(raw.rgb,vec3(0.));
-        vec3 air=vec3(.26,.338,.315)+.39*color/(1.+color);
+        vec3 air=vec3(.112,.157,.181)+.265*color/(1.+color);
         raw.rgb=mix(raw.rgb,air,haze);
     }
     vec3 scatter=glow*(.178/max(.01,total))+wide*(.153/max(.01,spread));
@@ -292,17 +304,6 @@ void main() {
         scatter+=mix(mix(imageLoad(optics,a).rgb,imageLoad(optics,ivec2(b.x,a.y)).rgb,f.x),
                      mix(imageLoad(optics,ivec2(a.x,b.y)).rgb,imageLoad(optics,b).rgb,f.x),f.y);
     }
-    // Keep distant backlit walls distinct from the open sky. Roll off
-    // atmospheric highlights before adding the camera's internal reflections.
-    if(z>0. && sun.z>.0) {
-        float meters=sun.w*512./z;
-        float peak=max(raw.r,max(raw.g,raw.b));
-        float over=max(peak-.64,0.);
-        float shoulder=.64+over/(1.+1.21*over);
-        float skyward=1.-smoothstep(.08,.74,length(sun.xy-(vec2(p)+.5)/vec2(dims)));
-        float weight=smoothstep(39.,97.,meters)*skyward*step(.64,peak);
-        raw.rgb*=mix(1.,shoulder/max(.64,peak),weight);
-    }
     raw.rgb+=scatter/(1.+.35*max(raw.rgb,vec3(0.)));
     if(adaptation.z>.5) {
         vec3 history=imageLoad(exposure_history,ivec2(0)).rgb;
@@ -312,7 +313,18 @@ void main() {
         float daylight=smoothstep(-.62,.83,-history.x);
         float shadow=1.-smoothstep(.025,.215,y);
         float glare=smoothstep(.15,1.45,history.x)*smoothstep(.18,.96,y);
-        raw.rgb*=history.y*(1.-.64*daylight*shadow)*(1.+.61*glare);
+        raw.rgb*=history.y*(1.-.52*daylight*shadow)*(1.+.53*glare);
+    }
+    // Compress haze after adaptation. Otherwise a dark foreground can drive
+    // the distant skyline back into display white. Never compress clear sky.
+    if(z>0. && z<sun.w*512./36. && sun.z>.0) {
+        float meters=sun.w*512./z;
+        float peak=max(raw.r,max(raw.g,raw.b));
+        float over=max(peak-.247,0.);
+        float shoulder=.247+over/(1.+4.25*over);
+        float skyward=1.-smoothstep(.15,.87,length(sun.xy-(vec2(p)+.5)/vec2(dims)));
+        float weight=smoothstep(36.,96.,meters)*(.61+.39*skyward);
+        raw.rgb*=mix(1.,shoulder/max(.247,peak),weight);
     }
     imageStore(hdr,p,raw);
 }

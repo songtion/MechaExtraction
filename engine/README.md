@@ -119,6 +119,8 @@ Forward+ 경로에서 `scripts/afterrain/fx/city.tres`를 인스펙터로 열면
 & ./engine/Test-AfterRain.ps1
 & ./engine/Test-AfterRain.ps1 -CompareFeatures -Study
 & ./engine/Test-AfterRain.ps1 -WeatherOnly
+& ./engine/Test-AfterRain.ps1 -Lighting
+& ./engine/Test-AfterRain.ps1 -Lighting -Optics -WeatherOnly
 & ./engine/Test-AfterRain.ps1 -PropsOnly
 & ./engine/Test-AfterRain.ps1 -CompareFeatures -Study -Motion
 & ./engine/Test-AfterRain.ps1 -Stock -Editor 'C:/Tools/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe'
@@ -127,6 +129,8 @@ Forward+ 경로에서 `scripts/afterrain/fx/city.tres`를 인스펙터로 열면
 테스트는 새 폴더에 프로젝트를 복사하고 저장 경로를 격리한다. 복사본에서만 시드를 1215로 고정하고 마우스 캡처를 해제한다. 네이티브 테스트는 프로브 재사용, 태양 재조명, 지오메트리의 단계 전환과 퇴거를 검사한다. 실제 레이드에서는 1080p Vulkan Forward+로 110프레임 예열 후 180프레임을 측정한다. 이어 45프레임을 더 기다린 뒤 180프레임의 간격을 별도로 기록한다. 수치에는 게임 로직과 드라이버 비용이 포함된다.
 
 카메라 이동과 복귀, 착지 이벤트, 과부하 시 파티클 제한, 광원과 굴절의 회수도 검사한다. `-CompareFeatures`는 두 네이티브 기능을 하나씩 끈 결과도 남긴다. `-Study`는 HUD를 숨기고 창, 수피, 노면, 태양 방향별 화면을 PNG로 저장한다. 출력 경로는 테스트 시작 시 표시한다.
+
+`-Lighting`은 태양과 카메라 순서를 고정하고 1440×810에서 대로, 창틀, 풀, 나뭇잎 역광, 벽면, 노면, 빛줄기 순으로 촬영한다. 노출이 적응할 시간을 똑같이 주기 위해 각 위치에서 30프레임을 기다린다. 결과는 PNG 7장과 `lighting-output.log`에 남는다. `LIGHT_RANGE`는 8픽셀 간격으로 읽은 화면 밝기의 5·95백분위와 0.975 이상인 표본 비율을 기록한다. HDR 합성 누락, 두 백분위 차이가 0.16 미만인 장면, 밝은 표본 비율이 18%를 넘는 장면은 오류로 처리한다. 광학 효과와 날씨 변화까지 비교하려면 `-Optics -WeatherOnly`를 함께 쓴다.
 
 `-Study`는 주조창의 지속 방출과 굴절, 기체의 물기, 비와 눈, 잔수와 해빙도 검사한다. 날씨 촬영 중에는 게임 진행을 멈추고 날씨 시계만 가속한다. 이때 기록하는 80프레임은 일반 레이드의 180프레임 측정값과 별개다.
 

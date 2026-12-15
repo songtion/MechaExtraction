@@ -45,7 +45,10 @@ void fragment() {
     ALBEDO=pigment;
     ROUGHNESS=.69-.14*fern+.12*edge;
     weather_finish(coat,wp,ALBEDO,ROUGHNESS);
-    BACKLIGHT=pigment*vec3(.83,.76,.44)*UV2.x*(1.-coat.y);
-    SPECULAR=.21;
-    AO=.46+.54*UV2.x;
+    float height=smoothstep(.0,.91,UV2.x);
+    float thin=(.52+.48*height)*(1.-.47*midrib);
+    BACKLIGHT=pigment*vec3(1.04,.93,.51)*thin*(1.-coat.y);
+    SPECULAR=.19+.08*coat.x;
+    AO=.34+.66*height;
+    AO_LIGHT_AFFECT=.24;
 }

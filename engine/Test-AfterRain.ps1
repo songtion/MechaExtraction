@@ -5,6 +5,7 @@ param(
     [switch] $Stock,
     [switch] $CompareFeatures,
     [switch] $Study,
+    [switch] $Lighting,
     [switch] $Motion,
     [switch] $Velocity,
     [switch] $Optics,
@@ -82,9 +83,14 @@ try {
         Invoke-AfterRainTest 'study' ($run + @('--rain-study','--rain-props')) 'STUDY_COMPLETE'
         return
     }
-    if ($Motion -or $Wild -or $Velocity -or $Optics -or $Flow -or $Damage -or $Buildings -or $Bearing) {
+    if ($Lighting -or $Motion -or $Wild -or $Velocity -or $Optics -or $Flow -or $Damage -or $Buildings -or $Bearing) {
         $record = @('--no-focus','--resolution','1280x720','--disable-vsync','--audio-driver','Dummy',
                     '--rendering-method','forward_plus','--rendering-driver','vulkan','--quit-after','1800','--fixed-fps','30','--','--autoraid')
+    }
+    if ($Lighting) {
+        $lightRun = $record -replace '^1280x720$', '1440x810'
+        Invoke-AfterRainTest 'lighting' ($lightRun + @('--map=0','--bot=0:god;160:quit','--rain-study','--rain-fixed-sun','--rain-lighting')) 'STUDY_COMPLETE 7'
+        if (!$Bearing -and !$Buildings -and !$Damage -and !$Flow -and !$Optics -and !$Velocity -and !$Wild -and !$Motion -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
     }
     if ($Bearing) {
         foreach ($take in 'bay','corner','upper','edge') {
