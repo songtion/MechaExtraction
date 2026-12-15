@@ -17,17 +17,51 @@ const AIR = preload("res://scripts/afterrain/air.gd")
 var air: AIR
 var damage_surfaces: Array[ShaderMaterial]=[]
 var architectural_surfaces: Array[ShaderMaterial]=[]
+# The engine only receives lighting quantities. These art presets belong to the game.
+const REGIONS := {
+	&"ruins": {},
+	&"canopy": {
+		"rotation": Vector3(-54,-39,0), "direct":3.28, "sun":Color("fff0bd"),
+		"ambient":Color("b9d5c7"), "fill":.54, "exposure":1.04,
+		"fog":Color("9bbbb0"), "density":.00365, "volume":.0034,
+		"scatter":Color("c4ddad"), "anisotropy":.52, "reach":132., "beam":1.44,
+		"shadows":132., "softness":1.28
+	},
+	&"smelter": {
+		"sheltered":true, "rotation": Vector3(-36,-89,0), "direct":1.81, "sun":Color("ffead0"),
+		"ambient":Color("bbaebe"), "fill":.64, "exposure":.89,
+		"fog":Color("c7c0bd"), "density":.0046, "volume":.0026,
+		"scatter":Color("e1c6b2"), "anisotropy":.57, "reach":124., "beam":1.19,
+		"fog_fill":.28, "shadows":95., "softness":1.32, "bloom":.44, "threshold":1.48
+	},
+	&"fleet": {
+		"rotation":Vector3(-28,47,0), "direct":2.62, "sun":Color("ffdfa3"),
+		"ambient":Color("b5d0ed"), "fill":.63, "exposure":.94,
+		"fog":Color("b7d3e8"), "density":.0011, "volume":.00125,
+		"scatter":Color("d8e8fb"), "reach":178., "anisotropy":.46,
+		"shadows":156., "softness":.97, "threshold":1.97
+	}
+}
+var region: StringName = &"ruins"
+var sheltered := false
+var atmosphere: RefCounted
+var contact_count := 0
+
+func select_region(value: StringName):
+	region=value
+	sheltered=REGIONS[region].get("sheltered",false)
+
 var weather_time := 0.
 var weather := false
 var climate = preload("res://scripts/afterrain/weather.gd").new()
 
 func wants_weather() -> bool:
-	return not renderer.legacy and RenderingServer.get_current_rendering_method() == "forward_plus" and RenderingServer.get_rendering_device() != null
+	return not sheltered and not renderer.legacy and RenderingServer.get_current_rendering_method() == "forward_plus" and RenderingServer.get_rendering_device() != null
 
 func bind_weather(surface: ShaderMaterial):
 	if surface.has_meta("building_plants") or surface.shader.resource_path.get_file() in ["street.gdshader","facade.gdshader","pane.gdshader","recess.gdshader","sash.gdshader"]:
 		architectural_surfaces.append(surface)
-	if surface.shader.resource_path.get_file() in ["street.gdshader","facade.gdshader","pane.gdshader"]:
+	if surface.shader.resource_path.get_file() in ["street.gdshader","regional.gdshader","facade.gdshader","pane.gdshader"]:
 		damage_surfaces.append(surface)
 	if wants_weather():
 		climate.bind(surface)
@@ -51,8 +85,10 @@ func apply_weather():
 	var state: Vector4 = climate.state
 	var storm := clampf(state.x+state.y,0.,1.)
 	var overcast := maxf(storm,state.w*.34)
-	if not renderer.legacy:
-		var sunlight := 3.02 + .17*sin(.19*weather_time) + .074*sin(.43*weather_time)
+	if atmosphere:
+		atmosphere.call("weather",state,weather_time)
+	elif not renderer.legacy:
+		var sunlight := float(REGIONS[region].get("direct",3.02)) + .17*sin(.19*weather_time) + .074*sin(.43*weather_time)
 		sun.light_energy = sunlight * (1.-.64*overcast)
 		weather_light(state,storm,overcast)
 	else:
@@ -66,11 +102,12 @@ func apply_weather():
 # Keep skylight cooler than direct light. Storms broaden the penumbra
 # and increase diffuse fill as the direct beam dies away.
 func weather_light(state:Vector4,storm:float,overcast:float):
-	environment.fog_density=.00255+.0048*state.x+.0095*state.y
-	environment.volumetric_fog_density=.00248+.00192*storm
-	environment.fog_light_color=Color("a9c8c0").lerp(Color("bdccda"),state.y)
+	var preset: Dictionary = REGIONS[region]
+	environment.fog_density=preset.get("density",.00255)+.0048*state.x+.0095*state.y
+	environment.volumetric_fog_density=preset.get("volume",.00248)+.00192*storm
+	environment.fog_light_color=Color(preset.get("fog",Color("a9c8c0"))).lerp(Color("bdccda"),state.y)
 	environment.ambient_light_color=Color("afc5dc").lerp(Color("b9c8cf"),overcast)
-	environment.ambient_light_energy=.445+.115*overcast
+	environment.ambient_light_energy=preset.get("fill",.445)+.115*overcast
 	sun.light_color=Color("ffe6ba").lerp(Color("e1ecf6"),overcast)
 	sun.shadow_blur=1.10+.76*overcast
 
@@ -86,6 +123,7 @@ func prop_mesh(data: Array, boxes: PackedInt32Array, reduced: PackedInt32Array) 
 	return detail_builder.call("prop",data,boxes,reduced)
 
 func bind_ground_contacts(material: ShaderMaterial, shapes: PackedVector4Array) -> void:
+	contact_count=shapes.size() >> 1
 	var field: Image = detail_builder.call("ground_contacts",shapes)
 	material.set_shader_parameter("ground_contacts",ImageTexture.create_from_image(field))
 	if "--rain-detail" in OS.get_cmdline_user_args():
@@ -111,13 +149,8 @@ func bind_field(material: ShaderMaterial):
 	if renderer.field:
 		renderer.receivers.append(material)
 
-func _ready():
-	var world := WorldEnvironment.new()
-	var e := environment
-	e.sky = Sky.new()
-	clouds.shader = CLOUDS
-	e.sky.sky_material = clouds
-	e.background_mode=Environment.BG_SKY
+# The legacy and stock editor paths never instantiate a missing engine class.
+func _stock_environment(e: Environment):
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color("c7c9db")
 	e.ambient_light_energy=.98
@@ -158,8 +191,6 @@ func _ready():
 	e.adjustment_enabled=true
 	e.adjustment_contrast=1.0
 	e.adjustment_saturation=.78
-	world.environment=e
-	add_child(world)
 	sun.light_color=Color("fff0cd")
 	sun.light_energy=2.28
 	sun.light_volumetric_fog_energy=1.25
@@ -172,53 +203,51 @@ func _ready():
 	sun.shadow_blur=1.45
 	sun.shadow_normal_bias=1.24
 	sun.rotation_degrees=Vector3(-34,12,0)
+	if renderer.legacy: return
+	var preset: Dictionary = REGIONS[region]
+	sun.rotation_degrees=preset.get("rotation",Vector3(-34,-24,0))
+	sun.light_energy=preset.get("direct",3.02)
+	sun.directional_shadow_max_distance=preset.get("shadows",115.)
+	e.adjustment_saturation=1.
+	e.tonemap_exposure=preset.get("exposure",1.015)
+	e.fog_density=preset.get("density",.00255)
+	e.volumetric_fog_density=preset.get("volume",.00248)
+	e.ambient_light_energy=preset.get("fill",.445)
+	e.ambient_light_color=preset.get("ambient",Color("afc5dc"))
+	e.glow_hdr_threshold=preset.get("threshold",1.82)
+	e.glow_intensity=preset.get("bloom",.49)
+	e.ssil_enabled=false
+	e.ssr_enabled=e.volumetric_fog_enabled
+
+func _ready():
+	var world := WorldEnvironment.new()
+	var e := environment
+	var forward := RenderingServer.get_current_rendering_method()=="forward_plus" and RenderingServer.get_rendering_device()!=null
+	clouds.shader=CLOUDS
+	if sheltered:
+		e.background_mode=Environment.BG_COLOR
+		e.background_color=Color("e9d6c5")
+	else:
+		e.sky=Sky.new()
+		e.sky.sky_material=clouds
+		e.background_mode=Environment.BG_SKY
+		clouds.set_shader_parameter("cloud_sea",region==&"fleet")
+	if not renderer.legacy and ClassDB.class_exists(&"AfterRainAtmosphere"):
+		atmosphere=ClassDB.instantiate(&"AfterRainAtmosphere")
+		atmosphere.call("configure",e,sun,REGIONS[region],forward,renderer.field!=null)
+	else:
+		_stock_environment(e)
+	world.environment=e
+	add_child(world)
 	if not renderer.legacy:
-		weather_light(Vector4.ZERO,0.,0.)
-		e.tonemap_exposure = 1.015
-		e.adjustment_saturation = 1.0
-		e.fog_sun_scatter = .065
-		e.fog_sky_affect = .08
-		e.fog_light_energy = .59
-		e.volumetric_fog_albedo = Color("c0daca")
-		e.volumetric_fog_anisotropy = .39
-		e.volumetric_fog_length = 122.
-		e.volumetric_fog_ambient_inject = .215
-		e.volumetric_fog_sky_affect = .11
-		e.volumetric_fog_temporal_reprojection_amount = .84
-		# Small-scale occlusion for grounded props and tight facade joints.
-		e.ssao_radius = .86
-		e.ssao_intensity = 1.92
-		e.ssao_detail = .76
-		e.ssao_sharpness = .94
-		e.ssao_light_affect = .16
-		e.ssr_depth_tolerance = .135
-		e.ssr_fade_out = 2.1
-		e.glow_intensity = .49
-		e.glow_hdr_threshold = 1.82
-		e.glow_hdr_luminance_cap = 6.
-		if e.volumetric_fog_enabled and RenderingServer.get_rendering_device():
-			air=AIR.new(false)
+		if forward:
+			air=AIR.new(sheltered)
 			add_child(air)
 			if not OS.get_cmdline_user_args().has("--no-rain-glow"):
 				haze_glow = MaterialGlow.new()
 				world.compositor = Compositor.new()
 				world.compositor.compositor_effects = [haze_glow]
-		e.ssil_enabled = false
-		e.ssr_max_steps = 36
-		# Retain large-scale SDFGI, reducing overlap with the local bounce.
-		e.sdfgi_energy = .78 if renderer.field else .99
-		sun.light_energy = 3.02
-		sun.light_volumetric_fog_energy = 1.21
-		sun.shadow_bias = .052
-		sun.shadow_normal_bias = .82
-		sun.shadow_opacity = .985
-		sun.directional_shadow_max_distance = 115.
-		sun.directional_shadow_split_1 = .081
-		sun.directional_shadow_split_2 = .206
-		sun.directional_shadow_split_3 = .486
-		sun.directional_shadow_blend_splits = true
-		sun.rotation_degrees = Vector3(-34,-24,0)
-		weather = not OS.get_cmdline_user_args().has("--rain-fixed-sun")
+		weather = not sheltered and not OS.get_cmdline_user_args().has("--rain-fixed-sun")
 		sky_direction = sun.basis.z
 		clouds.set_shader_parameter(&"sun_direction", sky_direction)
 	add_child(sun)
@@ -229,7 +258,8 @@ func _ready():
 	var rect := ColorRect.new()
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film.shader = FILM
-	film.set_shader_parameter(&"limestone", not renderer.legacy)
+	film.set_shader_parameter(&"limestone", not renderer.legacy and not sheltered)
+	film.set_shader_parameter(&"foundry",sheltered)
 	rect.material = film
 	grade.add_child(rect)
 	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -251,11 +281,11 @@ func _process(delta):
 		clouds.set_shader_parameter(&"sun_direction", sky_direction)
 	var target := cam.global_position + sky_direction * 200.
 	var uv := Vector2(-4.,-4.)
-	if not cam.is_position_behind(target):
+	if not sheltered and not cam.is_position_behind(target):
 		uv = cam.unproject_position(target) / get_viewport().get_visible_rect().size
 	film.set_shader_parameter("gap", uv)
 	if haze_glow:
-		haze_glow.aim(uv, sun.light_energy if sun.visible else 0., cam.near, delta)
+		haze_glow.aim(uv, sun.light_energy if sun.visible and not sheltered else 0., cam.near, delta)
 
 # Keep the elevator hatch and camera pocket behind the concourse clear.
 # Boxes follow the load-bearing parts of the mesh, not the small leaf cards.

@@ -59,7 +59,7 @@ public partial class MotionTrace : Node3D
         raid=(Raid)GetParent();
         ProcessPriority=110;
         test=Array.IndexOf(OS.GetCmdlineUserArgs(),"--rain-velocity")>=0;
-        var district=raid.GetNodeOrNull<Node>("AfterRain") ?? raid.GetNodeOrNull<Node>("Foundry");
+        var district=AfterRain.Lighting(raid);
         if(district!=null) film=district.Get("film").As<ShaderMaterial>();
         var line=new ShaderMaterial {Shader=GD.Load<Shader>("res://scripts/afterrain/fx/wake.gdshader"),RenderPriority=3};
         echoMaterial=new ShaderMaterial {Shader=GD.Load<Shader>("res://scripts/afterrain/fx/echo.gdshader"),RenderPriority=1};

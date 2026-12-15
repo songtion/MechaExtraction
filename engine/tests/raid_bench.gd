@@ -12,6 +12,11 @@ func _ready():
 	sun = raid.find_children("*","DirectionalLight3D",true,false)[0]
 	print("DEVICE ", RenderingServer.get_video_adapter_name()," ",vp.size," ",RenderingServer.get_current_rendering_method(), " vsync=",DisplayServer.window_get_vsync_mode())
 	var capture := OS.get_cmdline_user_args()
+	if "--rain-regions" in capture:
+		for arg in capture:
+			if arg.begins_with("--map="): await region_study(raid,int(arg.trim_prefix("--map=")))
+		await finish_capture(raid)
+		return
 	if "--rain-buildings" in capture:
 		for arg in capture:
 			if arg.begins_with("--map="): await building_study(raid,int(arg.trim_prefix("--map=")))
@@ -195,6 +200,55 @@ func camera_study(raid: Node):
 
 # Recorded at fixed 30 Hz. Keep the wind running while player input and AI
 # are frozen so that changing the art cannot change the camera path.
+func region_study(raid: Node, level: int):
+	for canvas in raid.find_children("*","CanvasLayer",true,false):
+		if canvas.get_parent().name not in ["AfterRain","Foundry"]: canvas.visible=false
+	var viewpoints := [
+		[[418,2,418,398,4,418],[398,11,416,531,32,419]],
+		[[-418,2,38,-365,11,19],[-418,11,38,-382,46,60]],
+		[[418,2,418,398,5,418],[418,5,418,391,20,368]],
+		[[-418,2,38,-380,6,38],[-430,28,5,-370,1,65]]
+	]
+	# Freeze the raid and move the live view after the loaders and camera settle.
+	for frame in 48: await get_tree().process_frame
+	get_tree().paused=true
+	var district=raid.get_node("Foundry" if level==2 else "AfterRain")
+	district.process_mode=Node.PROCESS_MODE_ALWAYS
+	raid.get_node("RainEffects").process_mode=Node.PROCESS_MODE_ALWAYS
+	var lens := vp.get_camera_3d()
+	lens.attributes=null
+	lens.fov=65.
+	lens.far=1400.
+	for i in 2:
+		var v: Array = viewpoints[level][i]
+		lens.global_position=Vector3(v[0],v[1],v[2])
+		lens.look_at(Vector3(v[3],v[4],v[5]))
+		for frame in 38: await get_tree().process_frame
+		var image := vp.get_texture().get_image()
+		if image.save_png(here+"map%d_%d.png"%[level,i]) != OK: push_error("Region capture failed")
+		check_lighting(image,"map%d_%d"%[level,i])
+		print("REGION_FRAME ",level," ",i," ",image.get_size())
+	var profile: StringName=[&"ruins",&"canopy",&"smelter",&"fleet"][level]
+	if district.region!=profile or raid.find_children("*","WorldEnvironment",true,false).size()!=1:
+		push_error("Missing region profile or duplicate environment")
+	var metrics: Dictionary=district.renderer.stats()
+	if not env.ssr_enabled or not env.ssao_enabled or not env.volumetric_fog_enabled or not env.sdfgi_enabled:
+		push_error("Common Forward+ effects disabled")
+	if not district.haze_glow or not district.haze_glow.dispatched or not raid.has_node("RainEffects"):
+		push_error("Missing HDR or VFX pipeline")
+	if ClassDB.class_exists(&"AfterRainField") and (not metrics.gi or metrics.pages<1 or not district.atmosphere or district.contact_count<1):
+		push_error("Missing native field, atmosphere or ground contacts")
+	if level==1 and not district.has_node("RainFoliage"): push_error("Missing forest")
+	if level==2 and district.burners.size()!=3: push_error("Missing furnace lighting")
+	if level==3 and not district.clouds.get_shader_parameter("cloud_sea"): push_error("Missing cloud sea")
+	if district.climate.active!=(level!=2): push_error("Precipitation policy mismatch")
+	if level!=2:
+		district.set_weather("rain")
+		district.climate.advance(5.)
+		district.apply_weather()
+		if district.climate.state.x<.7: push_error("Rain did not reach outdoor region")
+	print("REGION_OK ",level," ",profile," contacts=",district.contact_count," ",metrics)
+
 func finish_capture(raid: Node):
 	# Leave the render callback before releasing the camera and its buffers.
 	await get_tree().process_frame

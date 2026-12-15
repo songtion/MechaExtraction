@@ -90,6 +90,33 @@ public sealed class RainFacade
 
     static Vector3 Center(Vector2I key) => new((key.X + .5f) * CellSize, 0, (key.Y + .5f) * CellSize);
 
+    // Lab frames, corrugations and ship seams stream without a city bay layout.
+    internal void AddTrim(Vector3 at, Vector3 size, Color paint)
+    {
+        var key = new Vector2I(Mathf.FloorToInt(at.X / CellSize), Mathf.FloorToInt(at.Z / CellSize));
+        if (!cells.TryGetValue(key, out var cell)) cells.Add(key,cell=new Cell());
+        var center = at - Center(key);
+        paint.A=.7f; // World projection on the streamed faces.
+        for (int i=0; i<3; ++i)
+        {
+            var n=Basis.Identity[i];
+            var u=Basis.Identity[(i+1)%3]*size[(i+1)%3]*.5f;
+            var v=Basis.Identity[(i+2)%3]*size[(i+2)%3]*.5f;
+            var p=center+n*size[i]*.5f;
+            cell.Trim.Quad(p-u-v,p-u+v,p+u+v,p+u-v,n,paint);
+            p=center-n*size[i]*.5f;
+            cell.Trim.Quad(p-u-v,p+u-v,p+u+v,p-u+v,-n,paint);
+        }
+    }
+
+    internal void EmitTrim(Node3D root,ShaderMaterial material)
+    {
+        bool stream=root.Call("wants_pages").AsBool();
+        foreach(var (key,cell) in cells)
+            cell.Trim.Flush(root,Center(key),material,171,$"Trim_{key.X}_{key.Y}",stream,true);
+        cells.Clear();
+    }
+
     internal void Building(Vector3 c, Vector3 size, RainFracture scar)
     {
         if (AfterRain.Detailed && WindowSashes.Transmission && Mathf.Abs(c.Y-size.Y*.5f)<.3f)

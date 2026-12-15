@@ -7,6 +7,7 @@ param(
     [switch] $Study,
     [switch] $Lighting,
     [switch] $Detail,
+    [switch] $Regions,
     [switch] $Motion,
     [switch] $Velocity,
     [switch] $Optics,
@@ -38,12 +39,13 @@ function Invoke-AfterRainTest([string] $Name, [string[]] $Options, [string] $Req
     $exit = $LASTEXITCODE
     $text = Get-Content -LiteralPath $log -Raw
     $needsFx = $Name -in 'native','stock'
-    if ($exit -or $text -match 'ERROR:|SHADER ERROR|SCRIPT ERROR' -or ($Required -and $text -notmatch $Required) -or
+    $missingRelease = $Name -match '^(region|member)\d+$' -and $text -notmatch 'CAPTURE_RELEASED'
+    if ($exit -or $missingRelease -or $text -match 'ERROR:|SHADER ERROR|SCRIPT ERROR' -or ($Required -and $text -notmatch $Required) -or
         ($needsFx -and ($text -notmatch 'FX_PEAK' -or $text -notmatch 'MATERIAL_GLOW_OK'))) {
         Get-Content -LiteralPath $log -Tail 35
         throw "Failed $Name. See $log"
     }
-    Select-String -LiteralPath $log -Pattern '^TEST |^CAPTURE |^AFTER_RAIN_NATIVE|^RENDER_SMOKE|^TRAVEL_CPU_US |^DEVICE |^SLOWEST ' | ForEach-Object Line
+    Select-String -LiteralPath $log -Pattern '^TEST |^REGION_OK |^CAPTURE |^AFTER_RAIN_NATIVE|^RENDER_SMOKE|^TRAVEL_CPU_US |^DEVICE |^SLOWEST ' | ForEach-Object Line
 }
 
 foreach ($item in 'Main.tscn','MechaExtraction.csproj','MechaExtraction.sln','project.godot','scripts','addons') {
@@ -84,9 +86,16 @@ try {
         Invoke-AfterRainTest 'study' ($run + @('--rain-study','--rain-props')) 'STUDY_COMPLETE'
         return
     }
-    if ($Lighting -or $Detail -or $Motion -or $Wild -or $Velocity -or $Optics -or $Flow -or $Damage -or $Buildings -or $Bearing) {
+    if ($Regions -or $Lighting -or $Detail -or $Motion -or $Wild -or $Velocity -or $Optics -or $Flow -or $Damage -or $Buildings -or $Bearing) {
         $record = @('--no-focus','--resolution','1280x720','--disable-vsync','--audio-driver','Dummy',
                     '--rendering-method','forward_plus','--rendering-driver','vulkan','--quit-after','1800','--fixed-fps','30','--','--autoraid')
+    }
+    if ($Regions) {
+        foreach ($level in 1,3,2,0) {
+            Invoke-AfterRainTest "region$level" ($record + @("--map=$level",'--bot=0:god;160:quit','--rain-fixed-sun','--rain-regions')) "REGION_OK $level"
+        }
+        if ((Get-ChildItem -LiteralPath $Output -Filter 'map?_?.png').Count -ne 8) { throw 'Missing region views' }
+        if (!$Lighting -and !$Detail -and !$Motion -and !$Wild -and !$Velocity -and !$Optics -and !$Flow -and !$Damage -and !$Buildings -and !$Bearing -and !$Study -and !$CompareFeatures -and !$WeatherOnly) { return }
     }
     if ($Lighting -or $Detail) {
         $lightRun = $record -replace '^1280x720$', '1440x810'

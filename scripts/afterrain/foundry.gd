@@ -1,10 +1,6 @@
-extends Node3D
-
-const GLOW = preload("res://scripts/afterrain/material_glow.gd")
-const FILM = preload("res://scripts/afterrain/print.gdshader")
-var glow: GLOW
-var film := ShaderMaterial.new()
-var key := DirectionalLight3D.new()
+extends "res://scripts/afterrain/lighting.gd"
+# Gantries and heat sources belong to the hall. Lighting and post processing
+# are inherited from the same per-raid renderer as the outdoor regions.
 var burners: Array[OmniLight3D] = []
 var embers: Array[ShaderMaterial] = []
 const EMBER_MATERIAL = preload("res://scripts/afterrain/embers.gdshader")
@@ -15,63 +11,7 @@ var timer := 0.
 
 func build(spawns: PackedVector3Array, metal: ShaderMaterial):
 	iron = metal
-	var world := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("e9d6c5")
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("bbaebe")
-	e.ambient_light_energy = .64
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = .89
-	e.glow_enabled = true
-	e.glow_intensity = .44
-	e.glow_hdr_threshold = 1.48
-	e.fog_enabled = true
-	e.fog_density = .0046
-	e.fog_light_color = Color("c7c0bd")
-	e.fog_light_energy = .59
-	e.fog_sun_scatter = .064
-	var forward := RenderingServer.get_current_rendering_method()=="forward_plus"
-	e.ssao_enabled = forward
-	e.ssr_enabled = forward
-	e.ssr_max_steps = 32
-	e.ssao_radius = .77
-	e.ssao_intensity = 1.86
-	e.volumetric_fog_enabled = forward
-	e.volumetric_fog_density = .0026
-	e.volumetric_fog_albedo = Color("e1c6b2")
-	e.volumetric_fog_length = 124.
-	e.volumetric_fog_anisotropy = .57
-	e.volumetric_fog_ambient_inject = .28
-	var air: Node3D
-	if forward and RenderingServer.get_rendering_device():
-		air=preload("res://scripts/afterrain/air.gd").new(true)
-		add_child(air)
-	world.environment = e
-	if forward and RenderingServer.get_rendering_device() and not OS.get_cmdline_user_args().has("--no-rain-glow"):
-		glow = GLOW.new()
-		world.compositor = Compositor.new()
-		world.compositor.compositor_effects = [glow]
-	add_child(world)
-	key.rotation_degrees = Vector3(-36.,-89.,0.)
-	key.light_color = Color("ffead0")
-	key.light_energy = 1.81
-	key.light_volumetric_fog_energy = 1.19
-	key.shadow_enabled = true
-	key.directional_shadow_max_distance = 95.
-	key.shadow_blur = 1.32
-	add_child(key)
-	if air: air.call("illuminate",key)
-	var grade := CanvasLayer.new()
-	add_child(grade)
-	var rect := ColorRect.new()
-	film.shader = FILM
-	film.set_shader_parameter("foundry",true)
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.material = film
-	grade.add_child(rect)
-	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	damage_surfaces.append(metal)
 	for spawn in spawns:
 		gantry(Vector3(spawn.x,0.,spawn.z))
 
@@ -235,6 +175,7 @@ func ignite(fx: Node3D):
 		fx.call("attach_source",fire,&"furnace",1.08)
 
 func _process(delta):
+	super._process(delta)
 	timer+=delta
 	for i in burners.size():
 		var t := timer+i*1.372
@@ -244,11 +185,3 @@ func _process(delta):
 		light.light_energy = 3.42*power
 		light.light_color = Color("ff642a").lerp(Color("ffb352"),clampf(power-.52,0.,1.))
 		embers[i].set_shader_parameter("power",power)
-	var camera:=get_viewport().get_camera_3d()
-	if not camera: return
-	var target:=camera.global_position+key.global_basis.z*200.
-	var uv:=Vector2(-4.,-4.)
-	if not camera.is_position_behind(target):
-		uv=camera.unproject_position(target)/get_viewport().get_visible_rect().size
-	film.set_shader_parameter("gap",uv)
-	if glow: glow.aim(uv,key.light_energy,camera.near,delta)

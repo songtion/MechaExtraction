@@ -37,14 +37,14 @@ func setup(system:Node3D):
 	var raid:=owner.get_parent().get_parent()
 	bound_parts=native.call("build",raid)
 	surface_materials.append(owner.wall)
-	city=raid.has_node("AfterRain")
+	city=raid.has_node("AfterRain") and raid.get_node("AfterRain").region==&"ruins"
 	if city:
 		surface_materials.append_array(raid.get_node("AfterRain").architectural_surfaces)
 		for shader in surface_materials:
 			if shader.shader.resource_path.ends_with("/facade.gdshader"):
 				facade=shader
 	else:
-		for batch in raid.get_children():
+		for batch in raid.find_children("*","MultiMeshInstance3D",true,false):
 			if batch.has_meta("map_batch") and batch.material_override is ShaderMaterial:
 				surface_materials.append(batch.material_override)
 				break

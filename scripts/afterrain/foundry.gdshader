@@ -2,41 +2,7 @@ shader_type spatial;
 #include "damage.gdshaderinc"
 #include "building_mask.gdshaderinc"
 render_mode diffuse_burley, specular_schlick_ggx;
-uniform sampler2D rust : filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D cement : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
-#include "micro.gdshaderinc"
-uniform sampler2D mortar_detail : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D mill_detail : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D cast_normal : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D cast_orm : filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D alloy_normal : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D alloy_orm : filter_linear_mipmap_anisotropic,repeat_enable;
-varying vec3 wp;
-varying vec3 outward;
-varying vec2 uv_m;
-varying float fold;
-void vertex(){
-    wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
-    outward=normalize(MODEL_NORMAL_MATRIX*NORMAL);
-    fold=0.;
-    if(damaged && INSTANCE_CUSTOM.r>.5) {
-        vec3 axis;
-        vec4 hit=breach_at(wp,3,axis);
-        if(hit.w>0.) {
-            float d=length(hit.xyz)/hit.w;
-            float push=1.-smoothstep(.08,1.,d);
-            float rim=exp(-110.*(d-.78)*(d-.78));
-            float depth=min(.42*length(MODEL_MATRIX[0].xyz),.41*hit.w);
-            fold=push-.17*rim;
-            wp-=axis*depth*fold;
-            VERTEX=(inverse(MODEL_MATRIX)*vec4(wp,1.)).xyz;
-            vec3 tangent=hit.xyz-outward*dot(outward,hit.xyz);
-            outward=normalize(outward-tangent*(3.7*push*depth/(hit.w*hit.w)));
-            NORMAL=normalize(transpose(mat3(MODEL_MATRIX))*outward);
-        }
-    }
-    uv_m=UV*vec2(length(mat3(MODEL_MATRIX)*TANGENT),length(mat3(MODEL_MATRIX)*BINORMAL));
-}
+#include "regional_geometry.gdshaderinc"
 void fragment(){
     if(wp.y>.005 && wall_removed(wp)) discard;
     vec2 plane=abs(outward.y)>.65?wp.xz:vec2(dot(wp.xz,abs(outward.zx)),-wp.y);
@@ -98,6 +64,11 @@ void fragment(){
     ALBEDO=mix(ALBEDO,vec3(.37,.315,.27),smoothstep(.025,.12,-fold));
     ALBEDO*=1.-.49*max(fold,0.);
     AO=finish.r*(1.-.42*seam);
+    float contact=yard?foot_shadow(wp,length(VERTEX)):0.;
+    ALBEDO*=1.-.31*contact;
+    AO*=1.-.85*contact;
+    AO_LIGHT_AFFECT=.46;
+    EMISSION=rain_indirect(wp,outward)*ALBEDO*AO;
     if(wp.y>103.9 && outward.y<-.8) {
         vec2 bay=abs(fract(wp.xz/vec2(19.,38.))-.5);
         float pane=step(bay.x,.34)*step(bay.y,.43)*step(.052,fract(wp.z*.22));

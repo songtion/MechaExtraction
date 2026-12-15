@@ -10,7 +10,8 @@ public sealed class RainFoliage
     const float Span = 76f;
     const string AtlasPath = "res://scripts/afterrain/leaves.png";
     static readonly Vector3 Up = Vector3.Up;
-    readonly Vector3 Sun = AfterRain.Detailed ? new Vector3(-.337f, .559f, .757f).Normalized() : new Vector3(.172f, .56f, .81f).Normalized();
+    readonly Vector3 Sun = City.Map == 1 && AfterRain.Detailed ? new Vector3(-.37f,.81f,.46f).Normalized() :
+        AfterRain.Detailed ? new Vector3(-.337f, .559f, .757f).Normalized() : new Vector3(.172f, .56f, .81f).Normalized();
     readonly Dictionary<Vector2I, Cell> cells = new();
     readonly Understory herbs = new();
     internal readonly List<Vector4> Contacts = new();
@@ -142,10 +143,10 @@ public sealed class RainFoliage
             if (trunks != null)
             {
                 root.AddChild(new MeshInstance3D { Mesh = trunks, MaterialOverride = wood,
-                    Position = Center, VisibilityRangeEnd = 204f, VisibilityRangeEndMargin = 9f,
+                    Position = Center, VisibilityRangeEnd = City.Map == 1 ? 342f : 204f, VisibilityRangeEndMargin = 9f,
                     GIMode = GeometryInstance3D.GIModeEnum.Disabled });
             }
-            Crown.Emit(root, Center, folded, leaves, 204, true);
+            Crown.Emit(root, Center, folded, leaves, City.Map == 1 ? 322 : 204, true);
             if (spray != null) Sprigs.Emit(root, Center, spray, leaflets, 64, false);
             Drapes.Emit(root, Center, card, leaves, 116, false);
             Ground.Emit(root, Center, card, leaves, 88, false);
@@ -202,6 +203,7 @@ public sealed class RainFoliage
         if (cells.Count == 0) return;
         var wood = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/bark.gdshader") };
         AfterRain.BindSurface(wood, "bark");
+        wood.SetShaderParameter("old_growth", City.Map == 1);
         var quad = new QuadMesh { Size = Vector2.One };
         var folded = new QuadMesh { Size = Vector2.One, SubdivideWidth = 1, SubdivideDepth = sculpt ? 1 : 0 };
         var leaves = new ShaderMaterial { Shader = new Shader { Code = FoliageShader } };
@@ -235,6 +237,92 @@ public sealed class RainFoliage
         results?.Dispose();
         herbs.Emit(root);
         cells.Clear();
+    }
+
+    // A giant tree is a set of authored, walkable spans. Keep every endpoint and
+    // the original collision transforms while smoothing the silhouette between them.
+    internal void Timber(Transform3D pose, Vector3 size, bool trunk)
+    {
+        var cell=At(pose.Origin);
+        var p=pose.Origin-cell.Center;
+        var axis=trunk ? Up : -pose.Basis.Z;
+        var u=pose.Basis.X;
+        float length=trunk ? size.Y : size.Z;
+        float r=.5f*size.X;
+        var a=p-axis*(length*.5f);
+        var b=p+axis*(length*.5f);
+        float phase=R(-.2f,.2f);
+        var lean=u*(r*phase);
+        if (trunk)
+        {
+            bool baseFlare=length<12;
+            // The wide root collider and bole overlap; merge the flare inside
+            // the bole above eye level, leaving long flutes around the foot.
+            cell.Limb(new[]{a-Up*.21f,a+axis*(length*.13f),p+lean,b-axis*(length*.12f)-lean,b,b+Up*.04f},
+                new[]{1.07f*r,1.02f*r,.97f*r,(baseFlare?.63f:.92f)*r,(baseFlare?.46f:.82f)*r,.05f},12,phase);
+            if (baseFlare && Mathf.Abs(a.Y)<.6f)
+            {
+                Contacts.Add(new Vector4(pose.Origin.X,pose.Origin.Z,r,r));
+                Contacts.Add(new Vector4(u.X,u.Z,1,.95f));
+                for(int i=0;i<7;i++)
+                {
+                    var dir=Radial(i*.8976f+phase);
+                    var foot=a+dir*(r*R(1.12f,1.48f));
+                    cell.Limb(new[]{a+Up*R(4,7)+dir*(.46f*r),a+Up*1.9f+dir*(.84f*r),foot,foot+dir*1.35f-Up*.48f},
+                        new[]{r*.21f,r*.24f,r*.142f,.12f},6);
+                    Grass(foot+cell.Center+Up*.13f,new Vector3(3,.26f,2));
+                }
+            }
+        }
+        else
+        {
+            float width=Mathf.Min(r,.5f*size.Y);
+            var curve=lean+pose.Basis.Y*(.16f*width);
+            // Rolled ends close fallen logs as well as the cut ends of elevated limbs.
+            cell.Limb(new[]{a-axis*.05f,a,p+curve,b,b+axis*.04f},
+                new[]{.025f,1.08f*width,width,.84f*width,.025f},r>1.45f?10:r>.6f?6:4,phase);
+        }
+    }
+
+    internal void ForestFloor(Vector3[] entries)
+    {
+        // Separate cosmetic seed. Leave the landing pad and the route ahead clear.
+        foreach (var p in entries)
+        {
+            var forward = new Vector3(-p.X,0,-p.Z).Normalized();
+            var across = forward.Cross(Up);
+            for(int k=0;k<68;k++)
+            {
+                var foot=forward*R(-5,26)+across*(R(2.8f,16)*(k%2==0?-1:1));
+                Grass(new Vector3(p.X,.15f,p.Z)+foot,new Vector3(R(1.3f,4.8f),.3f,R(1.1f,3.2f)));
+            }
+        }
+    }
+
+    internal void Canopy(Transform3D pose, Vector3 size)
+    {
+        var cell=At(pose.Origin);
+        var p=pose.Origin-cell.Center;
+        float radius=Mathf.Sqrt(size.X*size.Z)*.5f;
+        bool bush=pose.Origin.Y<2f;
+        int n=Math.Clamp((int)(radius*4.4f),12,76);
+        float age=R(.06f,.75f), phase=R(0,Mathf.Tau);
+        if(bush) Grass(new Vector3(pose.Origin.X,.13f,pose.Origin.Z),new Vector3(size.X,.26f,size.Z));
+        for(int i=0;i<n;i++)
+        {
+            float angle=phase+i*2.39996f, t=Mathf.Sqrt((i+.5f)/n);
+            var radial=Radial(angle);
+            var point=p+pose.Basis*(radial*size)*(.51f*t)+Up*(size.Y*(R(-.25f,.28f)+.31f-t*t*.35f));
+            var normal=(pose.Basis*radial*t+Up*R(.15f,1.15f)).Normalized();
+            var x=normal.Cross(Up).Normalized();
+            var y=x.Cross(normal).Normalized();
+            float width=radius*R(3.6f,5.85f)/Mathf.Sqrt(n);
+            var tilt=y.Rotated(x,R(-1.16f,1.1f));
+            float light=Mathf.Clamp(.22f+.42f*normal.Dot(Sun)+R(.01f,.21f),.09f,.93f);
+            cell.Crown.Add(point,x*width,tilt*width,light,age,1,random.Next(4),normal);
+            if (sculpt && i%5==1 && pose.Origin.Y<34)
+                cell.Sprigs.Add(point,x*.93f,tilt*1.06f,light,age,.76f,0);
+        }
     }
 
     public void Tree(Vector3 p, float k)

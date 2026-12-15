@@ -1,7 +1,7 @@
 using Godot;
 using System.Collections.Generic;
 
-// Map 0 only. The procedural layout and the collision groups still belong to City.
+// Per-raid rendering bridge. City retains layout, collision and gameplay seeds.
 public sealed class AfterRain
 {
     const string Path = "res://scripts/afterrain/";
@@ -51,6 +51,7 @@ public sealed class AfterRain
     }
     readonly RainWrecks wrecks = new();
     readonly StreetWorks streetWorks = new();
+    internal readonly RainFacade Trim = new();
     internal void Clutter(Transform3D pose, Vector3 size, StreetWorks.Kind kind)
         => streetWorks.Add(kind,pose,size);
     internal void Prop(Transform3D pose, Vector3 size, StreetWorks.Kind kind)
@@ -62,7 +63,8 @@ public sealed class AfterRain
     }
     readonly ShaderMaterial limit = new() { Shader = GD.Load<Shader>(Path + "boundary.gdshader") };
     public readonly RainFoliage Plants = new();
-    public readonly ShaderMaterial Street = new() { Shader = GD.Load<Shader>(Path + "street.gdshader") };
+    public readonly ShaderMaterial Street;
+    readonly bool urban = City.Map == 0;
 
     internal static void BindSurface(ShaderMaterial material, string surface)
     {
@@ -86,7 +88,7 @@ public sealed class AfterRain
     }
 
     static readonly bool Legacy = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--rain-legacy") >= 0;
-    internal static bool Detailed => City.Map == 0 && !Legacy;
+    internal static bool Detailed => !Legacy;
     internal static bool Industrial => City.Map == 2 && !Legacy;
     static readonly BoxMesh RolledPanel = new() { Size = Vector3.One, SubdivideWidth = 2, SubdivideHeight = 2, SubdivideDepth = 2 };
     static readonly SphereMesh Shell = new() { Radius = 1, Height = 2, RadialSegments = 32, Rings = 16 };
@@ -125,7 +127,7 @@ public sealed class AfterRain
             if (piece.Mesh is BoxMesh panel && panel.Size == Vector3.One) piece.Mesh = RolledPanel;
             if (piece.Mesh is SphereMesh { Radius: 1, Height: 2 }) piece.Mesh = Shell;
         }
-        var district = model.GetParent()?.GetParent()?.GetNodeOrNull<Node>("AfterRain");
+        var district = Lighting(model.GetParent()?.GetParent());
         if (district != null)
         {
             var surfaces = new Godot.Collections.Array<ShaderMaterial>(finishes.Values) { skin };
@@ -134,20 +136,43 @@ public sealed class AfterRain
     }
 
 
+    internal static Node Lighting(Node root) =>
+        root?.GetNodeOrNull<Node>("AfterRain") ?? root?.GetNodeOrNull<Node>("Foundry");
+
     public AfterRain(Node3D root)
     {
-        BindSurface(Street, "cast");
-        BindSurface(Street, "bitumen");
-        BindSurface(Street, "road");
-        BindSurface(Street, "wall");
-        BindRelief(Street);
-        Street.SetShaderParameter("mortar_detail", GD.Load<Texture2D>(Path + "mortar_detail.png"));
-        Street.SetShaderParameter("gravel_detail", GD.Load<Texture2D>(Path + "gravel_detail.png"));
-        Street.SetShaderParameter("bitumen_relief", GD.Load<Texture2D>(Path + "bitumen_relief.png"));
-        Street.SetShaderParameter("asphalt", GD.Load<Texture2D>(Path + "road.png"));
-        Street.SetShaderParameter("stone", GD.Load<Texture2D>(Path + "wall.png"));
-        district = (Node3D)GD.Load<GDScript>(Path + "lighting.gd").New().AsGodotObject();
-        district.Name = "AfterRain";
+        string region = City.Map switch { 1 => "canopy", 2 => "smelter", 3 => "fleet", _ => "ruins" };
+        string shader = urban ? "street" : Industrial ? "foundry" : "regional";
+        Street = new ShaderMaterial { Shader = GD.Load<Shader>(Path + shader + ".gdshader") };
+        if (urban)
+        {
+            BindSurface(Street, "cast");
+            BindSurface(Street, "bitumen");
+            BindSurface(Street, "road");
+            BindSurface(Street, "wall");
+            BindRelief(Street);
+            Street.SetShaderParameter("mortar_detail", GD.Load<Texture2D>(Path + "mortar_detail.png"));
+            Street.SetShaderParameter("gravel_detail", GD.Load<Texture2D>(Path + "gravel_detail.png"));
+            Street.SetShaderParameter("bitumen_relief", GD.Load<Texture2D>(Path + "bitumen_relief.png"));
+            Street.SetShaderParameter("asphalt", GD.Load<Texture2D>(Path + "road.png"));
+            Street.SetShaderParameter("stone", GD.Load<Texture2D>(Path + "wall.png"));
+        }
+        else
+        {
+            BindStone(Street);
+            Street.SetShaderParameter("rust", GD.Load<Texture2D>(Path + "patina.png"));
+            Street.SetShaderParameter("cement", GD.Load<Texture2D>(Path + "wall.png"));
+            if (!Industrial)
+            {
+                Street.SetShaderParameter("fleet", City.Map == 3);
+                Street.SetShaderParameter("gravel_detail", GD.Load<Texture2D>(Path + "gravel_detail.png"));
+                BindSurface(Street, "bark");
+                BindRelief(Street);
+            }
+        }
+        district = (Node3D)GD.Load<GDScript>(Path + (Industrial ? "foundry.gd" : "lighting.gd")).New().AsGodotObject();
+        district.Name = Industrial ? "Foundry" : "AfterRain";
+        district.Call("select_region", region);
         root.AddChild(district);
     }
 
@@ -159,7 +184,7 @@ public sealed class AfterRain
         parts.Add((new Transform3D(pose.Basis * Basis.FromScale(size), at), color));
         if (at.Y + size.Y * .5f > .1f && at.Y - size.Y * .5f < 4f)
             obstacles.Add(pose * new Aabb(-size / 2, size));
-        if (!fractured && size.Y >= 6.5f && size.Y < 60 && size.X >= 10 && size.Z >= 10 && at.Y > 0 && pose.Basis == Basis.Identity)
+        if (urban && !fractured && size.Y >= 6.5f && size.Y < 60 && size.X >= 10 && size.Z >= 10 && at.Y > 0 && pose.Basis == Basis.Identity)
         {
             // Spill from the parapet, keeping the middle of each playable roof clear.
             float side = Mathf.Sin(at.X + at.Z * 3) < 0 ? -1 : 1;
@@ -185,6 +210,56 @@ public sealed class AfterRain
                 }
             }
         }
+    }
+
+    readonly List<(Transform3D pose, Color tint)> stones = new();
+    internal void Boulder(Transform3D pose, Vector3 size, Color color)
+    {
+        var scaled=pose.ScaledLocal(size);
+        stones.Add((scaled,color));
+        covers.Add(scaled);
+        Plants.Contacts.Add(new Vector4(pose.Origin.X,pose.Origin.Z,size.X*.47f,size.Z*.47f));
+        Plants.Contacts.Add(new Vector4(pose.Basis.X.X,pose.Basis.X.Z,.73f,.94f));
+    }
+
+    readonly List<(Transform3D pose, Color tint)> envelopes = new(), rigging = new();
+    internal void Airframe(Transform3D pose, Vector3 size, Color color, bool cable)
+    {
+        if (!cable && size.Z > size.X)
+        {
+            pose = pose.RotatedLocal(Vector3.Up,Mathf.Pi*.5f);
+            size = new Vector3(size.Z,size.Y,size.X);
+        }
+        (cable ? rigging : envelopes).Add((pose.ScaledLocal(size),color));
+    }
+
+    void EmitRegionalMeshes()
+    {
+        void Batch(List<(Transform3D pose,Color tint)> parts, Mesh primitive, ShaderMaterial finish)
+        {
+            if (parts.Count==0) return;
+            var mm = new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,
+                Mesh=primitive, UseColors=true, InstanceCount=parts.Count };
+            for (int i=0;i<parts.Count;i++)
+            {
+                mm.SetInstanceTransform(i, parts[i].pose);
+                mm.SetInstanceColor(i, parts[i].tint);
+            }
+            district.AddChild(new MultiMeshInstance3D { Multimesh=mm, MaterialOverride=finish });
+        }
+        if (stones.Count>0)
+        {
+            var stone=new ShaderMaterial { Shader=GD.Load<Shader>(Path+"outcrop.gdshader") };
+            BindSurface(stone,"cast");
+            stone.SetShaderParameter("grit",GD.Load<Texture2D>(Path+"gravel_detail.png"));
+            district.Call("bind_field",stone);
+            Batch(stones,new SphereMesh { Radius=.5f, Height=1, RadialSegments=22, Rings=13 },stone);
+        }
+        if (envelopes.Count==0) return;
+        var silk = new ShaderMaterial { Shader=GD.Load<Shader>(Path+"envelope.gdshader") };
+        district.Call("bind_weather",silk);
+        Batch(envelopes,new SphereMesh { Radius=.5f, Height=1f, RadialSegments=48, Rings=24 },silk);
+        Batch(rigging,new CylinderMesh { TopRadius=.5f, BottomRadius=.5f, Height=1f, RadialSegments=8, Rings=1 },Street);
     }
 
     public void Vehicle(Transform3D pose, Vector3 size, Color paint, bool bus)
@@ -316,14 +391,14 @@ public sealed class AfterRain
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = unit,
-                UseColors = true, UseCustomData = WindowSashes.Transmission, InstanceCount = parts.Count
+                UseColors = true, UseCustomData = urban && WindowSashes.Transmission, InstanceCount = parts.Count
             };
             for (int i = 0; i < parts.Count; i++)
             {
                 var part = parts[i];
                 mm.SetInstanceTransform(i, part.transform.Translated(-center));
                 mm.SetInstanceColor(i, part.color);
-                if (mm.UseCustomData && facades.IsCore(part.transform.Origin))
+                if (mm.UseCustomData && facades != null && facades.IsCore(part.transform.Origin))
                     mm.SetInstanceCustomData(i,new Color(1,0,0,0));
             }
             var batch = new MultiMeshInstance3D
@@ -334,14 +409,24 @@ public sealed class AfterRain
             batch.SetMeta("map_batch", true);
             district.AddChild(batch);
         }
-        Approach(spawns[0], Mathf.Pi, 8.6f);
-        Approach(spawns[1], 0, 8.6f);
-        Approach(spawns[2], -Mathf.Pi / 2, 13.3f);
-        facades.Emit(district);
+        if (urban)
+        {
+            Approach(spawns[0], Mathf.Pi, 8.6f);
+            Approach(spawns[1], 0, 8.6f);
+            Approach(spawns[2], -Mathf.Pi / 2, 13.3f);
+            facades.Emit(district);
+        }
+        else if (Industrial) district.Call("build",spawns,Street);
+        else EmitRegionalMeshes();
+        Trim.EmitTrim(district,Street);
         streetWorks.Emit(district,Street,Plants.Contacts);
+        if (City.Map == 1) Plants.ForestFloor(spawns);
         Plants.Emit(district);
-        wrecks.Emit(district);
-        RainSkyline.Emit(district);
+        if (urban)
+        {
+            wrecks.Emit(district);
+            RainSkyline.Emit(district);
+        }
         if (Detailed && district.Call("wants_weather").AsBool())
             district.Call("start_weather", BakeRoof(), Street);
     }

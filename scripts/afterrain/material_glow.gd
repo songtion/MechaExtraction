@@ -411,12 +411,22 @@ func setup() -> void:
 		pipeline = rd.compute_pipeline_create(shader)
 		point = rd.sampler_create(RDSamplerState.new())
 
+# The WorldEnvironment can drop its last reference on the scene thread.
+# Keep the native pass alive until the render queue has drained its draws.
+static func release_optics(effect: RefCounted, program: RID, sampler: RID) -> void:
+	if effect:
+		effect.call("release")
+		return
+	var device := RenderingServer.get_rendering_device()
+	if device:
+		if program.is_valid():
+			device.free_rid(program)
+		if sampler.is_valid():
+			device.free_rid(sampler)
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and rd:
-		if shader.is_valid():
-			rd.free_rid(shader)
-		if point.is_valid():
-			rd.free_rid(point)
+		RenderingServer.call_on_render_thread(release_optics.bind(native_pass,shader,point))
 
 func binding(slot: int, image: RID) -> RDUniform:
 	var uniform := RDUniform.new()

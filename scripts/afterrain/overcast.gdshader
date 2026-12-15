@@ -2,6 +2,7 @@ shader_type sky;
 render_mode disable_fog;
 uniform vec3 sun_direction = vec3(.172,.56,.81);
 uniform float overcast = 0.;
+uniform bool cloud_sea = false;
 
 float seed2(vec2 v) {
 	vec3 a = fract(v.xyx * vec3(.1031, .11369, .13787));
@@ -47,5 +48,12 @@ void sky(){
 	color+=disc*vec3(16.,14.,10.);
 	color*=1.-.36*smoothstep(.26,.56,d.y)*(1.-edge);
 	color=mix(color,vec3(.24,.303,.35)*(.78+.58*c)+.07*glare,overcast*.97);
-	COLOR=mix(vec3(.315,.389,.426),color,smoothstep(-.18,.02,d.y));
+	if (cloud_sea && d.y<.11) {
+		vec2 bank=d.xz/(.155+max(0.,-d.y));
+		float roll=fractal(bank*1.4+vec2(9.,5.));
+		float crest=fractal(bank*4.5+.85*roll);
+		vec3 mist=mix(vec3(.274,.409,.623),vec3(1.26,1.17,.95),smoothstep(-.4,.31,roll+.25*crest));
+		color=mix(mist*(1.-.32*overcast),color,smoothstep(-.17,.11,d.y));
+	}
+	COLOR=cloud_sea?color:mix(vec3(.315,.389,.426),color,smoothstep(-.18,.02,d.y));
 }

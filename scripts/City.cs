@@ -66,7 +66,7 @@ public class City
         _ => throw new ArgumentOutOfRangeException(nameof(index))
     };
     enum Surface { Solid, Tree, Boundary, Grass, Vine, Car, Cabin, Bus, Fracture, Median, Skip, Cargo, Sacks,
-        Refuse, Page, Chunk, Tyre, Scar, Spill, Post, Foundation }
+        Refuse, Page, Chunk, Tyre, Scar, Spill, Post, Foundation, Trunk, Limb, Crown, Bladder, Rigging, Glazing, Trim, Rock }
     struct BoxI { public Transform3D X; public Vector3 S; public Color C; public int Grp; public Surface Skin; }
     RainFacade facades;
     internal bool BreakableLots;
@@ -224,17 +224,25 @@ public class City
             Vector3 Sz(float along, float h, float depth) => xf ? new Vector3(depth, h, along) : new Vector3(along, h, depth);
             for (float y = y0 + 3.5f; y < top - 2; y += 7.4f)
             {
-                Deco(On(0, y, .05f), Sz(w - 1.2f, 4.2f, .1f), glass * DR(.8f, 1.2f));                      // 통유리 띠
+                Deco(On(0, y, .05f), Sz(w - 1.2f, 4.2f, .1f), glass * DR(.8f, 1.2f), skin: Surface.Glazing);                      // 통유리 띠
+                if (AfterRain.Detailed)
+                {
+                    var seal = new Color(.23f, .28f, .26f);
+                    Deco(On(0,y-2.11f,.16f),Sz(w-1,.14f,.36f),seal,skin:Surface.Trim);
+                    Deco(On(0,y+2.1f,.16f),Sz(w-1,.12f,.28f),seal,skin:Surface.Trim);
+                    for (float x=.6f;x<w-.55f;x+=2.78f)
+                        Deco(On(x-w*.5f,y,.14f),Sz(.105f,4.2f,.17f),seal,skin:Surface.Trim);
+                }
                 if (DCh(.6)) Add(On(0, y + 2.5f, 1), Sz(w - .4f, .3f, 2), new Color(.88f, .9f, .88f), 0);   // 차양 핀(올라설 수 있다)
             }
             int vines = drng.Next(3, 7);
-            for (int k = 0; k < vines; k++) { float len = DR(s.Y * .4f, s.Y * .95f); var iv = Ivy * DR(.7f, 1.2f); iv.A = 1; Deco(On(DR(-w / 2 + 1, w / 2 - 1), top - len / 2, .25f), Sz(DR(1, 3.5f), len, .25f), iv); }
+            for (int k = 0; k < vines; k++) { float len = DR(s.Y * .4f, s.Y * .95f); var iv = Ivy * DR(.7f, 1.2f); iv.A = 1; Deco(On(DR(-w / 2 + 1, w / 2 - 1), top - len / 2, .25f), Sz(DR(1, 3.5f), len, .25f), iv, skin: Surface.Vine); }
             for (int k = 0; k < 3; k++) if (DCh(.6))
             {   // 벽을 뚫고 나온 가지와 잎 뭉치(가지는 밟을 수 있다)
                 var at = On(DR(-w / 3, w / 3), DR(y0 + 4, top - 2), 0); var d = (xf ? new Vector3(sgn, 0, 0) : new Vector3(0, 0, sgn));
                 var bs = Basis.LookingAt(d, Vector3.Up) * new Basis(Vector3.Right, DR(.1f, .5f)); float len = DR(5, 10);
-                Add(at + bs * new Vector3(0, 0, -len / 2), new Vector3(1, 1, len), Bark, 0, bs);
-                var lf = Leaf * DR(.75f, 1.1f); lf.A = 1; Deco(at + bs * new Vector3(0, 0, -len), new Vector3(DR(4, 7), DR(2.5f, 4), DR(4, 7)), lf);
+                Add(at + bs * new Vector3(0, 0, -len / 2), new Vector3(1, 1, len), Bark, 0, bs, skin: Surface.Limb);
+                var lf = Leaf * DR(.75f, 1.1f); lf.A = 1; Deco(at + bs * new Vector3(0, 0, -len), new Vector3(DR(4, 7), DR(2.5f, 4), DR(4, 7)), lf, skin: Surface.Crown);
             }
             Deco(On(0, y0 + .4f, .15f), Sz(w + .3f, .8f, .3f), Moss * .9f);
         }
@@ -257,7 +265,7 @@ public class City
             Vector3 On(float along, float y, float outp) => xf ? new Vector3(c.X + sgn * (off + outp), y, c.Z + along) : new Vector3(c.X + along, y, c.Z + sgn * (off + outp));
             Vector3 Sz(float along, float h, float depth) => xf ? new Vector3(depth, h, along) : new Vector3(along, h, depth);
             int ribs = Mathf.Max(3, (int)(w / 1.6f));
-            for (int k = 0; k <= ribs; k += 1) Deco(On(-w / 2 + k * (w / ribs), c.Y, .1f), Sz(.35f, s.Y, .2f), col * .82f);   // 골함석 주름
+            for (int k = 0; k <= ribs; k += 1) Deco(On(-w / 2 + k * (w / ribs), c.Y, .1f), Sz(.35f, s.Y, .2f), col * .82f, skin:Surface.Trim);   // 골함석 주름
             if (y0 < .5f) for (float a = -w / 2 + 1; a < w / 2 - 1; a += 2) Deco(On(a + .5f, 1.2f, .22f), Sz(1, .9f, .1f), ((int)(a / 2) % 2 == 0) ? new Color(.85f, .7f, .1f) : new Color(.1f, .1f, .1f));   // 경고 띠
             for (int k = 0; k < 2; k++) if (DCh(.6)) Add(On(0, DR(y0 + 3, top - 2), .7f), Sz(w + 1.2f, .9f, .9f), pipe * DR(.8f, 1.1f), 0);   // 외벽 배관
             if (s.Y > 12 && DCh(.55)) { float y = y0 + DR(5, Mathf.Min(s.Y - 3, 14)); Add(On(0, y, 1.1f), Sz(w - 1, .25f, 2), steel, 0); Deco(On(0, y + .6f, 2.1f), Sz(w - 1, 1, .08f), new Color(.8f, .65f, .1f)); }   // 점검 통로 + 난간
@@ -277,8 +285,8 @@ public class City
             bool xf = face < 2; float sgn = face % 2 == 0 ? 1 : -1, w = xf ? s.Z : s.X, off = (xf ? s.X : s.Z) / 2;
             Vector3 On(float along, float y, float outp) => xf ? new Vector3(c.X + sgn * (off + outp), y, c.Z + along) : new Vector3(c.X + along, y, c.Z + sgn * (off + outp));
             Vector3 Sz(float along, float h, float depth) => xf ? new Vector3(depth, h, along) : new Vector3(along, h, depth);
-            for (float y = y0 + 2.6f; y < top - .5f; y += 2.6f) Deco(On(0, y, .06f), Sz(w + .1f, .18f, .12f), seam);   // 철판 이음매
-            for (float y = y0 + 4; y < top - 1.5f; y += 6.5f) for (float a = -w / 2 + 2; a < w / 2 - 1.5f; a += 3.2f) Deco(On(a, y, .07f), Sz(1.1f, 1.1f, .1f), new Color(.15f, .2f, .28f));   // 둥근 창(네모로)
+            for (float y = y0 + 2.6f; y < top - .5f; y += 2.6f) Deco(On(0, y, .06f), Sz(w + .1f, .18f, .12f), seam, skin:Surface.Trim);   // 철판 이음매
+            for (float y = y0 + 4; y < top - 1.5f; y += 6.5f) for (float a = -w / 2 + 2; a < w / 2 - 1.5f; a += 3.2f) Deco(On(a, y, .07f), Sz(1.1f, 1.1f, .1f), new Color(.15f, .2f, .28f), skin: Surface.Glazing);   // 황동 테두리 원형창
             if (s.Y > 10 && DCh(.5)) { float y = y0 + DR(6, s.Y - 3); Add(On(DR(-w / 4, w / 4), y, 1.6f), Sz(7, 1.6f, 2.6f), new Color(.85f, .45f, .2f), 0); Deco(On(0, y + 1.8f, .8f), Sz(9, .2f, .2f), brass); }   // 구명정(밟을 수 있다)
         }
         foreach (int sg in new[] { -1, 1 }) { Add(new Vector3(c.X + sg * (s.X / 2 - .2f), top + .5f, c.Z), new Vector3(.25f, 1, s.Z * .8f), brass, 0); Add(new Vector3(c.X, top + .5f, c.Z + sg * (s.Z / 2 - .2f)), new Vector3(s.X * .8f, 1, .25f), brass, 0); }   // 황동 난간
@@ -349,14 +357,14 @@ public class City
     void Tree(Vector3 p, float k)
     {
         float h = 5.5f * k; inFacade = true; Add(p + Vector3.Up * h / 2, new Vector3(.55f * k, h, .55f * k), Bark, 0, skin: Surface.Tree); inFacade = false;
-        if (Map != 0) Deco(p + new Vector3(.8f, h * .62f, 0), new Vector3(.25f, 2.2f * k, .25f), Bark, Basis.FromEuler(new Vector3(0, 0, -.8f)));
+        if (Map != 0 && !AfterRain.Detailed) Deco(p + new Vector3(.8f, h * .62f, 0), new Vector3(.25f, 2.2f * k, .25f), Bark, Basis.FromEuler(new Vector3(0, 0, -.8f)));
         for (int i = 0; i < 4; i++)
         {
             var lf = Leaf * DR(.8f, 1.2f); lf.A = 1; float r = DR(2.4f, 4f) * k;
             var center = new Vector3(DR(-1.6f, 1.6f) * k, h + DR(-.6f, 1.6f) * k, DR(-1.6f, 1.6f) * k);
             var size = new Vector3(r, r * DR(.55f, .8f), r);
             var rotation = Basis.FromEuler(new Vector3(DR(-.3f, .3f), DR(0, 3), DR(-.3f, .3f)));
-            if (Map != 0) Deco(p + center, size, lf, rotation);
+            if (Map != 0 && !AfterRain.Detailed) Deco(p + center, size, lf, rotation);
         }
     }
     // 구역 표지: 멀리서도 보이는 높은 기둥과 구역 색 고리. 어디가 어디인지 색으로 안다
@@ -425,32 +433,32 @@ public class City
     void Forest()
     {
         // 연구단지 위를 덮는 잎 판(구역 위에도): 아래는 그늘, 위는 노출
-        for (int k = 0; k < 70; k++) { var c = new Vector3(R(-470, 470), k % 2 == 0 ? CanopyY + R(-2, 6) : R(85, 120), R(-470, 470)); if (Zone(c) == 1 || c.Length() < CraterR) continue; var lf = Leaf * R(.65f, .9f); lf.A = 1; Add(c, new Vector3(R(18, 34), 1.4f, R(18, 34)), lf, 0, Yaw(R(0, 3))); }
+        for (int k = 0; k < 70; k++) { var c = new Vector3(R(-470, 470), k % 2 == 0 ? CanopyY + R(-2, 6) : R(85, 120), R(-470, 470)); if (Zone(c) == 1 || c.Length() < CraterR) continue; var lf = Leaf * R(.65f, .9f); lf.A = 1; Add(c, new Vector3(R(18, 34), 1.4f, R(18, 34)), lf, 0, Yaw(R(0, 3)), skin: Surface.Crown); }
         for (int k = 0; k < 30; k++) Glow(new Vector3(R(-460, 460), 22, R(-460, 460)), new Vector3(3, 44, 3), new Color(1, .97f, .8f), .08f);   // 잎 사이로 떨어지는 빛 기둥
     }
     void GiantTree(Vector3 c, float k)
     {
         float h = CanopyY * k, w = 5.5f * k; inFacade = true;
-        Add(c + Vector3.Up * h / 2, new Vector3(w, h, w), Bark * R(.85f, 1.1f), 0);
-        for (int r = 0; r < 4; r++) { float a = r * Mathf.Pi / 2 + R(-.4f, .4f); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); Add(c + d * (w * .9f) + Vector3.Up * 1.4f, new Vector3(2.2f * k, 2.8f, 7 * k), Bark * .9f, 0, Basis.LookingAt(d, Vector3.Up) * new Basis(Vector3.Right, .35f)); }   // 뿌리: 낮은 엄폐
-        Add(c + Vector3.Up * 4, new Vector3(w * 1.6f, 8, w * 1.6f), Bark * .85f, 0, Yaw(Mathf.Pi / 4));   // 밑동이 넓게 퍼진다
+        Add(c + Vector3.Up * h / 2, new Vector3(w, h, w), Bark * R(.85f, 1.1f), 0, skin: Surface.Trunk);
+        for (int r = 0; r < 4; r++) { float a = r * Mathf.Pi / 2 + R(-.4f, .4f); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); Add(c + d * (w * .9f) + Vector3.Up * 1.4f, new Vector3(2.2f * k, 2.8f, 7 * k), Bark * .9f, 0, Basis.LookingAt(d, Vector3.Up) * new Basis(Vector3.Right, .35f), skin: Surface.Limb); }   // 뿌리: 낮은 엄폐
+        Add(c + Vector3.Up * 4, new Vector3(w * 1.6f, 8, w * 1.6f), Bark * .85f, 0, Yaw(Mathf.Pi / 4), skin: Surface.Trunk);   // 밑동이 넓게 퍼진다
         int nb = rng.Next(10, 17);
         for (int b = 0; b < nb; b++)
         {   // 굵은 가지가 줄기를 따라 나선으로 뻗고, 끝에서 잔가지와 잎 뭉치로 갈라진다(전부 밟을 수 있다)
             float a = b * 2.4f + R(-.4f, .4f), y = h * (.28f + .68f * b / nb), len = R(10, 20) * k * (1.15f - .45f * b / nb);
             var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var bs = Basis.LookingAt(d, Vector3.Up) * new Basis(Vector3.Right, R(.12f, .45f));
             var root = c + Vector3.Up * y + d * w * .4f; var tip = root + bs * new Vector3(0, 0, -len);
-            Add((root + tip) / 2, new Vector3(1.5f * k + .4f, 1.5f * k + .4f, len), Bark * R(.85f, 1.05f), 0, bs);
+            Add((root + tip) / 2, new Vector3(1.5f * k + .4f, 1.5f * k + .4f, len), Bark * R(.85f, 1.05f), 0, bs, skin: Surface.Limb);
             for (int t = 0; t < 2; t++)
             {
                 var d2 = Yaw(R(-1, 1)) * d; var bs2 = Basis.LookingAt(d2, Vector3.Up) * new Basis(Vector3.Right, R(.3f, .7f)); float l2 = len * R(.35f, .55f);
-                var r2 = root + bs * new Vector3(0, 0, -len * R(.5f, .9f)); Add(r2 + bs2 * new Vector3(0, 0, -l2 / 2), new Vector3(.8f, .8f, l2), Bark * .95f, 0, bs2);
-                var lf2 = Leaf * R(.7f, 1); lf2.A = 1; Deco(r2 + bs2 * new Vector3(0, 0, -l2), new Vector3(R(4, 7), R(2.5f, 4), R(4, 7)) * k, lf2, Yaw(R(0, 3)));
+                var r2 = root + bs * new Vector3(0, 0, -len * R(.5f, .9f)); Add(r2 + bs2 * new Vector3(0, 0, -l2 / 2), new Vector3(.8f, .8f, l2), Bark * .95f, 0, bs2, skin: Surface.Limb);
+                var lf2 = Leaf * R(.7f, 1); lf2.A = 1; Deco(r2 + bs2 * new Vector3(0, 0, -l2), new Vector3(R(4, 7), R(2.5f, 4), R(4, 7)) * k, lf2, Yaw(R(0, 3)), skin: Surface.Crown);
             }
-            var lf = Leaf * R(.7f, 1); lf.A = 1; Add(tip + Vector3.Up * .8f, new Vector3(R(6, 10) * k, 1.6f, R(6, 10) * k), lf, 0, Yaw(R(0, 3)));   // 가지 끝 잎 판
-            if (Ch(.4)) { var iv = Ivy * R(.8f, 1.1f); iv.A = 1; float vl = R(4, Mathf.Min(14, y - 1)); Deco(tip + Vector3.Down * vl / 2, new Vector3(.3f, vl, .3f), iv); }   // 늘어진 덩굴
+            var lf = Leaf * R(.7f, 1); lf.A = 1; Add(tip + Vector3.Up * .8f, new Vector3(R(6, 10) * k, 1.6f, R(6, 10) * k), lf, 0, Yaw(R(0, 3)), skin: Surface.Crown);   // 가지 끝 잎 판
+            if (Ch(.4)) { var iv = Ivy * R(.8f, 1.1f); iv.A = 1; float vl = R(4, Mathf.Min(14, y - 1)); Deco(tip + Vector3.Down * vl / 2, new Vector3(.3f, vl, .3f), iv, skin: Surface.Vine); }   // 늘어진 덩굴
         }
-        for (int l = 0; l < 4; l++) { var lf = Leaf * R(.7f, 1); lf.A = 1; Add(c + new Vector3(R(-9, 9), h + R(-3, 4), R(-9, 9)) * new Vector3(k, 1, k), new Vector3(R(16, 26) * k, R(1.2f, 2.5f), R(16, 26) * k), lf, 0, Yaw(R(0, 3))); }   // 수관(올라설 수 있다)
+        for (int l = 0; l < 4; l++) { var lf = Leaf * R(.7f, 1); lf.A = 1; Add(c + new Vector3(R(-9, 9), h + R(-3, 4), R(-9, 9)) * new Vector3(k, 1, k), new Vector3(R(16, 26) * k, R(1.2f, 2.5f), R(16, 26) * k), lf, 0, Yaw(R(0, 3)), skin: Surface.Crown); }   // 수관(올라설 수 있다)
         inFacade = false;
         if (Ch(.5)) E(c + new Vector3(0, h + 5, 0), 0);
         if (Ch(.35)) L(c + new Vector3(w * .5f + 1.5f, .5f, 0), 1);
@@ -487,8 +495,8 @@ public class City
         for (int k = 0; k < 14; k++)
         {   // 기구 포대: 갑판 위에 떠 있는 거대한 풍선(꾸밈)과 밧줄
             var c = new Vector3(R(-440, 440), R(95, 130), R(-440, 440)); var cl = new Color(.92f, .9f, .82f) * R(.85f, 1); cl.A = 1;
-            Deco(c, new Vector3(R(40, 70), 22, 26), cl); Deco(c + Vector3.Down * 12, new Vector3(R(20, 30), 2, 8), new Color(.7f, .55f, .25f));
-            foreach (int s in new[] { -1, 1 }) Deco(c + new Vector3(s * 10, -50, 0), new Vector3(.3f, 80, .3f), new Color(.3f, .25f, .2f));
+            Deco(c, new Vector3(R(40, 70), 22, 26), cl, skin: Surface.Bladder); Deco(c + Vector3.Down * 12, new Vector3(R(20, 30), 2, 8), new Color(.7f, .55f, .25f));
+            foreach (int s in new[] { -1, 1 }) Deco(c + new Vector3(s * 10, -50, 0), new Vector3(.3f, 80, .3f), new Color(.3f, .25f, .2f), skin: Surface.Rigging);
         }
     }
 
@@ -571,9 +579,9 @@ public class City
         foreach (var c in Scatter(600, 60, c => Free(c, 30) && !NearPoints(c, 40), null, keep, 40))
         {
             float yaw = R(0, Mathf.Pi), len = R(34, 60); var bs = Yaw(yaw) * new Basis(Vector3.Right, R(-.12f, .12f));
-            Add(c + Vector3.Up * 2.3f, new Vector3(5, 5, len), Bark * R(.8f, 1), 0, bs);
+            Add(c + Vector3.Up * 2.3f, new Vector3(5, 5, len), Bark * R(.8f, 1), 0, bs, skin: Surface.Limb);
             var ms = Moss * R(.9f, 1.15f); ms.A = 1; Deco(c + Vector3.Up * 4.9f, new Vector3(3.6f, .2f, len * .8f), ms, bs);
-            for (int k = 0; k < 3; k++) { var d2 = bs * new Vector3(Ch(.5) ? 1 : -1, .8f, 0); Add(c + bs * new Vector3(0, 0, R(-len / 2, len / 2)) + d2 * 5 + Vector3.Up * 2, new Vector3(1.2f, 1.2f, 10), Bark, 0, Basis.LookingAt(d2.Normalized(), Vector3.Up)); }
+            for (int k = 0; k < 3; k++) { var d2 = bs * new Vector3(Ch(.5) ? 1 : -1, .8f, 0); Add(c + bs * new Vector3(0, 0, R(-len / 2, len / 2)) + d2 * 5 + Vector3.Up * 2, new Vector3(1.2f, 1.2f, 10), Bark, 0, Basis.LookingAt(d2.Normalized(), Vector3.Up), skin: Surface.Limb); }
             Covers.Add((c, yaw)); if (Ch(.6)) E(c + bs * new Vector3(4, 0, R(-10, 10)), 6); if (Ch(.4)) E(c + bs * new Vector3(-5, 0, R(-10, 10)), 2);
         }
         // 이끼 낀 둔덕과 바위
@@ -581,11 +589,11 @@ public class City
         for (int k = 0; k < 260; k++)
         {
             var c = new Vector3(R(-480, 480), 0, R(-480, 480)); if (!Free(c, 8) || NearPoints(c, 14)) continue; var sz = new Vector3(R(2, 6), R(1.5f, 5), R(2, 6));
-            Add(c + Vector3.Up * sz.Y * .35f, sz, new Color(.4f, .42f, .38f) * R(.8f, 1.1f), 0, Basis.FromEuler(new Vector3(R(-.4f, .4f), R(0, 3), R(-.4f, .4f))));
+            Add(c + Vector3.Up * sz.Y * .35f, sz, new Color(.4f, .42f, .38f) * R(.8f, 1.1f), 0, Basis.FromEuler(new Vector3(R(-.4f, .4f), R(0, 3), R(-.4f, .4f))), skin: Surface.Rock);
             if (Ch(.25)) L(c + new Vector3(sz.X / 2 + 1, .5f, 0), 1);
         }
         // 덤불·고사리와 빛나는 버섯
-        for (int k = 0; k < 1400; k++) { var c = new Vector3(DR(-490, 490), 0, DR(-490, 490)); if (!Free(c, 2)) continue; var lf = Leaf * DR(.6f, 1.1f); lf.A = 1; Deco(c + Vector3.Up * DR(.3f, .9f), new Vector3(DR(1.5f, 4), DR(.6f, 1.8f), DR(1.5f, 4)), lf, Basis.FromEuler(new Vector3(DR(-.3f, .3f), DR(0, 3), DR(-.3f, .3f)))); }
+        for (int k = 0; k < 1400; k++) { var c = new Vector3(DR(-490, 490), 0, DR(-490, 490)); if (!Free(c, 2)) continue; var lf = Leaf * DR(.6f, 1.1f); lf.A = 1; Deco(c + Vector3.Up * DR(.3f, .9f), new Vector3(DR(1.5f, 4), DR(.6f, 1.8f), DR(1.5f, 4)), lf, Basis.FromEuler(new Vector3(DR(-.3f, .3f), DR(0, 3), DR(-.3f, .3f))), skin: Surface.Crown); }
         for (int k = 0; k < 220; k++) { var c = new Vector3(DR(-490, 490), 0, DR(-490, 490)); if (!Free(c, 2)) continue; Glow(c + Vector3.Up * .5f, new Vector3(.5f, 1, .5f), new Color(.4f, 1, .9f), .9f); Glow(c + Vector3.Up * 1.1f, new Vector3(1.3f, .3f, 1.3f), new Color(.4f, 1, .9f), .8f); }
         // 숲을 가로지르는 얕은 개울
         Vector3 sp = new(-80, 0, -490); float sa = 1.2f;
@@ -743,8 +751,15 @@ public class City
         // 돛대와 망루, 선체를 띄우는 기낭
         var mp = P(len * .12f, 0); if (Clear(mp)) { inFacade = true; Add(mp + Vector3.Up * 17, new Vector3(1.6f, 34, 1.6f), new Color(.4f, .3f, .2f), 0); inFacade = false; Oct(mp + Vector3.Up * 24, 3.2f, .5f, wood); if (Ch(.5)) L(mp + new Vector3(1.8f, 25, 0), 2); E(mp + new Vector3(-1.6f, 24.6f, 0), 0); }
         var bal = new Color(.92f, .88f, .78f) * R(.85f, 1); bal.A = 1;
-        Deco(P(0, 0, 62), S(len * .8f, 20, wid * .9f), bal); Deco(P(0, 0, 62), S(len * .95f, 12, wid * .6f), bal * .95f); Deco(P(0, 0, 51), S(len * .5f, 2, wid * .3f), brass);
-        foreach (int s1 in new[] { -1, 1 }) foreach (int s2 in new[] { -1, 1 }) Deco(P(s1 * len * .3f, s2 * wid * .4f, 26), new Vector3(.25f, 52, .25f), new Color(.3f, .25f, .2f));
+        if (AfterRain.Detailed)
+            Deco(P(0, 0, 62), S(len * .95f, 22, wid * .95f), bal, skin: Surface.Bladder);
+        else
+        {
+            Deco(P(0, 0, 62), S(len * .8f, 20, wid * .9f), bal);
+            Deco(P(0, 0, 62), S(len * .95f, 12, wid * .6f), bal * .95f);
+        }
+        Deco(P(0, 0, 51), S(len * .5f, 2, wid * .3f), brass);
+        foreach (int s1 in new[] { -1, 1 }) foreach (int s2 in new[] { -1, 1 }) Deco(P(s1 * len * .3f, s2 * wid * .4f, 26), new Vector3(.25f, 52, .25f), new Color(.3f, .25f, .2f), skin: Surface.Rigging);
         Deco(P(-len / 2 - 14, 0, 5), S(3, 14, .6f), brass);   // 고물의 키
         var bow = P(len / 2 - 6, 0); if (Clear(bow)) { Crates(bow, true); L(bow + new Vector3(2, .5f, 2), 1); if (Ch(.6)) E(bow - fw * 6, 6); L(P(-len / 2 + 5, wid * .3f, .5f), 1); }
     }
@@ -1006,9 +1021,9 @@ public class City
             if (Map == 1)
             {   // 안쪽으로 휘어 드는 거대 뿌리
                 if (gap) continue; float h = R(22, 44); var bs = Basis.LookingAt(-d, Vector3.Up) * new Basis(Vector3.Right, R(.9f, 1.2f));
-                Add(p + Vector3.Up * h * .45f, new Vector3(R(6, 10), R(6, 10), h * 1.15f), Bark * R(.8f, 1.05f), 0, bs);
-                var bs2 = Basis.LookingAt(-d, Vector3.Up) * new Basis(Vector3.Right, R(.2f, .45f)); Add(p - d * (h * .35f) + Vector3.Up * (h * .95f), new Vector3(4.5f, 4.5f, h * .8f), Bark * .9f, 0, bs2);
-                var lf = Leaf * R(.7f, 1); lf.A = 1; Add(p - d * (h * .7f) + Vector3.Up * (h * 1.1f), new Vector3(R(14, 22), 2, R(14, 22)), lf, 0, Yaw(R(0, 3)));
+                Add(p + Vector3.Up * h * .45f, new Vector3(R(6, 10), R(6, 10), h * 1.15f), Bark * R(.8f, 1.05f), 0, bs, skin: Surface.Limb);
+                var bs2 = Basis.LookingAt(-d, Vector3.Up) * new Basis(Vector3.Right, R(.2f, .45f)); Add(p - d * (h * .35f) + Vector3.Up * (h * .95f), new Vector3(4.5f, 4.5f, h * .8f), Bark * .9f, 0, bs2, skin: Surface.Limb);
+                var lf = Leaf * R(.7f, 1); lf.A = 1; Add(p - d * (h * .7f) + Vector3.Up * (h * 1.1f), new Vector3(R(14, 22), 2, R(14, 22)), lf, 0, Yaw(R(0, 3)), skin: Surface.Crown);
             }
             else if (Map == 2)
             {   // 쇳물이 끓는 도가니 고리
@@ -1030,7 +1045,7 @@ public class City
         }
         if (Map == 2) for (int k = 0; k < 6; k++) { float a = k * Mathf.Pi / 3; var bs = Yaw(-a); glow.Add((new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 60 + Vector3.Up * .12f, new Vector3(70, .1f, 3), new Color(1, .45f, .1f), .8f)); }   // 바닥의 쇳물 홈
         if (Map == 3) { Glow(Vector3.Up * .12f, new Vector3(60, .1f, 60), new Color(.4f, .8f, 1), .35f); Deco(Vector3.Up * 70, new Vector3(6, 30, 6), new Color(.5f, .85f, 1)); }
-        if (Map == 1) { var lf = Leaf * .8f; lf.A = 1; for (int k = 0; k < 10; k++) Add(new Vector3(R(-80, 80), R(52, 62), R(-80, 80)), new Vector3(R(30, 50), 2, R(30, 50)), lf, 0, Yaw(R(0, 3))); }   // 격납고 위를 덮은 수관
+        if (Map == 1) { var lf = Leaf * .8f; lf.A = 1; for (int k = 0; k < 10; k++) Add(new Vector3(R(-80, 80), R(52, 62), R(-80, 80)), new Vector3(R(30, 50), 2, R(30, 50)), lf, 0, Yaw(R(0, 3)), skin: Surface.Crown); }   // 격납고 위를 덮은 수관
     }
 
     // ---- 2구역(위험 바닥 위의 발판 지대): 숲은 거대 버섯, 공장은 쇳물 위 주조 발판, 비공정은 떠 있는 포대 바지선 ----
@@ -1711,23 +1726,8 @@ public class City
     void Emit(Node3D root)
     {
         var mesh = new BoxMesh { Size = Vector3.One };
-        var rain = Map == 0 ? new AfterRain(root) : null;
+        var rain = Map == 0 || AfterRain.Detailed ? new AfterRain(root) : null;
         Material mat = rain != null ? rain.Street : new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = .9f };
-        var factory = AfterRain.Industrial;
-        if (factory)
-        {
-            var metal = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/foundry.gdshader") };
-            AfterRain.BindStone(metal);
-            metal.SetShaderParameter("rust", GD.Load<Texture2D>("res://scripts/afterrain/patina.png"));
-            metal.SetShaderParameter("cement", GD.Load<Texture2D>("res://scripts/afterrain/wall.png"));
-            mat = metal;
-            var hall = (Node3D)GD.Load<GDScript>("res://scripts/afterrain/foundry.gd").New().AsGodotObject();
-            hall.Name = "Foundry";
-            root.AddChild(hall);
-            hall.Call("build",Spawns,metal);
-        }
-        if (BreakableLots && mat is StandardMaterial3D)
-            mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://scripts/afterrain/architecture.gdshader") };
         var bodies = new Dictionary<int, StaticBody3D>();
         for (int g = 0; g < 4; g++)
         {
@@ -1738,10 +1738,19 @@ public class City
             {
                 var b = list[i];
                 var color = Grade(b.C, b.X.Origin, b.S);
-                if (rain != null)
+                if (AfterRain.Industrial && b.X.Origin.Y > Ceil && b.S.X > 900)
                 {
-                    if (b.Skin == Surface.Tree) rain.Plants.Tree(b.X.Origin - Vector3.Up * b.S.Y * .5f, b.S.Y / 5.5f);
-                    else if (b.Skin == Surface.Boundary) rain.Perimeter(b.X.Origin, b.S);
+                    // Preserve the roof collider without blocking the diffuse ceiling light.
+                    root.AddChild(new MeshInstance3D { Mesh = mesh, Transform = new Transform3D(b.X.Basis * Basis.FromScale(b.S), b.X.Origin),
+                        MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                }
+                else if (rain != null)
+                {
+                    if (b.Skin == Surface.Rock) rain.Boulder(b.X,b.S,color);
+                    else if (b.Skin == Surface.Tree) rain.Plants.Tree(b.X.Origin - Vector3.Up * b.S.Y * .5f, b.S.Y / 5.5f);
+                    else if (b.Skin is Surface.Trunk or Surface.Limb) rain.Plants.Timber(b.X, b.S, b.Skin == Surface.Trunk);
+                    else if (b.Skin == Surface.Crown) rain.Plants.Canopy(b.X, b.S);
+                    else if (b.Skin == Surface.Boundary && !AfterRain.Industrial) rain.Perimeter(b.X.Origin, b.S);
                     else if (b.Skin == Surface.Car || b.Skin == Surface.Bus) rain.Vehicle(b.X, b.S, color, b.Skin == Surface.Bus);
                     else if (AfterRain.Detailed && b.Skin is Surface.Median or Surface.Skip or Surface.Cargo or Surface.Sacks)
                         rain.Prop(b.X, b.S, b.Skin switch
@@ -1752,12 +1761,6 @@ public class City
                             _ => b.S.Y > 1 ? StreetWorks.Kind.Sacks : StreetWorks.Kind.Bundle
                         });
                     else if (b.Skin != Surface.Cabin) rain.Solid(b.X, b.S, color, b.Skin == Surface.Fracture);
-                }
-                else if (factory && b.X.Origin.Y > Ceil && b.S.X > 900)
-                {
-                    // Keep the roof collider. Its luminous ceiling represents diffuse skylights.
-                    root.AddChild(new MeshInstance3D { Mesh = mesh, Transform = new Transform3D(b.X.Basis * Basis.FromScale(b.S), b.X.Origin),
-                        MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
                 }
                 else
                 {
@@ -1783,6 +1786,13 @@ public class City
         var chunks = new Dictionary<int, List<BoxI>>();
         foreach (var b in boxes) if (b.Grp == DecoGrp)
         {
+            if (rain != null && b.Skin == Surface.Trim) { rain.Trim.AddTrim(b.X.Origin, b.S, Grade(b.C,b.X.Origin,b.S)); continue; }
+            if (rain != null && b.Skin == Surface.Crown) { rain.Plants.Canopy(b.X, b.S); continue; }
+            if (rain != null && b.Skin is Surface.Bladder or Surface.Rigging)
+            {
+                rain.Airframe(b.X,b.S,color: Grade(b.C,b.X.Origin,b.S),cable: b.Skin == Surface.Rigging);
+                continue;
+            }
             if (rain != null && b.Skin == Surface.Grass) { rain.Plants.Grass(b.X.Origin, b.S); continue; }
             if (rain != null && b.Skin == Surface.Vine) { rain.Plants.Ivy(b.X.Origin, b.S); continue; }
             if (rain != null && AfterRain.Detailed && b.Skin >= Surface.Refuse && b.Skin <= Surface.Post)
@@ -1808,17 +1818,20 @@ public class City
         {
             var ctr = Vector3.Zero; foreach (var b in l) ctr += b.X.Origin; ctr /= l.Count;
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh }; mm.InstanceCount = l.Count;
-            for (int i = 0; i < l.Count; i++) { var b = l[i]; mm.SetInstanceTransform(i, new Transform3D(b.X.Basis * Basis.FromScale(b.S), b.X.Origin - ctr)); mm.SetInstanceColor(i, Grade(b.C, b.X.Origin, b.S)); }
+            for (int i = 0; i < l.Count; i++) { var b = l[i]; mm.SetInstanceTransform(i, new Transform3D(b.X.Basis * Basis.FromScale(b.S), b.X.Origin - ctr)); var tint = Grade(b.C, b.X.Origin, b.S); if (b.Skin == Surface.Glazing && AfterRain.Detailed) tint.A = .25f; mm.SetInstanceColor(i, tint); }
             var decor = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, Position = ctr, VisibilityRangeEnd = 340, VisibilityRangeEndMargin = 20 };
             if (rain != null)
             {
-                decor.VisibilityRangeEnd = 185;
+                decor.VisibilityRangeEnd = Map switch { 0 => 185, 3 => 410, _ => 250 };
                 decor.GIMode = GeometryInstance3D.GIModeEnum.Disabled;
             }
             root.AddChild(decor);
         }
         foreach (var gl in glow)
         {
+            // The sky and light volumes replace the former box-shaped cloud sea and shafts.
+            if (AfterRain.Detailed && ((Map == 3 && gl.p.Y < -55) ||
+                (Map == 1 && gl.s == new Vector3(3,44,3)))) continue;
             var mi = new MeshInstance3D { Mesh = mesh, Position = gl.p, Scale = gl.s, MaterialOverride = M.Mat(gl.c, true, gl.a), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             root.AddChild(mi);
         }
@@ -1827,7 +1840,7 @@ public class City
 
     public static void Sky(Node3D root)
     {
-        if (Map == 0 || AfterRain.Industrial) return;
+        if (Map == 0 || AfterRain.Detailed) return;
         if (Map == 2)
         {   // 지하 공장: 어둡고 주황빛. 해 대신 천장 작업등 같은 약한 빛
             var fe = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(.06f, .05f, .05f), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(.7f, .62f, .55f), AmbientLightEnergy = .85f,

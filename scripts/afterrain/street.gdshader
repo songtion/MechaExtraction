@@ -5,7 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "irradiance.gdshaderinc"
 #include "relief.gdshaderinc"
 #include "exposure.gdshaderinc"
-uniform sampler2D ground_contacts : hint_default_black, filter_linear, repeat_disable;
+#include "contacts.gdshaderinc"
 uniform sampler2D bitumen_relief : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D asphalt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -199,7 +199,7 @@ void fragment(){
 	// Static contact survives occlusion of the foot of the object in screen space.
 	// Match the short clutter draw distance. Do not imprint the floor on moving slabs.
 	if (road && distance_m<49.) {
-		float contact=texture(ground_contacts,wp.xz/1024.+.5).r*(1.-smoothstep(31.,49.,distance_m));
+		float contact=foot_shadow(wp,distance_m);
 		AO*=1.-.85*contact;
 		AO_LIGHT_AFFECT=mix(.42,.65,contact);
 		ALBEDO*=1.-.31*contact;

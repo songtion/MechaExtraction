@@ -1,5 +1,6 @@
 #include "register_types.h"
 
+#include "afterrain_atmosphere.h"
 #include "afterrain_field.h"
 #include "afterrain_detail.h"
 #include "afterrain_camera.h"
@@ -15,6 +16,7 @@
 
 void initialize_afterrain_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
+		GDREGISTER_CLASS(AfterRainAtmosphere);
 		GDREGISTER_CLASS(AfterRainPage);
 		GDREGISTER_CLASS(AfterRainDetail);
 		GDREGISTER_CLASS(AfterRainCamera);

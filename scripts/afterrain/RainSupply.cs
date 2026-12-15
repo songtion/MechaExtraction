@@ -11,7 +11,7 @@ internal static class RainSupply
     internal static MeshInstance3D Place(Node parent, Vector3 p, Vector3 size, Color tier)
     {
         body ??= Build();
-        var district = parent.GetNode<Node>("AfterRain");
+        var district = AfterRain.Lighting(parent);
         var key = "supply_" + tier.ToHtml();
         var material = district.HasMeta(key) ? district.GetMeta(key).As<ShaderMaterial>() : null;
         if (material == null)

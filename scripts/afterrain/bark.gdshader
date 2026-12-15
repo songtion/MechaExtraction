@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
 uniform sampler2D bark_normal:hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_orm:filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool old_growth=false;
 varying float altitude;
 void vertex() {
     vec3 pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -25,21 +26,23 @@ float grain(vec2 uv,float ribs,float hz) {
                mix(bark_hash(a+vec2(0.,1.)),bark_hash(b+vec2(0.,1.)),f.x),f.y);
 }
 void fragment() {
-    float fold=grain(UV,9.,1.16);
-    float warp=grain(UV,16.,6.5);
-    vec2 bark=UV+vec2(.042*fold+.009*warp,.014*warp);
+    // Giant boles have many metres of circumference per wrap.
+    vec2 stem=old_growth ? UV*vec2(7.,.53) : UV;
+    float fold=grain(stem,9.,1.16);
+    float warp=grain(stem,16.,6.5);
+    vec2 bark=stem+vec2(.042*fold+.009*warp,.014*warp);
     float flake=grain(bark,31.,3.2);
     float scab=grain(bark+vec2(.007*flake,.022*fold),67.,18.);
     float fissure=smoothstep(.69,.88,1.-flake+.23*(scab-.5));
     float pale=grain(bark,17.,11.);
-    float closeup=1.-smoothstep(.007,.044,fwidth(UV.x));
+    float closeup=1.-smoothstep(.007,.044,fwidth(stem.x));
     float ridge=mix(.46,smoothstep(.22,.68,flake),closeup);
     float exposure=COLOR.r*(.72+.64*fold);
     vec3 c=mix(vec3(.065,.043,.036),vec3(.236,.164,.104),ridge)*exposure;
     c=mix(c,vec3(.245,.223,.178),smoothstep(.71,.91,pale)*.46*closeup);
     float moss=smoothstep(.55,.84,fold*.52+pale*.35+COLOR.g*.26+COLOR.b*.085);
     c=mix(c,vec3(.067,.099,.038)*(.46+.81*flake),moss*.79);
-    vec2 uv=UV*vec2(1.,.61)+vec2(.016*fold,0.);
+    vec2 uv=stem*vec2(1.,.61)+vec2(.016*fold,0.);
     vec3 surface=texture(bark_orm,uv).rgb;
     vec2 relief=texture(bark_normal,uv).rg*2.-1.;
     vec3 a=dFdx(VERTEX),b=dFdy(VERTEX);

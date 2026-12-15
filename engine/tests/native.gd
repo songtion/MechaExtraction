@@ -20,11 +20,12 @@ func run() -> void:
 	test_fracture_bake()
 	# Includes share the global namespace of the parent shader. Compile
 	# every receiver here, including glass, before starting a long capture.
-	for receiver in ["architecture","facade","skyline","sprig","bark","foundry","pane","recess","sash","street","fx/structure","works","fx/breach"]:
+	for receiver in ["architecture","facade","skyline","sprig","bark","regional","outcrop","envelope","foundry","pane","recess","sash","street","fx/structure","works","fx/breach"]:
 		var program:Shader=load("res://scripts/afterrain/"+receiver+".gdshader")
 		check(program!=null and not program.get_shader_uniform_list().is_empty(),"Invalid fracture shader "+receiver)
 	test_geometry()
 	test_detail()
+	test_atmosphere()
 	test_damage()
 	await test_buildings()
 	await test_load_paths()
@@ -33,6 +34,22 @@ func run() -> void:
 	await test_landings()
 	print("AFTER_RAIN_NATIVE failures=", failures)
 	quit(1 if failures else 0)
+
+func test_atmosphere():
+	var control: RefCounted = ClassDB.instantiate(&"AfterRainAtmosphere")
+	var shared := Environment.new()
+	var key := DirectionalLight3D.new()
+	var preset := {"density":.001,"direct":2.,"shadows":155.}
+	control.call("configure",shared,key,preset,true,true)
+	check(shared.ssr_enabled and shared.volumetric_fog_enabled and is_equal_approx(key.directional_shadow_max_distance,155.),"Missing shared atmosphere")
+	control.call("weather",Vector4(1,0,.4,0),0.)
+	check(shared.fog_density>.005 and key.light_energy<1.,"Rain did not attenuate daylight")
+	preset.sheltered=true
+	control.call("configure",shared,key,preset,false,false)
+	control.call("weather",Vector4.ONE,3.)
+	check(is_equal_approx(shared.fog_density,.001) and is_equal_approx(key.light_energy,2.),"Indoor sunlight followed outdoor weather")
+	check(not shared.ssr_enabled and not shared.sdfgi_enabled and not shared.volumetric_fog_enabled,"Unsupported renderer enabled Forward+")
+	key.free()
 
 func test_detail() -> void:
 	var builder:RefCounted=ClassDB.instantiate(&"AfterRainDetail")
