@@ -4,6 +4,6 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>MechaExtraction</RootNamespace>
     <Nullable>disable</Nullable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);engine/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.deepblue/**;engine/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

@@ -3,30 +3,24 @@
 Godot 4.7.2 .NET / C# 프로젝트. 공식 4.7.2 .NET 에디터에서도 `project.godot`을 열고 F5로 기본 메시와 SDFGI 경로를 실행할 수 있다.
 씬은 `Main.tscn` 하나이고 전부 코드로 만든다(`scripts/`). 수치는 `scripts/Data.cs` 맨 위 `T`와 무기표 `W`에서 고친다.
 
-## 딥블루 엔진 업데이트
+## 딥블루 엔진 설치와 업데이트
 
-엔진 소스는 [비공개 DeepBlueEngine 저장소](https://github.com/kyu9996/DeepBlueEngine)에서 관리한다. 게임은 `engine/` 서브모듈에 사용할 커밋을 기록한다. 일반 게임 실행은 엔진을 갱신하지 않는다. 엔진을 받으려면 GitHub에서 해당 저장소의 읽기 권한이 있어야 한다. 공식 에디터만 사용할 때는 서브모듈 없이 게임을 복제해도 된다.
-
-Windows에서 실행 중인 딥블루 에디터를 닫고 게임 루트에서 PowerShell 7로 실행한다. 최초 빌드에는 Git, Python, Visual Studio 2022 C++ 도구와 Windows SDK, .NET 8 SDK, Godot 4.7.2 .NET 배포판이 필요하다.
+이 게임은 [비공개 Windows x64 배포 저장소](https://github.com/kyu9996/DeepBlueEngineRuntime)의 완성된 .NET 에디터만 사용한다. Git, PowerShell 7, .NET 8 SDK와 배포 저장소 읽기 권한을 준비한다. 엔진 소스와 C++ 빌드 도구는 필요 없다.
 
 ```powershell
-# 이 게임에 기록된 버전 설치 또는 복원
+# 처음 복제하거나 다른 게임 커밋으로 전환했을 때
 ./tools/Update-Engine.ps1 -Pinned
-
-# 엔진 main 최신 버전으로 갱신할 때
-./tools/Update-Engine.ps1
-```
-
-두 명령 모두 처음에는 서브모듈을 초기화하고, 선택한 소스로 에디터를 빌드한 뒤 네이티브 모듈을 검사한다. 기본 GodotSharp 위치는 문서 폴더 아래 `Godot_v4.7.2-stable_mono_win64/GodotSharp`다. 다른 위치는 `-GodotSharp` 또는 환경 변수 `GODOT_SHARP`로 지정한다. Python은 `-Python` 또는 `DEEPBLUE_PYTHON`으로 선택한다.
-
-```powershell
 dotnet build MechaExtraction.csproj
-./engine/godot/bin/godot.windows.editor.x86_64.mono.console.exe --editor --path .
+./tools/Update-Engine.ps1 -Editor
+
+# 명시적으로 새 배포본을 받을 때만
+./tools/Update-Engine.ps1
+./tools/Update-Engine.ps1 -Check
 ```
 
-게임을 검증한 뒤 새 버전을 팀과 공유할 때만 `git add engine`과 `git commit -m "Update Deep Blue Engine"`을 실행하고 게임 브랜치에 푸시한다. 업데이트 스크립트는 자동으로 커밋하거나 푸시하지 않는다. 커밋 전 되돌릴 때 이미 스테이징했다면 `git restore --staged -- engine` 후 `-Pinned`로 다시 빌드한다.
+`-Editor`는 현재 잠금 파일로 설치된 에디터만 실행한다. `-Check`는 네트워크 접근 없이 매니페스트와 파일별 SHA-256을 확인한다. 최신 배포본을 받을 때마다 별도 폴더에 검증한 뒤 `DeepBlueEngine.lock.json`을 교체한다. 게임을 검증하고 이 파일만 커밋하면 같은 버전을 공유할 수 있다.
 
-엔진 수정은 별도 DeepBlueEngine 프로젝트에서 진행해 `main`에 푸시한다. 게임의 `engine/godot/`과 `engine/.build/`는 로컬 빌드 캐시다. 이전 버전에서 전환한 PC에 이 폴더만 남아 서브모듈 초기화가 막히면 기존 `engine/`을 게임 밖으로 백업한 뒤 초기화한다. [엔진 빌드 및 통합 테스트 안내](https://github.com/kyu9996/DeepBlueEngine/blob/main/README.md)를 참고한다.
+이전 버전으로 돌아가려면 원하는 커밋의 잠금 파일을 복원한 뒤 `-Pinned`를 실행한다. 설치 파일이 손상됐다면 해당 `.deepblue/<runtime>` 폴더를 게임 밖에 백업하고 다시 설치한다. 예전 `engine/` 서브모듈이 남은 PC는 로컬 변경과 캐시를 게임 밖으로 백업하고 기존 체크아웃을 분리한다. 엔진 수정과 빌드, 배포는 독립 DeepBlueEngine 프로젝트에서만 수행한다.
 
 ## 한 판
 정비대 → 출격 준비 → 수색 → 탈출 → 정산. 한 판은 20분이다. [AfterRain에서 캡처한 UI](demos/hud-study/runtime/screens.png)와 [구현 안내](demos/hud-study/runtime/README.md)를 참고한다.

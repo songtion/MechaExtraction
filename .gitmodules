@@ -1,4 +1,0 @@
-[submodule "engine"]
-	path = engine
-	url = https://github.com/kyu9996/DeepBlueEngine.git
-	branch = main
