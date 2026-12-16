@@ -83,13 +83,13 @@ public partial class RaidPanels : Control
     {
         if (!Visible || mode == Screen.Result) return;
         Visible = false; mode = Screen.Closed; Raid.MapOpen = false;
-        if (!Raid.Me.Done) Input.MouseMode = Input.MouseModeEnum.Captured;
+        if (!Raid.Me.Done) In.CaptureMouse(true);
     }
     void Open(Screen next)
     {
         Raid.Hud.Bag.Close();
         foreach (Node c in GetChildren()) { c.QueueFree(); if (c is Control control) control.Hide(); }
-        Input.MouseMode = Input.MouseModeEnum.Visible;
+        In.CaptureMouse(false);
         mode = next; Visible = true; Raid.MapOpen = next == Screen.Map;
         Button first;
         if (mode == Screen.Menu)
@@ -129,7 +129,7 @@ public partial class RaidPanels : Control
                 if (line.Length > 0 && !line.StartsWith("  ") && !line.StartsWith("안전 주머니:"))
                     list.AddChild(new Label { Text = line, Modulate = Wing.Dim, AutowrapMode = TextServer.AutowrapMode.WordSmart });
         }
-        first.GrabFocus();
+        if (!In.Bot) first.GrabFocus();
     }
     void SelectRoute(int i)
     {

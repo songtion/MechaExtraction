@@ -31,7 +31,7 @@ project/assembly_name="MechaExtraction"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/afterrain_bake/plugin.cfg")
+enabled=PackedStringArray("res://addons/afterrain_bake/plugin.cfg", "res://addons/porcelain/plugin.cfg")
 
 [layer_names]
 

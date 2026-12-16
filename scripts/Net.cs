@@ -62,8 +62,8 @@ public partial class Net : Node
     [Rpc(Auth, CallLocal = true, TransferMode = Rel)] void StartRaid(int seed, int map) { Main.I.StartRaid(seed, map); }
 
     // ----- 플레이어 -----
-    public void SendLoadout(int[] defs) => Rpc(MethodName.LoadoutRpc, defs);
-    [Rpc(Any, TransferMode = Rel)] void LoadoutRpc(int[] defs) => R?.SetAvatarLoadout(Sender(), defs);
+    public void SendLoadout(int[] defs) => Rpc(MethodName.LoadoutRpc, defs, PorcelainPilot.Current);
+    [Rpc(Any, TransferMode = Rel)] void LoadoutRpc(int[] defs, int pilot) => R?.SetAvatarLoadout(Sender(), defs, pilot);
     public void SendState(Vector3 p, float yaw, int flags) => Rpc(MethodName.PState, p, yaw, flags);
     [Rpc(Any, TransferMode = UnrelOrd)] void PState(Vector3 p, float yaw, int flags) => R?.AvatarState(Sender(), p, yaw, flags);
     public void SendFx(int kind, Vector3 a, Vector3 b) => Rpc(MethodName.FxRpc, kind, a, b);

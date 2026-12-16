@@ -377,7 +377,7 @@ public class Save
     public bool TestAll { get; set; } = true;               // 시험 모드: 정비대에서 모든 부품을 공짜로 끼운다(잃지 않는다)
     public bool[] TestSlot { get; set; } = new bool[Db.NS];  // 시험 모드로 끼운 자리
 
-    static string Path => ProjectSettings.GlobalizePath(OS.GetCmdlineUserArgs().Any(x => x.StartsWith("--bot")) ? "user://save_bot.json" : "user://save3.json");   // 시험 봇은 따로 저장(실제 세이브를 건드리지 않게)
+    static string Path => ProjectSettings.GlobalizePath(In.Bot ? "user://save_bot.json" : "user://save3.json");
     public static Save Load()
     {
         Save s = null;
@@ -523,7 +523,15 @@ public static class Fx
 // 입력 래퍼. 자동 점검용 봇이 키를 대신 누를 수 있게 한다.
 public static class In
 {
-    public static bool Bot; public static readonly HashSet<Key> Keys = new(); public static readonly HashSet<MouseButton> Btns = new();
+    // Decide before loading a save or entering the hub, including --autoraid startup.
+    public static readonly bool Bot = DisplayServer.GetName() == "headless" ||
+        OS.GetCmdlineUserArgs().Any(arg => arg == "--bot" || arg.StartsWith("--bot="));
+    public static readonly HashSet<Key> Keys = new();
+    public static readonly HashSet<MouseButton> Btns = new();
+    public static void CaptureMouse(bool capture)
+    {
+        if (!Bot) Input.MouseMode = capture ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
+    }
     public static bool Key(Key k) => Bot ? Keys.Contains(k) : Input.IsKeyPressed(k);
     public static bool Btn(MouseButton b) => Bot ? Btns.Contains(b) : Input.IsMouseButtonPressed(b);
 }

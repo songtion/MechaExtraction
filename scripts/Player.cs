@@ -9,11 +9,11 @@ public partial class Avatar : Node3D
     public int Peer; public Vector3 TPos, Vel; public float TYaw, LastT; public int Flags; Node3D model; Label3D label; float swing = -1; int combo; bool pSwing;
     public bool Active => (Flags & 6) == 0; public bool Downed => (Flags & 2) != 0; public bool Done => (Flags & 4) != 0;
     bool gunR, gunL, roller;
-    public void Setup(int[] defs, string name)
+    public void Setup(int[] defs, string name, int pilot = 0)
     {
         var lo = Loadout.From(defs); gunR = W.Get(lo.Wp(0)) is { Melee: false }; gunL = W.Get(lo.Wp(1)) is { Melee: false }; roller = lo.Roller;
         model?.QueueFree(); model = MechModel.Build(this, lo);
-        AfterRain.FinishModel(model, lo);
+        AfterRain.FinishModel(model, lo, pilot: pilot);
         if (label == null) { label = new Label3D { Text = name, Position = new Vector3(0, 2.1f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = .006f, NoDepthTest = true, Modulate = new Color(.6f, 1, .7f) }; AddChild(label); }
     }
     public override void _Process(double d)
@@ -137,12 +137,12 @@ public partial class Player : CharacterBody3D
         if (RenderingServer.GetCurrentRenderingMethod() == "forward_plus"
             && !args.Contains("--rain-legacy") && !args.Contains("--no-rain-dof"))
             Cam.AddChild(new RaidLens { Name = "RaidLens" });
-        Input.MouseMode = Input.MouseModeEnum.Captured;
+        In.CaptureMouse(true);
     }
 
     public override void _Input(InputEvent e)
     {
-        if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
+        if (!In.Bot && e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
         { float k = Aiming ? .0014f : .0025f; Yaw -= mm.Relative.X * k; Pitch = Mathf.Clamp(Pitch - mm.Relative.Y * k, -1.35f, 1.35f); }
     }
 
@@ -789,7 +789,7 @@ public partial class Player : CharacterBody3D
     }
     void Finish(int status)
     {
-        raid.Hud.Bag.Close(); Input.MouseMode = Input.MouseModeEnum.Visible;
+        raid.Hud.Bag.Close(); In.CaptureMouse(false);
         if (Main.Net.Online) Main.Net.SendState(GlobalPosition, Yaw, 4);
         Main.Net.SendDone(status);
     }

@@ -6,29 +6,35 @@ using System.Linq;
 // 부품 3D 그림: 부품마다 한 번만 따로 찍어 두고 상점·창고·가방이 같이 쓴다
 public partial class IconCache : Node
 {
-    static IconCache inst; static readonly Dictionary<int, Texture2D> tex = new(); static readonly Queue<int> queue = new(); static readonly HashSet<int> queued = new();
-    SubViewport vp; int cur = -1, wait;
+    readonly record struct Icon(int Part, int Pilot);
+    static IconCache inst;
+    static readonly Dictionary<Icon, Texture2D> tex = new();
+    static readonly Queue<Icon> queue = new();
+    static readonly HashSet<Icon> queued = new();
+    SubViewport vp; Icon cur; int wait;
     public static Texture2D Get(int partId)
     {
-        if (tex.TryGetValue(partId, out var t)) return t;
+        var key = new Icon(partId, (int)Db.Parts[partId].Slot is >= 1 and <= 4 ? PorcelainPilot.Current : 0);
+        if (tex.TryGetValue(key, out var t)) return t;
         if (inst == null || !IsInstanceValid(inst)) { inst = new IconCache { Name = "IconCache" }; Main.I.AddChild(inst); }
-        if (queued.Add(partId)) queue.Enqueue(partId);
+        if (queued.Add(key)) queue.Enqueue(key);
         return null;
     }
     public override void _Process(double d)
     {
-        if (cur >= 0)
+        if (vp != null)
         {
             if (--wait > 0) return;
             var img = DisplayServer.GetName() == "headless" ? null : vp.GetTexture().GetImage(); if (img != null) tex[cur] = ImageTexture.CreateFromImage(img);
-            vp.QueueFree(); vp = null; cur = -1;
+            vp.QueueFree(); vp = null;
         }
         if (queue.Count == 0) return;
         cur = queue.Dequeue(); wait = 3; vp = Render(cur, 224); AddChild(vp);
     }
     // 부품 하나만 보이게 기체를 만들고, 보이는 메시의 범위에 카메라를 맞춘다
-    static SubViewport Render(int partId, int px)
+    static SubViewport Render(Icon icon, int px)
     {
+        int partId = icon.Part;
         var d = Db.Parts[partId]; int s = (int)d.Slot;
         var vp = new SubViewport { Size = new Vector2I(px, px), OwnWorld3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa4X };
         var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0, 0, 0, 0), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(.75f, .77f, .85f), AmbientLightEnergy = 1 };
@@ -39,7 +45,7 @@ public partial class IconCache : Node
         defs[s] = partId;
         var loadout = Loadout.From(defs);
         var m = MechModel.Build(root, loadout);
-        AfterRain.FinishModel(m, loadout, true);
+        AfterRain.FinishModel(m, loadout, true, icon.Pilot);
         if (d.Cat == Cat.Hand) { var arm = (Node3D)m.FindChild("ArmR", true, false); arm.Rotation = new Vector3(1.57f, 0, -.06f); arm.GetNode<Node3D>("E").Rotation = Vector3.Zero; }   // 손 무기는 앞으로 뻗어 옆에서 보이게
         foreach (var g in MechModel.Groups(m)) g.Visible = g.Name == "Slot" + s;
         var cam = new Camera3D { Fov = 30 }; vp.AddChild(cam);
@@ -137,8 +143,8 @@ public partial class GridView : Control
     {
         if (!IsVisibleInTree()) return;
         CustomMinimumSize = Need(); Size = CustomMinimumSize; QueueRedraw();
-        bool r = Input.IsKeyPressed(Key.R); if (r && !pR && drag != null && dragFrom == this) { dragRot = !dragRot; var (w, h) = Items.Size(drag.Item); grab = new Vector2I(Math.Min(grab.Y, dragRot ? h - 1 : w - 1), Math.Min(grab.X, dragRot ? w - 1 : h - 1)); } if (dragFrom == this || drag == null) pR = r;
-        if (drag != null && dragFrom == this && !Input.IsMouseButtonPressed(MouseButton.Left)) Drop();
+        bool r = In.Key(Key.R); if (r && !pR && drag != null && dragFrom == this) { dragRot = !dragRot; var (w, h) = Items.Size(drag.Item); grab = new Vector2I(Math.Min(grab.Y, dragRot ? h - 1 : w - 1), Math.Min(grab.X, dragRot ? w - 1 : h - 1)); } if (dragFrom == this || drag == null) pR = r;
+        if (drag != null && dragFrom == this && !In.Btn(MouseButton.Left)) Drop();
     }
     public override void _GuiInput(InputEvent e)
     {
@@ -369,7 +375,7 @@ public partial class Hud : Control
             if (City.Map != 3 && City.Zone(me.GlobalPosition) == 2 && me.GlobalPosition.Y < City.HazeY - 1) Txt(City.Map == 1 ? "오염 포자! 캣워크 위로 올라가라" : City.Map == 2 ? "용융 금속! 캣워크 위로 올라가라" : "부식 안개! 지붕 위로 올라가라", cx - 300, cy + 60, 24, new Color(.9f, 1, .3f), HorizontalAlignment.Center, 600);
             if (me.Downed) Txt($"쓰러짐: 동료가 C로 소생시킬 수 있다 ({me.DownT:0}초)", cx - 300, cy - 80, 26, new Color(1, .5f, .4f), HorizontalAlignment.Center, 600);
             if (bannerT > 0 && !Bag.Visible) { float a = Mathf.Min(1, bannerT); DrawRect(new Rect2(0, H * .22f - 40, W, 80), new Color(0, 0, 0, .45f * a)); Txt(banner, cx - 400, H * .22f, 36, new Color(1, 1, 1, a), HorizontalAlignment.Center, 800); Txt(bannerSub, cx - 400, H * .22f + 30, 17, new Color(1, .9f, .6f, a), HorizontalAlignment.Center, 800); }
-            bool helpOn = Input.IsKeyPressed(Key.F1) && !Bag.Visible;
+            bool helpOn = In.Key(Key.F1) && !Bag.Visible;
             if (!helpOn && age < 15) Txt("F1  조작법     P  메뉴", 55, H - 16, 13, Wing.Dim);
             if (helpOn)
             {

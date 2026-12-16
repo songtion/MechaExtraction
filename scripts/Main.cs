@@ -9,6 +9,16 @@ public partial class Main : Node
 	public Hub Hub; public Raid Raid;
 	public string LastResult = "", InsNote = "";
 
+	public override void _EnterTree()
+	{
+		if (!In.Bot) return;
+		var window = GetWindow();
+		window.GuiDisableInput = true;
+		if (DisplayServer.GetName() == "headless") return;
+		window.Unfocusable = true;
+		window.MousePassthrough = true;
+	}
+
 	public override void _Ready()
 	{
 		I = this; S = Save.Load();
@@ -21,7 +31,7 @@ public partial class Main : Node
 			foreach (var kv in a.Substring(8).Split(',')) { var v = kv.Split(':'); S.Equip[int.Parse(v[0])] = new Stack { Item = 100 + int.Parse(v[1]) }; }
 		foreach (var a in args) if (a.StartsWith("--map=")) S.MapSel = int.Parse(a.Substring(6));   // 시험용: 작전 지역
 		if (args.Contains("--autoraid")) Net.HostStartRaid();
-		foreach (var a in args) if (a.StartsWith("--bot=")) { In.Bot = true; bot = a.Substring(6).Split(';'); }
+		foreach (var a in args) if (a.StartsWith("--bot=")) bot = a.Substring(6).Split(';', StringSplitOptions.RemoveEmptyEntries);
 	}
 
 	// 자동 점검용: --bot="시간:명령;..." (k+W, k-W, b+L, yaw=1.2, pitch=.3, tp=x,y,z, shot=경로, god, quit)
@@ -40,7 +50,7 @@ public partial class Main : Node
 			else if (c.StartsWith("yaw=") && me != null) me.Yaw = float.Parse(c.Substring(4));
 			else if (c.StartsWith("pitch=") && me != null) me.Pitch = float.Parse(c.Substring(6));
 			else if (c.StartsWith("tp=") && me != null) { var v = c.Substring(3).Split(','); me.GlobalPosition = new Vector3(float.Parse(v[0]), float.Parse(v[1]), float.Parse(v[2])); me.Velocity = Vector3.Zero; }
-			else if (c.StartsWith("shot=")) GetViewport().GetTexture().GetImage().SavePng(c.Substring(5));
+			else if (c.StartsWith("shot=") && DisplayServer.GetName() != "headless") GetViewport().GetTexture().GetImage().SavePng(c.Substring(5));
 			else if (c == "tpcover" && me != null)
 			{   // 가장 가까운 낮은 방벽 1.4m 앞에 서서 방벽을 바라본다
 				var cv = City.Covers.OrderBy(x => x.P.DistanceTo(me.GlobalPosition)).First(); var n = new Basis(Vector3.Up, cv.Yaw) * Vector3.Back;
@@ -82,6 +92,7 @@ public partial class Main : Node
 			else if (c == "exground" && Raid != null) foreach (var ex in Raid.Exits) { var (end, _, _, hit) = Raid.Scan(ex.Pos + Vector3.Up * 8, ex.Pos + Vector3.Down * 30, T.LWorld); GD.Print($"[bot] ex {ex.Name} pos={ex.Pos} ground={(hit ? end.Y : -999)}"); }
 			else if (c == "tpcont" && me != null) { me.GlobalPosition = Raid.Conts.Values.Where(x => !x.Empty).OrderByDescending(x => x.Kind).First().Pos + new Vector3(0, .5f, 1); me.Velocity = Vector3.Zero; }
 			else if (c == "hubpop") Hub?.BotPop();
+			else if (c == "pilot") Hub?.NextPilot();
 			else if (c.StartsWith("orbit=")) Player.DbgOrbit = float.Parse(c.Substring(6));
 			else if (c.StartsWith("hubpage=")) { var v = c.Substring(8).Split(','); Hub?.BotSet(int.Parse(v[0]), int.Parse(v[1])); }
 			else if (c.StartsWith("give=")) { var v = c.Substring(5).Split(','); S.StashGrid.Add(new Stack { Item = int.Parse(v[0]), N = int.Parse(v[1]) }); Hub?.Refresh(); }
@@ -97,7 +108,7 @@ public partial class Main : Node
 	public void ShowHub()
 	{
 		if (Raid != null) { Raid.QueueFree(); Raid = null; }
-		Input.MouseMode = Input.MouseModeEnum.Visible;
+		In.CaptureMouse(false);
 		if (Hub == null) { Hub = new Hub { Name = "Hub" }; AddChild(Hub); }
 		Hub.Refresh();
 	}

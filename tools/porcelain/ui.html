@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PORCELAIN · 캐릭터 보관함</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f9;color:#202c40;font:15px/1.55 "Malgun Gothic",sans-serif}
+main,footer>div{width:min(1080px,91%);margin:auto}
+main{padding:42px 0 164px}
+header,section,footer>div,.label{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small{font:bold 12px monospace;color:#407576;letter-spacing:2px}
+h1{font-size:30px;letter-spacing:-1px;margin:5px 0}
+p{margin:5px 0;color:#546377;overflow-wrap:anywhere}
+#path{font:13px/1.5 monospace}
+section{margin:28px 0 14px}
+button{font:inherit;font-weight:bold;cursor:pointer;padding:9px 16px;border:1px solid #ccd6e2;background:white;border-radius:9px;color:#30405a}
+button:hover:enabled{border-color:#13736b;color:#13736b}
+button:disabled{opacity:.55;cursor:default}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(212px,1fr));gap:16px}
+article{background:white;box-shadow:0 3px 8px #0b204107;border:2px solid transparent;border-radius:16px;padding:14px;min-width:0}
+article:has(:checked){border-color:#157a72;background:#f1fffc}
+article label{display:block;cursor:pointer}
+article label:has(:disabled){cursor:default}
+img{width:100%;aspect-ratio:1.32;object-fit:contain;background:#f6f8fa;border-radius:9px;display:block;margin:12px 0}
+input{accent-color:#126961;width:18px;height:18px;margin:0}
+b{font-size:19px}
+em{color:#5c718e;font:14px monospace}
+article p{font-size:13px}
+article button{font-size:13px;width:100%;padding:6px;margin-top:6px}
+i{font: bold 13px "Malgun Gothic",sans-serif;color:#536586}
+.new i{color:#156963}.update i{color:#a75d0e}.conflict i,#msg.error{color:#ae3636}
+footer{background:white;border-top:1px solid #dae1eb;position:fixed;bottom:0;width:100%;padding:17px 0}
+#apply{background:#135f5d;color:white;border:0;padding:13px 24px}
+#apply:enabled:hover{background:#0f4948;color:white}
+#msg{font-size:14px;max-width:680px;overflow:auto;max-height:86px}
+@media(max-width:540px){main{padding-top:24px;padding-bottom:210px}#grid{grid-template-columns:1fr 1fr;gap:9px}article{padding:9px}h1{font-size:24px}#apply{width:100%}b{font-size:16px}em{font-size:11px}}
+</style></head>
+<body><main>
+<header><div><small>PORCELAIN &nbsp; / &nbsp; LIBRARY</small><h1>캐릭터 보관함</h1></div>
+<button id="refresh">목록 새로고침</button></header>
+<p id="path"></p>
+<section><p id="summary"></p><button id="updates" disabled>업데이트만 선택</button></section>
+<div id="grid"></div>
+</main>
+<footer><div><div><strong id="count">0명 선택</strong><p id="msg" role="status"></p></div>
+<button id="apply" disabled>선택 항목 적용</button></div></footer>
+<template><article><label>
+<span class="label"><i></i><input type="checkbox"></span>
+<img alt=""><span class="label"><b></b><em></em></span><p></p></label>
+<button>수정용 사본 만들기</button></article></template>
+<script>
+const $ = id=>document.getElementById(id)
+let items=[], commit, busy=false
+const labels={new:'새로 받기',current:'최신 버전',update:'업데이트 가능',conflict:'로컬 변경 · 보호됨'}
+function selected(){return items.filter(i=>$(i.id+'-select').checked)}
+function size(files){return (files.reduce((n,f)=>n+f.bytes,0)/1048576).toFixed(1)+' MB'}
+function count(){
+  const batch=selected()
+  $('count').textContent=batch.length+'명 선택 · '+size(batch.flatMap(i=>i.files))
+  $('apply').disabled=busy||!batch.length
+}
+function display(){
+  $('grid').replaceChildren()
+  for(const item of items){
+    const {id,ko,name,files,preview,state,revision,reason}=item
+    const card=document.querySelector('template').content.firstElementChild.cloneNode(true)
+    card.className=state
+    const input=card.querySelector('input')
+    input.id=id+'-select'
+    input.disabled=!['new','update'].includes(state)
+    input.onchange=count
+    card.querySelector('img').src='data:image/webp;base64,'+preview
+    card.querySelector('i').textContent=labels[state]
+    card.querySelector('b').textContent=ko
+    card.querySelector('em').textContent=name
+    const shaderChange=files.some(f=>f.file.startsWith('Shaders/')&&
+      !item.info?.files.some(old=>old.file===f.file&&old.sha256===f.sha256))
+    const shaderLabel=shaderChange&&state==='update'?'셰이더 변경':files.some(f=>f.file.startsWith('Shaders/'))?'셰이더 포함':''
+    card.querySelector('p').textContent=reason||[size(files),revision.slice(0,8),shaderLabel].filter(Boolean).join(' · ')
+    const fork=card.querySelector('button')
+    fork.hidden=!item.info
+    fork.onclick=()=>{
+      const alias=prompt('사본 이름을 영문 소문자로 시작해 입력하세요. 기존 사본은 유지됩니다.',id+'-custom')
+      if(alias) request('fork',[id],alias)
+    }
+    $('grid').append(card)
+  }
+  const n=state=>items.filter(i=>i.state===state).length
+  $('summary').textContent='전체 '+items.length+'명　 새로 받기 '+n('new')+'명　 업데이트 '+n('update')+'명'
+  $('updates').disabled=!n('update')
+  count()
+}
+async function request(action,ids,alias){
+  if(busy)return
+  busy=true
+  $('msg').className=''
+  $('msg').textContent=action==='list'?'Git에서 캐릭터 목록을 확인하는 중…':'선택한 파일을 검사하고 적용하는 중…'
+  document.querySelector('main').inert=true
+  count()
+  try{
+    const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,ids,alias,commit})})
+    const data=await response.json()
+    if(!response.ok)throw Error(data.error)
+    items=data.items
+    commit=data.commit
+    $('path').textContent=data.base
+    $('msg').textContent=data.message||'원본은 Library에 저장됩니다. 수정용 사본은 Custom에서 따로 관리하세요.'
+    display()
+  }catch(e){$('msg').className='error';$('msg').textContent=e.message}
+  finally{busy=false;document.querySelector('main').inert=false;count()}
+}
+$('updates').onclick=()=>{for(const i of items)$(i.id+'-select').checked=i.state==='update'; count()}
+$('refresh').onclick=()=>request('list')
+$('apply').onclick=()=>request('sync',selected().map(i=>i.id))
+request('list')
+</script></body></html>

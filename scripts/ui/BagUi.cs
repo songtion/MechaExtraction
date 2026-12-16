@@ -35,7 +35,7 @@ public partial class BagUi : Control
         Visible = true;
         tip.Cur = module = null;
         selected = Raid.Me.Bag.L.FirstOrDefault() ?? Raid.Me.Safe.L.FirstOrDefault();
-        Input.MouseMode = Input.MouseModeEnum.Visible;
+        In.CaptureMouse(false);
         if (c != null && !c.Searched)
         {
             c.Searched = true;
@@ -53,7 +53,7 @@ public partial class BagUi : Control
         if (!Visible) return;
         GridView.CancelDrag();
         Visible = false; Cont = null; tip.Cur = null;
-        if (Raid.Me != null && !Raid.Me.Done) Input.MouseMode = Input.MouseModeEnum.Captured;
+        if (Raid.Me != null && !Raid.Me.Done) In.CaptureMouse(true);
     }
     public bool TakeAll()   // 하나라도 담으려 했으면 true
     {
@@ -136,8 +136,8 @@ public partial class BagUi : Control
     }
     void Loadout(Player me)
     {
-        Wing.Image(this, Wing.Texture("pilot.png"), new Rect2(66, 139, 126, 126));
-        Wing.Label(this, "OPERATOR    /    01", 216, 183, 15, Wing.Dim);
+        Wing.Image(this, PorcelainPilot.Portrait(), new Rect2(66, 139, 126, 126));
+        Wing.Label(this, $"OPERATOR    /    {PorcelainPilot.Current + 1:00}", 216, 183, 15, Wing.Dim);
         Wing.Label(this, Main.S.Name, 216, 230, 32, Wing.Text, 222);
         Wing.Pair(this, 66, 302, 380, "AP", $"{me.Ap:0} / {me.L.MaxAp:0}");
         Wing.Meter(this, 66, 319, 380, 5, me.Ap / me.L.MaxAp, Wing.Mint);

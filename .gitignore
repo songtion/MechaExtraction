@@ -3,3 +3,8 @@ bin/
 obj/
 /.deepblue/
 /engine/
+
+# Private downloads and temporary installer transactions
+/Porcelain/Library/*
+!/Porcelain/Library/.gitkeep
+/Porcelain/Custom/.fork-*/

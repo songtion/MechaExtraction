@@ -155,6 +155,10 @@ internal sealed class Mantle
                 new(176,29,19,x*118+9,z*122+15),new(234,22,21,x*86+11,z*88+9),new(264,8,9,x*41+5,z*31+14));
         }
         Mount("Upper/Body/Head");
+    }
+
+    void Headgear()
+    {
         Band(Paint(0),0,184,-1,133,20,138,power:.76f);
         Band(Gold,0,170,1,134,4,140,power:.74f);
         Band(Lens,0,189,-136,27,17,11);
@@ -186,6 +190,10 @@ internal sealed class Mantle
             Band(Gold,s*88,1210,-146,33,5,4,s*5,1);
         }
         Mount("Upper/Slot1");
+    }
+
+    void Pack()
+    {
         Band(Charcoal,0,1167,172,121,153,85);
         Band(Gunmetal,0,1193,245,84,115,21);
         Band(Seal,0,1200,265,65,91,6);
@@ -266,6 +274,25 @@ internal sealed class Mantle
         }
         Mount("Slot3/Leg"+side+"/Knee"+(articulated && standard ? "/Boot" : ""),standard);
 
+    }
+
+    // The imported arms are narrower than the original frame. Give upgraded
+    // outer plates a solid mounting surface across the gap to the forearm.
+    void ArmMounts(int s)
+    {
+        string arm = s > 0 ? "Upper/ArmR" : "Upper/ArmL";
+        Loft(Paint(2),.62f,new(-92,49,69,48*s),new(-54,78,92,59*s),
+            new(12,87,108,53*s),new(48,67,84,45*s),new(64,41,63,33*s));
+        Band(Gold,55*s,29,0,78,5,96);
+        Mount(arm+"/Slot2",false);
+        Loft(Charcoal,.74f,new(-194,42,50),new(-163,51,62),new(-72,58,73),new(-46,42,55));
+        Band(Paint(2),0,-129,-61,43,62,15);
+        Mount(arm+"/E/Slot2",false);
+    }
+
+    void Wing(int s)
+    {
+        string side = s>0 ? "R" : "L";
         float tip = loadout.D[4].Id==17 ? 545 : 470;
         float x=112*s;
         Band(Gunmetal,65*s,0,52,86,44,57);
@@ -284,12 +311,26 @@ internal sealed class Mantle
         Mount("Upper/Slot4/Wing"+side);
     }
 
-    internal static void Fit(Node3D root, Loadout parts, ShaderMaterial surface)
+    internal static bool Fit(Node3D root, Loadout parts, ShaderMaterial surface, int pilot, out PorcelainMaterials materials)
     {
         var suit = new Mantle(root, parts, surface);
+        suit.Pack();
+        suit.Headgear();
+        suit.Wing(-1);
+        suit.Wing(1);
+        if (PorcelainPilot.Fit(root, parts, pilot, out materials))
+        {
+            if (parts.D[2].Id != 2)
+            {
+                suit.ArmMounts(-1);
+                suit.ArmMounts(1);
+            }
+            return true;
+        }
         suit.TorsoAndHead();
         suit.Core();
         suit.Side(-1);
         suit.Side(1);
+        return false;
     }
 }

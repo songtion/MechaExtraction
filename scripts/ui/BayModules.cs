@@ -3,7 +3,7 @@ using Godot;
 // Rigid surfaces only. Preserve the gameplay markers, skeleton and FX nodes.
 internal static class BayModules
 {
-    public static void Fit(Node3D rig, Loadout parts, ShaderMaterial enamel)
+    public static void Fit(Node3D rig, Loadout parts, ShaderMaterial enamel, bool porcelain)
     {
         void Attach(string path, ArrayMesh mesh, Vector3 offset, Basis orientation, bool replace = true)
         {
@@ -25,7 +25,7 @@ internal static class BayModules
         static ArrayMesh Baked(string id) => GD.Load<ArrayMesh>("res://scripts/ui/items/"+id+".res");
         var front = new Basis(Vector3.Up, Mathf.Pi);
         Shell(0,"Crown","Upper/Slot0/P");
-        Shell(1,"Breastplate","Upper/Slot1");
+        if (!porcelain || parts.D[1].Id != 1) Shell(1,"Breastplate","Upper/Slot1");
         Shell(3,"Belt","Slot3",replace:true);
         if (parts.Tank) Shell(3,"Treads","Slot3/Treads",replace:true);
 
@@ -33,11 +33,15 @@ internal static class BayModules
         {
             string side = s == 1 ? "R" : "L";
             string arm = "Upper/Arm"+side;
-            Shell(2,"Pauldron",arm+"/Slot2",s);
-            Shell(2,"Cuff",arm+"/E/Slot2",s);
+            if (!porcelain || parts.D[2].Id != 2)
+            {
+                Shell(2,"Pauldron",arm+"/Slot2",s);
+                Shell(2,"Cuff",arm+"/E/Slot2",s);
+            }
             string knee = "Slot3/Leg"+side+"/Knee";
             bool separate = parts.D[3].Id is 14 or 15 or 16 && rig.HasNode(knee+"/Boot");
-            Shell(3,separate ? "Calf" : "Shin",knee,s,parts.D[3].Id is 14 or 15 or 16 or 29);
+            if (!porcelain || parts.D[3].Id != 3)
+                Shell(3,separate ? "Calf" : "Shin",knee,s,parts.D[3].Id is 14 or 15 or 16 or 29);
             if (separate) Shell(3,"Boot",knee+"/Boot",s);
             if (parts.Quad) Shell(3,"Rear","Slot3/Rear"+side,s,true);
             Shell(4,"Wing","Upper/Slot4/Wing"+side,s);

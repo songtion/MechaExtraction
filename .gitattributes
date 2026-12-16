@@ -1,0 +1,4 @@
+# Preserve the exact bytes used by the PORCELAIN package checksums.
+Porcelain/Library/** -text
+tools/porcelain/porcelain.cjs text eol=lf
+tools/porcelain/ui.html text eol=lf

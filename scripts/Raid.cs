@@ -260,7 +260,7 @@ public partial class Raid : Node3D
         else if (kind == 7) { Fx.Tracer(this, a, b, new Color(.4f, .95f, 1), .4f, .3f); Fx.Boom(this, b, 1.5f, new Color(.4f, .95f, 1), .15f); }   // 관통 광선
         else if (kind >= 10 && kind <= 14) { int pk = kind - 10; var p = new PProj { Kind = pk, Vel = pk == 2 ? (b - a) / 1.5f + Vector3.Up * 15 : (b - a).Normalized() * (pk == 0 ? 30 : 80), AimPoint = b, Position = a }; AddChild(p); }
     }
-    public void SetAvatarLoadout(int peer, int[] defs) { if (Avatars.TryGetValue(peer, out var a)) a.Setup(defs, Main.Net.Players.GetValueOrDefault(peer, "?")); }
+    public void SetAvatarLoadout(int peer, int[] defs, int pilot) { if (Avatars.TryGetValue(peer, out var a)) a.Setup(defs, Main.Net.Players.GetValueOrDefault(peer, "?"), pilot); }
     public void AvatarState(int peer, Vector3 p, float yaw, int flags) { if (Avatars.TryGetValue(peer, out var a)) { float gap = Mathf.Max(.02f, Time - a.LastT); a.Vel = a.Vel.Lerp((p - a.TPos) / gap, .6f); a.LastT = Time; a.TPos = p; a.TYaw = yaw; a.Flags = flags; } }
     public void PeerDone(int peer, int status)
     {

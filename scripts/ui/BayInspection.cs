@@ -5,7 +5,6 @@ public partial class Hub
 {
     const int PartsX = 746;
     static readonly string[] ViewNames = { "전신", "무장", "후면", "상반신" };
-    static readonly string[] PilotNames = { "세린  ·  수줍음", "레나  ·  당당함", "유나  ·  장난기" };
 
     void ViewControls()
     {
@@ -23,12 +22,7 @@ public partial class Hub
         Arrow(635,-1,slot < 0 ? "이전 분류  [Q]" : "이전 부위  [Q]");
         Arrow(907, 1,slot < 0 ? "다음 분류  [E]" : "다음 부위  [E]");
         Wing.At(ui, new(1084,828,174,52), "정면 보기", () => Overview(true));
-        var pilot = Wing.At(ui, new(432,828,154,52), PilotNames[pose.Pilot], () =>
-        {
-            Main.S.PilotStyle = (pose.Pilot + 1) % PilotNames.Length;
-            Accent(BayAction.Pilot);
-            Changed();
-        });
+        var pilot = Wing.At(ui, new(432,828,154,52), PorcelainPilot.Label(pose.Pilot), NextPilot);
         pilot.TooltipText = "파일럿 변경  ·  코어, 확장 기능, 후면 장갑에서 반응 확인";
         if (slot < 0 || slot == 3)
         {
@@ -36,6 +30,13 @@ public partial class Hub
                 rearGuard ? "다리 보기" : "후면 장갑", () => SelectSlot(3,false,!rearGuard));
             Wing.ListStyle(guard,rearGuard);
         }
+    }
+
+    public void NextPilot()
+    {
+        Main.S.PilotStyle = (pose.Pilot + 1) % PorcelainPilot.Count;
+        Accent(BayAction.Pilot);
+        Changed();
     }
 
     // Show the new choice immediately. Fade in its rows in reading order

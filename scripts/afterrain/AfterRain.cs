@@ -105,24 +105,29 @@ public sealed class AfterRain
         return material;
     }
 
-    internal static void FinishModel(Node3D model, Loadout parts, bool garage = false)
+    internal static void FinishModel(Node3D model, Loadout parts, bool garage = false, int? pilot = null)
     {
-        if (!garage && Legacy) return;
+        int style = pilot ?? PorcelainPilot.Current;
+        if (!garage && Legacy && !ResourceLoader.Exists(PorcelainPilot.ModelPath(style))) return;
         var skin = Enamel(Colors.White, false);
         skin.SetShaderParameter("contoured", true);
-        Mantle.Fit(model, parts, skin);
-        BayModules.Fit(model, parts, skin);
-        if (model.GetParent() is Player && Main.S != null)
-            skin.SetShaderParameter("pilot_style", Mathf.Clamp(Main.S.PilotStyle,0,2));
+        bool porcelain = Mantle.Fit(model, parts, skin, style, out var toon);
+        BayModules.Fit(model, parts, skin, porcelain);
+        skin.SetShaderParameter("pilot_style", Mathf.Clamp(style,0,2));
         var finishes = new Dictionary<(Color, bool), ShaderMaterial>();
         foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
         {
+            if (toon != null && child is MeshInstance3D panelMesh && panelMesh.MaterialOverride == skin)
+            {
+                panelMesh.MaterialOverride = toon.Body;
+                continue;
+            }
             if (child is not MeshInstance3D { MaterialOverride: StandardMaterial3D paint } piece ||
                 paint.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded ||
                 paint.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
             var key = (paint.AlbedoColor, piece.Mesh is BoxMesh);
             if (!finishes.TryGetValue(key, out var finish))
-                finishes[key] = finish = Enamel(key.Item1, key.Item2);
+                finishes[key] = finish = toon?.Paint(key.Item1) ?? Enamel(key.Item1, key.Item2);
             piece.MaterialOverride = finish;
             if (piece.Mesh is BoxMesh panel && panel.Size == Vector3.One) piece.Mesh = RolledPanel;
             if (piece.Mesh is SphereMesh { Radius: 1, Height: 2 }) piece.Mesh = Shell;
@@ -130,7 +135,7 @@ public sealed class AfterRain
         var district = Lighting(model.GetParent()?.GetParent());
         if (district != null)
         {
-            var surfaces = new Godot.Collections.Array<ShaderMaterial>(finishes.Values) { skin };
+            var surfaces = new Godot.Collections.Array<ShaderMaterial>(finishes.Values) { toon?.Body ?? skin };
             district.Call("bind_actor", model, surfaces);
         }
     }

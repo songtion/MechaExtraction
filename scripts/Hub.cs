@@ -155,7 +155,7 @@ public partial class Hub : Node
     int SlotFor(Stack st) { var d = Items.Part(st.Item); return slot >= 0 && Db.Fits(d, slot) ? slot : (int)d.Slot; }
     void ShowModel(Stack over, bool pop = false)
     {
-        var lo = Lo(over); string key = string.Join(",", lo.D.Select(d => d.Id)); if (key == shownKey && !pop) return; shownKey = key;
+        var lo = Lo(over); string key = PorcelainPilot.Current + ":" + string.Join(",", lo.D.Select(d => d.Id)); if (key == shownKey && !pop) return; shownKey = key;
         model?.QueueFree(); model = MechModel.Build(modelRoot, lo);
         BayPose.AddJoints(model,lo);
         AfterRain.FinishModel(model, lo, true);
@@ -201,7 +201,7 @@ public partial class Hub : Node
         }
         if ((page == 0 || page == 3) && model is MechRig)
         {
-            pose.Attend(page == 0 && !dragging ? ui.GetLocalMousePosition()-InspectionArea.GetCenter() : Vector2.Zero);
+            pose.Attend(!In.Bot && page == 0 && !dragging ? ui.GetLocalMousePosition()-InspectionArea.GetCenter() : Vector2.Zero);
             pose.Apply((float)d);
             rim.LightColor = pose.RimColor;
             rim.LightEnergy = pose.RimEnergy;
@@ -513,7 +513,7 @@ public partial class Hub : Node
             b.CustomMinimumSize = new Vector2(127, 79);
             b.AddThemeFontSizeOverride("font_size", 20);
             Wing.Tab(b, page == i);
-            if (page == i) b.CallDeferred(Control.MethodName.GrabFocus);
+            if (!In.Bot && page == i) b.CallDeferred(Control.MethodName.GrabFocus);
         }
         switch (page)
         {

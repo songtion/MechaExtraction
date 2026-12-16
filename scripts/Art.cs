@@ -15,7 +15,12 @@ public struct Pose
     public int Combo; public float Pitch, Recoil;
 }
 
-public partial class MechRig : Node3D { public MechAnim Anim; }
+public partial class MechRig : Node3D
+{
+    public MechAnim Anim;
+    internal PorcelainHair Hair;
+    public override void _Process(double delta) => Hair?.Follow();
+}
 
 public static class MechModel
 {
