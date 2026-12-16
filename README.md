@@ -1,7 +1,32 @@
 # 메카 소녀 익스트랙션: 데모 준비판 (3차 + 정비대·캐릭터·배경·이펙트)
 
-Godot 4.7.2 .NET / C# 프로젝트. 0번 도시 맵의 외벽 LOD와 로컬 간접광까지 사용하려면 [AfterRain 포크 실행 안내](engine/README.md)를 따른다. 공식 4.7.2 .NET 에디터에서도 `project.godot`을 열고 F5로 기본 메시와 SDFGI 경로를 실행할 수 있다.
+Godot 4.7.2 .NET / C# 프로젝트. 공식 4.7.2 .NET 에디터에서도 `project.godot`을 열고 F5로 기본 메시와 SDFGI 경로를 실행할 수 있다.
 씬은 `Main.tscn` 하나이고 전부 코드로 만든다(`scripts/`). 수치는 `scripts/Data.cs` 맨 위 `T`와 무기표 `W`에서 고친다.
+
+## 딥블루 엔진 업데이트
+
+엔진 소스는 [비공개 DeepBlueEngine 저장소](https://github.com/kyu9996/DeepBlueEngine)에서 관리한다. 게임은 `engine/` 서브모듈에 사용할 커밋을 기록한다. 일반 게임 실행은 엔진을 갱신하지 않는다. 엔진을 받으려면 GitHub에서 해당 저장소의 읽기 권한이 있어야 한다. 공식 에디터만 사용할 때는 서브모듈 없이 게임을 복제해도 된다.
+
+Windows에서 실행 중인 딥블루 에디터를 닫고 게임 루트에서 PowerShell 7로 실행한다. 최초 빌드에는 Git, Python, Visual Studio 2022 C++ 도구와 Windows SDK, .NET 8 SDK, Godot 4.7.2 .NET 배포판이 필요하다.
+
+```powershell
+# 이 게임에 기록된 버전 설치 또는 복원
+./tools/Update-Engine.ps1 -Pinned
+
+# 엔진 main 최신 버전으로 갱신할 때
+./tools/Update-Engine.ps1
+```
+
+두 명령 모두 처음에는 서브모듈을 초기화하고, 선택한 소스로 에디터를 빌드한 뒤 네이티브 모듈을 검사한다. 기본 GodotSharp 위치는 문서 폴더 아래 `Godot_v4.7.2-stable_mono_win64/GodotSharp`다. 다른 위치는 `-GodotSharp` 또는 환경 변수 `GODOT_SHARP`로 지정한다. Python은 `-Python` 또는 `DEEPBLUE_PYTHON`으로 선택한다.
+
+```powershell
+dotnet build MechaExtraction.csproj
+./engine/godot/bin/godot.windows.editor.x86_64.mono.console.exe --editor --path .
+```
+
+게임을 검증한 뒤 새 버전을 팀과 공유할 때만 `git add engine`과 `git commit -m "Update Deep Blue Engine"`을 실행하고 게임 브랜치에 푸시한다. 업데이트 스크립트는 자동으로 커밋하거나 푸시하지 않는다. 커밋 전 되돌릴 때 이미 스테이징했다면 `git restore --staged -- engine` 후 `-Pinned`로 다시 빌드한다.
+
+엔진 수정은 별도 DeepBlueEngine 프로젝트에서 진행해 `main`에 푸시한다. 게임의 `engine/godot/`과 `engine/.build/`는 로컬 빌드 캐시다. 이전 버전에서 전환한 PC에 이 폴더만 남아 서브모듈 초기화가 막히면 기존 `engine/`을 게임 밖으로 백업한 뒤 초기화한다. [엔진 빌드 및 통합 테스트 안내](https://github.com/kyu9996/DeepBlueEngine/blob/main/README.md)를 참고한다.
 
 ## 한 판
 정비대 → 출격 준비 → 수색 → 탈출 → 정산. 한 판은 20분이다. [AfterRain에서 캡처한 UI](demos/hud-study/runtime/screens.png)와 [구현 안내](demos/hud-study/runtime/README.md)를 참고한다.
