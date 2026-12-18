@@ -47,15 +47,15 @@ enabled=PackedStringArray("res://addons/afterrain_bake/plugin.cfg", "res://addon
 3d/physics_engine="Jolt Physics"
 jolt_physics_3d/simulation/velocity_steps=18
 jolt_physics_3d/simulation/position_steps=12
-jolt_physics_3d/simulation/sleep_velocity_threshold=0.125
 jolt_physics_3d/simulation/penetration_slop=0.0015
 jolt_physics_3d/simulation/baumgarte_stabilization_factor=0.26
-jolt_physics_3d/simulation/continuous_cd_max_penetration=0.045
+jolt_physics_3d/simulation/sleep_velocity_threshold=0.125
 jolt_physics_3d/simulation/continuous_cd_movement_threshold=0.45
+jolt_physics_3d/simulation/continuous_cd_max_penetration=0.045
 
 [rendering]
 
-anti_aliasing/quality/screen_space_aa=2
-anti_aliasing/quality/use_debanding=true
-reflections/reflection_atlas/reflection_count=2
 reflections/reflection_atlas/reflection_size=512
+reflections/reflection_atlas/reflection_count=2
+anti_aliasing/quality/use_debanding=true
+anti_aliasing/quality/screen_space_aa=2
