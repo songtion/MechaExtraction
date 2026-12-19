@@ -362,7 +362,7 @@ public partial class Player : CharacterBody3D
         }
         else trailOn = false;
         // 수몰 옥상가의 부식 안개
-        if (City.Zone(GlobalPosition) == 2 && GlobalPosition.Y < City.HazeY - 1) { HazeT += dt; if (HazeT > .25f) { HazeT = 0; TakeDamage(45, true); } }
+        if (City.Classic(GlobalPosition, 2) && GlobalPosition.Y < City.HazeY - 1) { HazeT += dt; if (HazeT > .25f) { HazeT = 0; TakeDamage(45, true); } }
 
         fireR = fireL = false;
         if (cap) Weapons(dt);

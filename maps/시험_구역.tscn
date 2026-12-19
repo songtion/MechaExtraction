@@ -1,0 +1,1013 @@
+[gd_scene format=3 uid="uid://6r8e10tvyoo3"]
+
+[ext_resource type="Script" uid="uid://duq4coy0nekut" path="res://maptool/MapRoot.cs" id="1_ik8pr"]
+[ext_resource type="Script" uid="uid://djv0quwofj88e" path="res://maptool/MapBlock.cs" id="2_c15tr"]
+[ext_resource type="Script" uid="uid://dwyev4n8syyq8" path="res://maptool/MapLoot.cs" id="3_q48bo"]
+[ext_resource type="Script" uid="uid://uws2mkycfr54" path="res://maptool/MapEnemy.cs" id="4_itsgr"]
+[ext_resource type="Script" uid="uid://c8pp6p7ibtdkx" path="res://maptool/MapSpawnZone.cs" id="5_ctfx8"]
+[ext_resource type="Script" uid="uid://br61avttfbryh" path="res://maptool/MapProp.cs" id="6_xjunc"]
+[ext_resource type="Script" uid="uid://b2bjgp1r6kwcm" path="res://maptool/MapReinforce.cs" id="7_winn5"]
+[ext_resource type="Script" uid="uid://bggc443d5b3xp" path="res://maptool/MapSpawn.cs" id="8_l2ehp"]
+[ext_resource type="Script" uid="uid://bc0qg351t5fhn" path="res://maptool/MapExit.cs" id="9_lxjce"]
+[ext_resource type="Script" uid="uid://3tp3bn5mbls4" path="res://maptool/MapZone.cs" id="10_lihcm"]
+
+[node name="시험구역" type="Node3D" unique_id=1745242442]
+script = ExtResource("1_ik8pr")
+"맵이름" = "시험 구역"
+"맵크기" = 320.0
+"기본구역안내" = "큰길: 엄폐물을 옮겨 다니며 전진하라"
+
+[node name="건물" type="Node3D" parent="." unique_id=646553953]
+
+[node name="건물1" type="Node3D" parent="건물" unique_id=1825431142]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0, -30)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(24, 14, 20)
+
+[node name="건물2" type="Node3D" parent="건물" unique_id=1898502828]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -80, 0, -34)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(28, 20, 24)
+"색" = Color(0.55, 0.5, 0.45, 1)
+
+[node name="건물3" type="Node3D" parent="건물" unique_id=258120809]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -124, 0, -40)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(30, 26, 30)
+"색" = Color(0.5, 0.54, 0.58, 1)
+
+[node name="건물4" type="Node3D" parent="건물" unique_id=285377758]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0, -76)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(22, 10, 26)
+"색" = Color(0.66, 0.6, 0.5, 1)
+
+[node name="건물5" type="Node3D" parent="건물" unique_id=995284234]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -84, 0, -86)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(30, 16, 30)
+"색" = Color(0.48, 0.46, 0.44, 1)
+
+[node name="건물6" type="Node3D" parent="건물" unique_id=1372716064]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -126, 0, -96)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(26, 12, 40)
+
+[node name="건물7" type="Node3D" parent="건물" unique_id=2052021241]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -52, 0, -128)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(40, 8, 20)
+"색" = Color(0.55, 0.5, 0.45, 1)
+
+[node name="건물8" type="Node3D" parent="건물" unique_id=979254100]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -112, 0, -140)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(36, 11, 18)
+"색" = Color(0.5, 0.54, 0.58, 1)
+
+[node name="건물9" type="Node3D" parent="건물" unique_id=2108212524]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, -26)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(28, 18, 22)
+"색" = Color(0.66, 0.6, 0.5, 1)
+
+[node name="건물10" type="Node3D" parent="건물" unique_id=1040672648]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 122, 0, -30)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(36, 22, 24)
+"색" = Color(0.48, 0.46, 0.44, 1)
+
+[node name="건물11" type="Node3D" parent="건물" unique_id=518343872]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 138, 0, -84)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(22, 30, 40)
+
+[node name="건물12" type="Node3D" parent="건물" unique_id=596503021]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76, 0, -134)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(60, 14, 22)
+"색" = Color(0.55, 0.5, 0.45, 1)
+
+[node name="건물13" type="Node3D" parent="건물" unique_id=196838103]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 0, -92)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(20, 12, 40)
+"색" = Color(0.5, 0.54, 0.58, 1)
+
+[node name="건물14" type="Node3D" parent="건물" unique_id=1651153505]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 0, 50)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(50, 10, 40)
+"색" = Color(0.66, 0.6, 0.5, 1)
+
+[node name="건물15" type="Node3D" parent="건물" unique_id=699831380]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -126, 0, 46)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(40, 12, 50)
+"색" = Color(0.48, 0.46, 0.44, 1)
+
+[node name="건물16" type="Node3D" parent="건물" unique_id=1341973315]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 0, 116)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(60, 9, 36)
+
+[node name="건물17" type="Node3D" parent="건물" unique_id=1371834028]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -128, 0, 122)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(36, 14, 44)
+"색" = Color(0.55, 0.5, 0.45, 1)
+
+[node name="건물18" type="Node3D" parent="건물" unique_id=1251416934]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 0, 80)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(30, 38, 30)
+"색" = Color(0.5, 0.54, 0.58, 1)
+
+[node name="건물19" type="Node3D" parent="건물" unique_id=1540144889]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, 40)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(24, 12, 20)
+"색" = Color(0.66, 0.6, 0.5, 1)
+
+[node name="건물20" type="Node3D" parent="건물" unique_id=467736713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 136, 0, 40)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(26, 16, 28)
+"색" = Color(0.48, 0.46, 0.44, 1)
+
+[node name="건물21" type="Node3D" parent="건물" unique_id=595024044]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46, 0, 122)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(34, 10, 30)
+
+[node name="건물22" type="Node3D" parent="건물" unique_id=976207747]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 132, 0, 132)
+script = ExtResource("2_c15tr")
+"크기" = Vector3(30, 20, 30)
+"색" = Color(0.55, 0.5, 0.45, 1)
+
+[node name="경사로1" type="Node3D" parent="건물" unique_id=2070387400]
+transform = Transform3D(1, 0, 0, 0, 0.9229966, 0.3848082, 0, -0.3848082, 0.9229966, -33, 4.8, 42)
+script = ExtResource("2_c15tr")
+"종류" = 1
+"크기" = Vector3(4, 0.5, 26.5)
+"색" = Color(0.45, 0.3, 0.22, 1)
+
+[node name="가판대1" type="Node3D" parent="건물" unique_id=1282719926]
+transform = Transform3D(0.9848931, 0, 0.17316338, 0, 1, 0, -0.17316338, 0, 0.9848931, 60, 0, -60)
+script = ExtResource("2_c15tr")
+"종류" = 1
+"크기" = Vector3(5, 2.5, 3)
+"색" = Color(0.45, 0.3, 0.22, 1)
+
+[node name="가판대2" type="Node3D" parent="건물" unique_id=753332767]
+transform = Transform3D(-0.6794738, 0, 0.7336998, 0, 1, 0, -0.7336998, 0, -0.6794738, 92, 0, -60)
+script = ExtResource("2_c15tr")
+"종류" = 1
+"크기" = Vector3(5, 2.5, 3)
+"색" = Color(0.45, 0.3, 0.22, 1)
+
+[node name="가판대3" type="Node3D" parent="건물" unique_id=1116198962]
+transform = Transform3D(-0.21821341, 0, 0.97590107, 0, 1, 0, -0.97590107, 0, -0.21821341, 60, 0, -92)
+script = ExtResource("2_c15tr")
+"종류" = 1
+"크기" = Vector3(5, 2.5, 3)
+"색" = Color(0.45, 0.3, 0.22, 1)
+
+[node name="가판대4" type="Node3D" parent="건물" unique_id=745776968]
+transform = Transform3D(0.22528543, 0, 0.9742928, 0, 1, 0, -0.9742928, 0, 0.22528543, 92, 0, -92)
+script = ExtResource("2_c15tr")
+"종류" = 1
+"크기" = Vector3(5, 2.5, 3)
+"색" = Color(0.45, 0.3, 0.22, 1)
+
+[node name="가판대5" type="Node3D" parent="건물" unique_id=997538789]
+transform = Transform3D(-0.98040146, 0, 0.19701022, 0, 1, 0, -0.19701022, 0, -0.98040146, 76, 0, -76)
+script = ExtResource("2_c15tr")
+"종류" = 1
+"크기" = Vector3(5, 2.5, 3)
+"색" = Color(0.45, 0.3, 0.22, 1)
+
+[node name="상자" type="Node3D" parent="." unique_id=1548688966]
+
+[node name="상자자리1" type="Node3D" parent="상자" unique_id=1184762488]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -26.5, 0, -27.239067)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리2" type="Node3D" parent="상자" unique_id=1286745902]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -95.5, 0, -29.909065)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리3" type="Node3D" parent="상자" unique_id=1503120846]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -85.66591, 0, -20.5)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리4" type="Node3D" parent="상자" unique_id=1579500459]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -107.5, 0, -49.184715)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리5" type="Node3D" parent="상자" unique_id=1956784867]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -125.2418, 0, -56.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리6" type="Node3D" parent="상자" unique_id=2022198622]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -52.5, 0, -70.253525)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리7" type="Node3D" parent="상자" unique_id=16446516]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -33.28435, 0, -61.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리8" type="Node3D" parent="상자" unique_id=589734406]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40.799187, 10, -76.938545)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리9" type="Node3D" parent="상자" unique_id=1212437056]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -100.5, 0, -89.511696)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리10" type="Node3D" parent="상자" unique_id=15460980]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -111.5, 0, -92.924)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리11" type="Node3D" parent="상자" unique_id=2115987255]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -127.41085, 12, -95.29069)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리12" type="Node3D" parent="상자" unique_id=511172442]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30.5, 0, -134.45369)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리13" type="Node3D" parent="상자" unique_id=150796366]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -56.08138, 0, -139.5)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리14" type="Node3D" parent="상자" unique_id=2060912473]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -53.541874, 8, -129.45511)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리15" type="Node3D" parent="상자" unique_id=1155026040]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -92.5, 0, -140.36511)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리16" type="Node3D" parent="상자" unique_id=1291126186]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -114.2209, 11, -142.72943)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리17" type="Node3D" parent="상자" unique_id=1977907689]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, 0, -28.523682)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리18" type="Node3D" parent="상자" unique_id=915064384]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.559559, 0, -13.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리19" type="Node3D" parent="상자" unique_id=1039869899]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 102.5, 0, -35.996346)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리20" type="Node3D" parent="상자" unique_id=1757521610]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 150.5, 0, -78.21489)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리21" type="Node3D" parent="상자" unique_id=470326259]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44.5, 0, -140.28566)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리22" type="Node3D" parent="상자" unique_id=330916824]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 75.01838, 14, -135.0669)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리23" type="Node3D" parent="상자" unique_id=925460462]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, 0, -83.38886)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리24" type="Node3D" parent="상자" unique_id=1207342223]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.713911, 0, -70.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리25" type="Node3D" parent="상자" unique_id=2070989306]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.89907, 12, -90.00337)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리26" type="Node3D" parent="상자" unique_id=118951560]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -86.5, 0, 48.08399)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리27" type="Node3D" parent="상자" unique_id=476440836]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -50.33735, 0, 71.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리28" type="Node3D" parent="상자" unique_id=75006385]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -62.320103, 10, 46.80516)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리29" type="Node3D" parent="상자" unique_id=640165276]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -104.5, 0, 60.595325)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리30" type="Node3D" parent="상자" unique_id=1562432639]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -118.077805, 0, 19.5)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리31" type="Node3D" parent="상자" unique_id=248367445]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -91.5, 0, 114.28658)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리32" type="Node3D" parent="상자" unique_id=861095976]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -62.156654, 0, 135.5)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리33" type="Node3D" parent="상자" unique_id=465188286]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -147.5, 0, 117.54729)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리34" type="Node3D" parent="상자" unique_id=2024795729]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -131.84903, 0, 145.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리35" type="Node3D" parent="상자" unique_id=1382072848]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -126.19357, 14, 122.60151)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리36" type="Node3D" parent="상자" unique_id=366612612]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 106.5, 0, 82.08186)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리37" type="Node3D" parent="상자" unique_id=630429644]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 95.81623, 0, 63.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리38" type="Node3D" parent="상자" unique_id=965007683]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 53.5, 0, 41.678074)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리39" type="Node3D" parent="상자" unique_id=361886284]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.419632, 0, 28.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리40" type="Node3D" parent="상자" unique_id=1180038101]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 37.584923, 12, 37.26766)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.6
+
+[node name="상자자리41" type="Node3D" parent="상자" unique_id=1746335673]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 150.5, 0, 45.84498)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리42" type="Node3D" parent="상자" unique_id=140623394]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 137.89963, 0, 24.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리43" type="Node3D" parent="상자" unique_id=265977293]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64.5, 0, 124.88489)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리44" type="Node3D" parent="상자" unique_id=698811940]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.13672, 0, 105.5)
+script = ExtResource("3_q48bo")
+"확률" = 0.6
+
+[node name="상자자리45" type="Node3D" parent="상자" unique_id=1554175664]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 148.5, 0, 133.19943)
+script = ExtResource("3_q48bo")
+
+[node name="상자자리46" type="Node3D" parent="상자" unique_id=479190894]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 92, 38, 84)
+script = ExtResource("3_q48bo")
+"등급" = 3
+"확률" = 1.0
+
+[node name="상자자리47" type="Node3D" parent="상자" unique_id=1061355282]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, 38, 74)
+script = ExtResource("3_q48bo")
+"등급" = 2
+
+[node name="상자자리48" type="Node3D" parent="상자" unique_id=1058094389]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.2, 0, -57.4)
+script = ExtResource("3_q48bo")
+"확률" = 0.65
+
+[node name="상자자리49" type="Node3D" parent="상자" unique_id=1599681292]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 94.2, 0, -57.4)
+script = ExtResource("3_q48bo")
+"확률" = 0.65
+
+[node name="상자자리50" type="Node3D" parent="상자" unique_id=2100045286]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.2, 0, -89.4)
+script = ExtResource("3_q48bo")
+"확률" = 0.65
+
+[node name="상자자리51" type="Node3D" parent="상자" unique_id=567639956]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 94.2, 0, -89.4)
+script = ExtResource("3_q48bo")
+"확률" = 0.65
+
+[node name="상자자리52" type="Node3D" parent="상자" unique_id=799003155]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 78.2, 0, -73.4)
+script = ExtResource("3_q48bo")
+"등급" = 2
+"확률" = 0.65
+
+[node name="상자자리53" type="Node3D" parent="상자" unique_id=1536278891]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -94, 0, 86)
+script = ExtResource("3_q48bo")
+"등급" = 2
+
+[node name="상자자리54" type="Node3D" parent="상자" unique_id=945734595]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 10, 56)
+script = ExtResource("3_q48bo")
+"등급" = 2
+
+[node name="상자자리55" type="Node3D" parent="상자" unique_id=1617924320]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -128, 12, 40)
+script = ExtResource("3_q48bo")
+"등급" = 3
+"확률" = 0.5
+
+[node name="적" type="Node3D" parent="." unique_id=723147112]
+
+[node name="고정적1" type="Node3D" parent="적" unique_id=2138083501]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 96, 38, 72)
+script = ExtResource("4_itsgr")
+
+[node name="고정적2" type="Node3D" parent="적" unique_id=233110109]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 10, 44)
+script = ExtResource("4_itsgr")
+
+[node name="고정적3" type="Node3D" parent="적" unique_id=148754586]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, -118)
+script = ExtResource("4_itsgr")
+
+[node name="출현구역1" type="Node3D" parent="적" unique_id=490082062]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -62, 0, 0)
+script = ExtResource("5_ctfx8")
+"반경" = 14.0
+
+[node name="출현구역2" type="Node3D" parent="적" unique_id=197704475]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62, 0, 0)
+script = ExtResource("5_ctfx8")
+"반경" = 14.0
+
+[node name="출현구역3" type="Node3D" parent="적" unique_id=39223997]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -62)
+script = ExtResource("5_ctfx8")
+"반경" = 14.0
+
+[node name="출현구역4" type="Node3D" parent="적" unique_id=2101522893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 72)
+script = ExtResource("5_ctfx8")
+"반경" = 14.0
+
+[node name="출현구역5" type="Node3D" parent="적" unique_id=1157193653]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76, 0, -76)
+script = ExtResource("5_ctfx8")
+"반경" = 20.0
+"최소" = 2
+"최대" = 4
+"확률" = 0.8
+
+[node name="출현구역6" type="Node3D" parent="적" unique_id=1462298552]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76, 0, -76)
+script = ExtResource("5_ctfx8")
+"등급" = 1
+"반경" = 26.0
+"확률" = 0.5
+
+[node name="출현구역7" type="Node3D" parent="적" unique_id=189624026]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -61, 0, -54)
+script = ExtResource("5_ctfx8")
+"반경" = 9.0
+"최대" = 2
+"확률" = 0.5
+
+[node name="출현구역8" type="Node3D" parent="적" unique_id=989328356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -104, 0, -64)
+script = ExtResource("5_ctfx8")
+"반경" = 11.0
+"최대" = 2
+"확률" = 0.5
+
+[node name="출현구역9" type="Node3D" parent="적" unique_id=1852682557]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -90, 0, -118)
+script = ExtResource("5_ctfx8")
+"반경" = 10.0
+"최대" = 2
+"확률" = 0.4
+
+[node name="출현구역10" type="Node3D" parent="적" unique_id=161206298]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -92, 0, 84)
+script = ExtResource("5_ctfx8")
+"반경" = 16.0
+"최소" = 2
+"최대" = 4
+"확률" = 0.7
+
+[node name="출현구역11" type="Node3D" parent="적" unique_id=1723694899]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -96, 0, 150)
+script = ExtResource("5_ctfx8")
+"반경" = 10.0
+"최대" = 2
+"확률" = 0.5
+
+[node name="출현구역12" type="Node3D" parent="적" unique_id=1538027049]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -90, 0, 60)
+script = ExtResource("5_ctfx8")
+"등급" = 1
+"반경" = 24.0
+"최대" = 2
+"확률" = 0.4
+
+[node name="출현구역13" type="Node3D" parent="적" unique_id=1217010]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 0, 50)
+script = ExtResource("5_ctfx8")
+"등급" = 2
+"반경" = 10.0
+"최대" = 1
+"확률" = 0.5
+
+[node name="출현구역14" type="Node3D" parent="적" unique_id=1587711509]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 112, 0, 104)
+script = ExtResource("5_ctfx8")
+"등급" = 3
+"반경" = 28.0
+"최소" = 0
+"최대" = 1
+
+[node name="출현구역15" type="Node3D" parent="적" unique_id=196038595]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66, 0, 100)
+script = ExtResource("5_ctfx8")
+"반경" = 12.0
+
+[node name="출현구역16" type="Node3D" parent="적" unique_id=2124020440]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 112, 0, 60)
+script = ExtResource("5_ctfx8")
+"반경" = 10.0
+"최대" = 2
+"확률" = 0.5
+
+[node name="엄폐물" type="Node3D" parent="." unique_id=826228002]
+
+[node name="엄폐물1" type="Node3D" parent="엄폐물" unique_id=1744186265]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -130, 0, -3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물2" type="Node3D" parent="엄폐물" unique_id=1630667529]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -104, 0, 3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물3" type="Node3D" parent="엄폐물" unique_id=1280270615]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -78, 0, -3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물4" type="Node3D" parent="엄폐물" unique_id=170460659]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -52, 0, 3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물5" type="Node3D" parent="엄폐물" unique_id=1162223734]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -26, 0, -3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물6" type="Node3D" parent="엄폐물" unique_id=464935024]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 0, -3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물7" type="Node3D" parent="엄폐물" unique_id=360199962]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 52, 0, 3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물8" type="Node3D" parent="엄폐물" unique_id=1858759996]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 78, 0, -3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물9" type="Node3D" parent="엄폐물" unique_id=938619746]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 104, 0, 3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물10" type="Node3D" parent="엄폐물" unique_id=620441093]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 130, 0, -3.2)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물11" type="Node3D" parent="엄폐물" unique_id=1278590637]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 0, -130)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물12" type="Node3D" parent="엄폐물" unique_id=2118351327]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.2, 0, -104)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물13" type="Node3D" parent="엄폐물" unique_id=1525170816]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.2, 0, -78)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물14" type="Node3D" parent="엄폐물" unique_id=1604967760]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 0, -52)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물15" type="Node3D" parent="엄폐물" unique_id=1242314615]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 0, -26)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물16" type="Node3D" parent="엄폐물" unique_id=713650927]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 0, 26)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물17" type="Node3D" parent="엄폐물" unique_id=864789625]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.2, 0, 52)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물18" type="Node3D" parent="엄폐물" unique_id=777943287]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 0, 78)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물19" type="Node3D" parent="엄폐물" unique_id=236609583]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 0, 104)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물20" type="Node3D" parent="엄폐물" unique_id=1467097216]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 0, 130)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(3.2, 1.15, 0.6)
+
+[node name="엄폐물21" type="Node3D" parent="엄폐물" unique_id=1800328331]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 90, 0, -76)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="엄폐물22" type="Node3D" parent="엄폐물" unique_id=1573933300]
+transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 85.8995, 0, -66.1005)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="엄폐물23" type="Node3D" parent="엄폐물" unique_id=1168212210]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76, 0, -62)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="엄폐물24" type="Node3D" parent="엄폐물" unique_id=661766413]
+transform = Transform3D(0.70710677, 0, -0.70710677, 0, 1, 0, 0.70710677, 0, 0.70710677, 66.1005, 0, -66.1005)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="엄폐물25" type="Node3D" parent="엄폐물" unique_id=2005568708]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 62, 0, -76)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="엄폐물26" type="Node3D" parent="엄폐물" unique_id=1203420512]
+transform = Transform3D(-0.70710677, 0, -0.70710677, 0, 1, 0, 0.70710677, 0, -0.70710677, 66.1005, 0, -85.8995)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="엄폐물27" type="Node3D" parent="엄폐물" unique_id=1678752688]
+transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 76, 0, -90)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="엄폐물28" type="Node3D" parent="엄폐물" unique_id=1410049095]
+transform = Transform3D(-0.7071068, 0, 0.7071067, 0, 1, 0, -0.7071067, 0, -0.7071068, 85.8995, 0, -85.8995)
+script = ExtResource("2_c15tr")
+"종류" = 2
+"크기" = Vector3(4, 1.15, 0.6)
+
+[node name="소품" type="Node3D" parent="." unique_id=485098064]
+
+[node name="차1" type="Node3D" parent="소품" unique_id=1919300576]
+transform = Transform3D(0.36406928, 0, 0.93137187, 0, 1, 0, -0.93137187, 0, 0.36406928, -122, 0, 3.4)
+script = ExtResource("6_xjunc")
+
+[node name="차2" type="Node3D" parent="소품" unique_id=2026581525]
+transform = Transform3D(0.37249038, 0, 0.92803603, 0, 1, 0, -0.92803603, 0, 0.37249038, -96, 0, -3.4)
+script = ExtResource("6_xjunc")
+
+[node name="차3" type="Node3D" parent="소품" unique_id=1665611107]
+transform = Transform3D(0.2725107, 0, 0.9621528, 0, 1, 0, -0.9621528, 0, 0.2725107, -70, 0, 3.4)
+script = ExtResource("6_xjunc")
+
+[node name="차4" type="Node3D" parent="소품" unique_id=1491440665]
+transform = Transform3D(0.018683972, 0, 0.9998254, 0, 1, 0, -0.9998254, 0, 0.018683972, 112, 0, -3.4)
+script = ExtResource("6_xjunc")
+
+[node name="차5" type="Node3D" parent="소품" unique_id=205872550]
+transform = Transform3D(0.9510498, 0, -0.30903772, 0, 1, 0, 0.30903772, 0, 0.9510498, 3.4, 0, -122)
+script = ExtResource("6_xjunc")
+
+[node name="차6" type="Node3D" parent="소품" unique_id=1566185727]
+transform = Transform3D(0.99878335, 0, 0.049313623, 0, 1, 0, -0.049313623, 0, 0.99878335, 3.4, 0, 34)
+script = ExtResource("6_xjunc")
+
+[node name="차7" type="Node3D" parent="소품" unique_id=586448614]
+transform = Transform3D(0.9217144, 0, -0.38786918, 0, 1, 0, 0.38786918, 0, 0.9217144, -3.4, 0, 112)
+script = ExtResource("6_xjunc")
+
+[node name="차8" type="Node3D" parent="소품" unique_id=1611009272]
+transform = Transform3D(0.9592748, 0, 0.2824744, 0, 1, 0, -0.2824744, 0, 0.9592748, 3.4, 0, 138)
+script = ExtResource("6_xjunc")
+
+[node name="버스1" type="Node3D" parent="소품" unique_id=2089584603]
+transform = Transform3D(-0.14943816, 0, 0.9887711, 0, 1, 0, -0.9887711, 0, -0.14943816, -92, 0, -2.5)
+script = ExtResource("6_xjunc")
+"종류" = 1
+
+[node name="버스2" type="Node3D" parent="소품" unique_id=452371126]
+transform = Transform3D(0.9950042, 0, 0.09983342, 0, 1, 0, -0.09983342, 0, 0.9950042, 3, 0, 92)
+script = ExtResource("6_xjunc")
+"종류" = 1
+
+[node name="표지탑1" type="Node3D" parent="소품" unique_id=1017341054]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76, 0, -100)
+script = ExtResource("6_xjunc")
+"종류" = 8
+"배율" = 0.8
+
+[node name="샌드백1" type="Node3D" parent="소품" unique_id=339987699]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, -112)
+script = ExtResource("6_xjunc")
+"종류" = 5
+
+[node name="샌드백2" type="Node3D" parent="소품" unique_id=987765855]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, -106)
+script = ExtResource("6_xjunc")
+"종류" = 5
+
+[node name="방벽1" type="Node3D" parent="소품" unique_id=1101839700]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -98)
+script = ExtResource("6_xjunc")
+"종류" = 6
+
+[node name="잔해1" type="Node3D" parent="소품" unique_id=1483156187]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0, -124)
+script = ExtResource("6_xjunc")
+"종류" = 7
+"배율" = 0.8
+
+[node name="상자더미1" type="Node3D" parent="소품" unique_id=1013204637]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -92, 0, 82)
+script = ExtResource("6_xjunc")
+"종류" = 4
+
+[node name="상자더미2" type="Node3D" parent="소품" unique_id=589847620]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -98, 0, 76)
+script = ExtResource("6_xjunc")
+"종류" = 4
+
+[node name="상자더미3" type="Node3D" parent="소품" unique_id=271072705]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -86, 0, 90)
+script = ExtResource("6_xjunc")
+"종류" = 4
+
+[node name="상자더미4" type="Node3D" parent="소품" unique_id=2093226818]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -100, 0, 92)
+script = ExtResource("6_xjunc")
+"종류" = 4
+
+[node name="덤프스터1" type="Node3D" parent="소품" unique_id=1306006795]
+transform = Transform3D(0.9553365, 0, 0.29552022, 0, 1, 0, -0.29552022, 0, 0.9553365, -36, 0, 76)
+script = ExtResource("6_xjunc")
+"종류" = 3
+
+[node name="덤프스터2" type="Node3D" parent="소품" unique_id=1646232704]
+transform = Transform3D(0.16996716, 0, 0.98544973, 0, 1, 0, -0.98544973, 0, 0.16996716, -106, 0, 16)
+script = ExtResource("6_xjunc")
+"종류" = 3
+
+[node name="잔해2" type="Node3D" parent="소품" unique_id=1892555937]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -92, 0, 14)
+script = ExtResource("6_xjunc")
+"종류" = 7
+
+[node name="나무1" type="Node3D" parent="소품" unique_id=1935149701]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -14)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 0.8450485
+
+[node name="나무2" type="Node3D" parent="소품" unique_id=890724800]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 14)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 0.84182096
+
+[node name="나무3" type="Node3D" parent="소품" unique_id=947951997]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0, 22)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 0.814973
+
+[node name="나무4" type="Node3D" parent="소품" unique_id=1428197882]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, -58)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 1.226726
+
+[node name="나무5" type="Node3D" parent="소품" unique_id=1013201514]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -150, 0, -70)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 1.3364253
+
+[node name="나무6" type="Node3D" parent="소품" unique_id=1325045433]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 150, 0, 100)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 1.2946869
+
+[node name="나무7" type="Node3D" parent="소품" unique_id=1918815999]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 0, 150)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 1.2036777
+
+[node name="나무8" type="Node3D" parent="소품" unique_id=1523704726]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 0, 150)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 1.2740052
+
+[node name="나무9" type="Node3D" parent="소품" unique_id=1417866504]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 110, 0, -110)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 1.0642861
+
+[node name="나무10" type="Node3D" parent="소품" unique_id=389254102]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -70, 0, -112)
+script = ExtResource("6_xjunc")
+"종류" = 2
+"배율" = 1.2683626
+
+[node name="표지탑2" type="Node3D" parent="소품" unique_id=1792788905]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 96, 0, 104)
+script = ExtResource("6_xjunc")
+"종류" = 8
+
+[node name="증원" type="Node3D" parent="." unique_id=703043960]
+
+[node name="증원1" type="Node3D" parent="증원" unique_id=923213071]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 152, 0, 0)
+script = ExtResource("7_winn5")
+
+[node name="증원2" type="Node3D" parent="증원" unique_id=540858604]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 56)
+script = ExtResource("7_winn5")
+
+[node name="증원3" type="Node3D" parent="증원" unique_id=10126029]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -64, 0, 0)
+script = ExtResource("7_winn5")
+
+[node name="증원4" type="Node3D" parent="증원" unique_id=751511588]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -84)
+script = ExtResource("7_winn5")
+
+[node name="증원5" type="Node3D" parent="증원" unique_id=525859423]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 104, 0, -58)
+script = ExtResource("7_winn5")
+
+[node name="증원6" type="Node3D" parent="증원" unique_id=569416425]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -110, 0, 84)
+script = ExtResource("7_winn5")
+
+[node name="출격과 탈출" type="Node3D" parent="." unique_id=1598932773]
+
+[node name="출격1" type="Node3D" parent="출격과 탈출" unique_id=617782699]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -148, 0, 0)
+script = ExtResource("8_l2ehp")
+
+[node name="출격2" type="Node3D" parent="출격과 탈출" unique_id=87352813]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 148)
+script = ExtResource("8_l2ehp")
+
+[node name="탈출구1" type="Node3D" parent="출격과 탈출" unique_id=612220635]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -144)
+script = ExtResource("9_lxjce")
+"이름" = "북쪽 검문소"
+
+[node name="탈출구2" type="Node3D" parent="출격과 탈출" unique_id=1961774111]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 146, 0, 84)
+script = ExtResource("9_lxjce")
+"이름" = "송신탑 뒷길"
+
+[node name="탈출구3" type="Node3D" parent="출격과 탈출" unique_id=436447773]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -144, 0, 146)
+script = ExtResource("9_lxjce")
+"이름" = "창고 뒷마당"
+
+[node name="구역" type="Node3D" parent="." unique_id=2110989776]
+
+[node name="구역1" type="Node3D" parent="구역" unique_id=1492001558]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -83, 0, -83)
+script = ExtResource("10_lihcm")
+"이름" = "주택가"
+"안내" = "골목이 좁다: 모퉁이마다 멈춰서 살펴라"
+"위험도" = 1
+"전리품설명" = "고철·잡동사니"
+"크기" = Vector2(154, 154)
+
+[node name="구역2" type="Node3D" parent="구역" unique_id=120117891]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 83, 0, -83)
+script = ExtResource("10_lihcm")
+"이름" = "시장 광장"
+"안내" = "탁 트인 광장: 가판대 사이로 움직여라"
+"성격" = 2
+"전리품설명" = "전선·고무·금괴"
+"크기" = Vector2(154, 154)
+
+[node name="구역3" type="Node3D" parent="구역" unique_id=2013193496]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -83, 0, 83)
+script = ExtResource("10_lihcm")
+"이름" = "창고 지대"
+"안내" = "지붕으로 오르는 경사로가 있다"
+"위험도" = 3
+"성격" = 3
+"전리품설명" = "모터·에너지 셀"
+"크기" = Vector2(154, 154)
+
+[node name="구역4" type="Node3D" parent="구역" unique_id=355189354]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 83, 0, 83)
+script = ExtResource("10_lihcm")
+"이름" = "송신탑 단지"
+"안내" = "송신탑 옥상에 최상급 상자와 포탑"
+"위험도" = 4
+"성격" = 1
+"전리품설명" = "회로·렌즈·데이터 드라이브"
+"크기" = Vector2(154, 154)

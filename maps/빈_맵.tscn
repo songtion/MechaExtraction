@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maptool/MapRoot.cs" id="1_hj76b"]
+[ext_resource type="Script" path="res://maptool/MapBlock.cs" id="2_0w7bl"]
+[ext_resource type="Script" path="res://maptool/MapSpawn.cs" id="3_litg1"]
+[ext_resource type="Script" path="res://maptool/MapExit.cs" id="4_hsomj"]
+
+[node name="빈맵" type="Node3D" unique_id=1850260158]
+script = ExtResource("1_hj76b")
+"맵크기" = 240.0
+
+[node name="건물" type="Node3D" parent="." unique_id=183363668]
+
+[node name="건물1" type="Node3D" parent="건물" unique_id=654407279]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -30)
+script = ExtResource("2_0w7bl")
+"크기" = Vector3(20, 12, 16)
+
+[node name="출격과 탈출" type="Node3D" parent="." unique_id=1468740549]
+
+[node name="출격1" type="Node3D" parent="출격과 탈출" unique_id=1908959902]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -90, 0, 0)
+script = ExtResource("3_litg1")
+
+[node name="탈출구1" type="Node3D" parent="출격과 탈출" unique_id=167427115]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 0, 0)
+script = ExtResource("4_hsomj")
+"이름" = "동쪽 끝"

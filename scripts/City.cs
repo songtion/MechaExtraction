@@ -9,15 +9,20 @@ using System.Collections.Generic;
 //  3 함몰 수로   : 지상은 감시탑 사선. 무너진 구멍으로 내려가 지하 수로로 다닌다
 //  4 모함 분화구 : 보스 전장
 //  0 외곽 폐허   : 출격 지점. 낮은 폐허와 도로
-public class City
+public partial class City
 {
-    public const float Half = 500;
+    public static float Half = 500;
     public static readonly Rect2 Tower = new(-460, -460, 320, 320), Roofs = new(140, -460, 320, 600), Sewer = new(-460, 160, 560, 300);
     public const float TowerFloorH = 16, HazeY = 16, SewerFloor = -14, CraterR = 112; public const int TowerFloors = 6;
-    public static readonly string[] ZoneNames = { "외곽 골목 시가지", "아크 타워 내부", "수몰 옥상가", "함몰 수로 지구", "모함 분화구" };
-    public static readonly string[] ZoneHints = { "골목과 큰길: 엄폐물을 옮겨 다니며 전진하라", "건물 안으로: 층과 아트리움을 오르내려라", "아래는 부식 안개: 지붕 위로만 다녀라", "지상은 감시탑 사선: 구멍으로 내려가 수로로 다녀라", "군체모함의 둥지" };
-    public static readonly int[] ZoneDanger = { 1, 3, 2, 3, 5 };
-    public static readonly string[] ZoneLoot = { "고철·잡동사니", "회로·렌즈·데이터 드라이브 / 층마다 경비실에 최상급 상자", "전선·고무·금괴", "모터·에너지 셀", "마더 코어" };
+    static readonly string[] CNames = { "외곽 골목 시가지", "아크 타워 내부", "수몰 옥상가", "함몰 수로 지구", "모함 분화구" };
+    static readonly string[] CHints = { "골목과 큰길: 엄폐물을 옮겨 다니며 전진하라", "건물 안으로: 층과 아트리움을 오르내려라", "아래는 부식 안개: 지붕 위로만 다녀라", "지상은 감시탑 사선: 구멍으로 내려가 수로로 다녀라", "군체모함의 둥지" };
+    static readonly int[] CDanger = { 1, 3, 2, 3, 5 };
+    static readonly string[] CLoot = { "고철·잡동사니", "회로·렌즈·데이터 드라이브 / 층마다 경비실에 최상급 상자", "전선·고무·금괴", "모터·에너지 셀", "마더 코어" };
+    // 구역 표: 기본 도시는 고정 5구역, 맵툴로 만든 맵은 맵 파일의 구역 표식으로 채운다(CityMap.cs)
+    public static string[] ZoneNames = CNames, ZoneHints = CHints, ZoneLoot = CLoot; public static int[] ZoneDanger = CDanger, ZoneTheme = { 0, 1, 2, 3, 4 };
+    public static bool IsCustom; public static string MapName = ""; public static List<Rect2> CZones = new();
+    public static int Theme(Vector3 p) => ZoneTheme[Zone(p)];                    // 전리품 성격·색조(0 외곽 1 타워 2 옥상가 3 수로 4 분화구)
+    public static bool Classic(Vector3 p, int z) => !IsCustom && Zone(p) == z;   // 기본 도시에만 있는 구역 규칙(부식 안개 등)
     public struct Spot { public Vector3 P; public int Tier; }
     public struct ESpot { public Vector3 P; public int Type; }
     public List<Spot> Loot = new(); public List<ESpot> Enemies = new();
@@ -30,6 +35,7 @@ public class City
     public static int Zone(Vector3 p)
     {
         var q = new Vector2(p.X, p.Z);
+        if (IsCustom) { for (int i = 0; i < CZones.Count; i++) if (CZones[i].HasPoint(q)) return i + 1; return 0; }
         if (Tower.HasPoint(q)) return 1; if (Roofs.HasPoint(q)) return 2; if (Sewer.HasPoint(q)) return 3;
         return q.Length() < CraterR ? 4 : 0;
     }
@@ -58,7 +64,7 @@ public class City
             {
                 if (DCh(.1)) continue; float y = y0 + 2.3f + f * fh; if (y + 1 > top) break;
                 Deco(On(0, y, .04f), Sz(w - 2.6f, 1.6f, .1f), DCh(.12) ? glass * .45f : glass);            // 층마다 창 띠, 가끔 깨져서 검게 뚫린 층
-                if (f > 0 && DCh(.3)) { Add(On(0, y - 1.15f, .65f), Sz(w - 1, .3f, 1.3f), col * .85f, 0); if (dbgLedge == null && Zone(c) == 0 && y > 8) dbgLedge = On(0, y - .9f + 3, .75f); if (DCh(.6)) Add(On(0, y - .65f, 1.25f), Sz(w - 1, .7f, .1f), col * .7f, 0); }   // 아파트 복도 난간: 층 전체를 따라 걷고 착지한다
+                if (f > 0 && DCh(.3)) { Add(On(0, y - 1.15f, .65f), Sz(w - 1, .3f, 1.3f), col * .85f, 0); if (dbgLedge == null && !IsCustom && Zone(c) == 0 && y > 8) dbgLedge = On(0, y - .9f + 3, .75f); if (DCh(.6)) Add(On(0, y - .65f, 1.25f), Sz(w - 1, .7f, .1f), col * .7f, 0); }   // 아파트 복도 난간: 층 전체를 따라 걷고 착지한다
                 for (int u = 0; u < 2; u++) if (f > 0 && DCh(.55))
                 {   // 층마다 매달린 것들: 실외기, 작은 발코니, 녹슨 간판, 창틀 화분
                     float a = DR(-w / 2 + 1.5f, w / 2 - 1.5f);
@@ -136,7 +142,7 @@ public class City
     void L(Vector3 p, int tier) { if (!quiet || rng.NextDouble() < .5) Loot.Add(new Spot { P = p, Tier = tier }); }
 
     public void Build(Node3D root, int seed)
-    { Covers.Clear();
+    { Covers.Clear(); Reinforce.Clear(); IsCustom = false; MapName = ""; Half = 500; ZoneNames = CNames; ZoneHints = CHints; ZoneLoot = CLoot; ZoneDanger = CDanger; ZoneTheme = new[] { 0, 1, 2, 3, 4 }; ExitClose = null;
         rng = new Random(seed);
         var gc = new Color(.25f, .25f, .26f);
         // 지면: 수로 지구만 비워 둔다(그 아래가 지하)
@@ -724,7 +730,7 @@ public class City
     static readonly Vector3[] Tint = { new(1.08f, 1.03f, .93f), new(.9f, .98f, 1.08f), new(.93f, 1.05f, 1.04f), new(.9f, .95f, .76f), new(.74f, .62f, .6f) };
     static Color Grade(Color c, Vector3 at, Vector3 size)
     {
-        float lum = c.R * .3f + c.G * .59f + c.B * .11f; var t = size.X > 300 || size.Z > 300 ? Vector3.One : Tint[Zone(at)];
+        float lum = c.R * .3f + c.G * .59f + c.B * .11f; var t = size.X > 300 || size.Z > 300 ? Vector3.One : Tint[Theme(at)];
         return new Color(Mathf.Min(1, Mathf.Lerp(c.R, lum, .3f) * 1.12f * t.X), Mathf.Min(1, Mathf.Lerp(c.G, lum, .3f) * 1.12f * t.Y), Mathf.Min(1, Mathf.Lerp(c.B, lum, .3f) * 1.12f * t.Z));
     }
     void Emit(Node3D root)

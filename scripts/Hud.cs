@@ -392,17 +392,22 @@ public partial class Hud : Control
     { var vs = GetViewportRect().Size; float a = -Mathf.Pi / 2 + Bearing(me, world); DrawArc(vs / 2, r, a - half, a + half, 10, c, w); }
     void DrawMap(Player me, float W, float H)
     {
-        float s = Mathf.Min(W, H) * .72f, x0 = W / 2 - s / 2, y0 = H / 2 - s / 2, k = s / 1000f; Vector2 P(float x, float z) => new Vector2(x0 + (x + 500) * k, y0 + (z + 500) * k);
+        float s = Mathf.Min(W, H) * .72f, x0 = W / 2 - s / 2, y0 = H / 2 - s / 2, k = s / (City.Half * 2); Vector2 P(float x, float z) => new Vector2(x0 + (x + City.Half) * k, y0 + (z + City.Half) * k);
         DrawRect(new Rect2(x0 - 10, y0 - 40, s + 20, s + 90), new Color(.02f, .03f, .05f, .92f));
         Txt("작전 지도   (M: 닫기)", x0, y0 - 14, 20, Colors.White);
         (Rect2 r, Color c, int z)[] zs = { (City.Tower, new Color(.3f, .5f, .7f), 1), (City.Roofs, new Color(.6f, .6f, .25f), 2), (City.Sewer, new Color(.3f, .6f, .45f), 3) };
         DrawRect(new Rect2(x0, y0, s, s), new Color(.2f, .2f, .2f, .6f));
+        if (City.IsCustom)
+        {   // 맵툴로 만든 맵: 맵 파일의 구역 표식을 그린다
+            Color[] tc = { new(.6f, .55f, .4f), new(.3f, .5f, .7f), new(.6f, .6f, .25f), new(.3f, .6f, .45f), new(.7f, .2f, .2f) };
+            zs = new (Rect2, Color, int)[City.CZones.Count]; for (int i = 0; i < zs.Length; i++) zs[i] = (City.CZones[i], tc[City.ZoneTheme[i + 1]], i + 1);
+        }
         foreach (var (r, c, z) in zs)
         {
             var a = P(r.Position.X, r.Position.Y); var sz = r.Size * k; DrawRect(new Rect2(a, sz), c with { A = .35f }); DrawRect(new Rect2(a, sz), c, false, 2);
             Txt($"{City.ZoneNames[z]}  위험 {City.ZoneDanger[z]}/5", a.X + 6, a.Y + 20, 15, Colors.White); Txt(City.ZoneLoot[z], a.X + 6, a.Y + 38, 12, new Color(1, .9f, .6f), HorizontalAlignment.Left, sz.X - 10);
         }
-        DrawCircle(P(0, 0), City.CraterR * k, new Color(.7f, .2f, .2f, .4f)); Txt("모함 분화구  위험 5/5", P(0, 0).X - 80, P(0, 0).Y, 14, Colors.White, HorizontalAlignment.Center, 160);
+        if (!City.IsCustom) { DrawCircle(P(0, 0), City.CraterR * k, new Color(.7f, .2f, .2f, .4f)); Txt("모함 분화구  위험 5/5", P(0, 0).X - 80, P(0, 0).Y, 14, Colors.White, HorizontalAlignment.Center, 160); }
         foreach (var ex in Raid.Exits)
         {
             var c = ex.State == 3 ? new Color(.5f, .3f, .3f) : ex.State == 2 ? new Color(1, 1, .3f) : ex.State == 1 ? new Color(1, .6f, .2f) : new Color(.4f, 1, .5f); var p = P(ex.Pos.X, ex.Pos.Z);
@@ -528,7 +533,7 @@ public partial class Hud : Control
             if (me.InCover) Txt(me.CoverLow ? "엄폐 중  |  우클릭: 일어서서 조준   W+Ctrl: 넘기   S: 나가기" : me.AtEdge ? "엄폐 중(모서리)  |  우클릭: 몸을 내밀어 조준   S: 나가기" : "엄폐 중  |  A·D로 모서리까지 이동   S: 나가기", cx - 300, H - 245, 15, new Color(.6f, 1, .9f), HorizontalAlignment.Center, 600);
             else if (me.CoverAhead && Raid.Prompt == "") Txt("엄폐물 쪽으로 Ctrl: 엄폐", cx - 150, H - 245, 16, new Color(.6f, 1, .9f), HorizontalAlignment.Center, 300);
             if (warnT > 0) Txt(warn, cx - 300, cy + 90, 22, new Color(1, .35f, .3f, Mathf.Min(1, warnT * 2)), HorizontalAlignment.Center, 600);
-            if (City.Zone(me.GlobalPosition) == 2 && me.GlobalPosition.Y < City.HazeY - 1) Txt("부식 안개! 지붕 위로 올라가라", cx - 300, cy + 60, 24, new Color(.9f, 1, .3f), HorizontalAlignment.Center, 600);
+            if (City.Classic(me.GlobalPosition, 2) && me.GlobalPosition.Y < City.HazeY - 1) Txt("부식 안개! 지붕 위로 올라가라", cx - 300, cy + 60, 24, new Color(.9f, 1, .3f), HorizontalAlignment.Center, 600);
             if (me.Downed) Txt($"쓰러짐: 동료가 C로 소생시킬 수 있다 ({me.DownT:0}초)", cx - 300, cy - 80, 26, new Color(1, .5f, .4f), HorizontalAlignment.Center, 600);
             if (bannerT > 0 && !Bag.Visible) { float a = Mathf.Min(1, bannerT); Txt(banner, cx - 400, H * .22f, 36, new Color(1, 1, 1, a), HorizontalAlignment.Center, 800); Txt(bannerSub, cx - 400, H * .22f + 30, 17, new Color(1, .9f, .6f, a), HorizontalAlignment.Center, 800); }
             if (age < 25 && !Bag.Visible)

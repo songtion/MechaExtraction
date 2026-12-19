@@ -27,13 +27,15 @@ public partial class Raid : Node3D
 
     public override void _Ready()
     {
-        City.Build(this, Seed); City.Sky(this);
+        if (Main.MapPath != "") City.BuildMap(this, Main.MapPath, Seed); else City.Build(this, Seed);
+        City.Sky(this);
         var rng = new Random(Seed * 31 + 7);
         var spawn = City.Spawns[rng.Next(City.Spawns.Length)];
         float[] close = { 8 * 60, 14 * 60, 19 * 60 }; int rot = rng.Next(3);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < City.Exits.Length; i++)
         {
             var ex = new Ex { Name = City.Exits[i].name, Pos = City.Exits[i].pos, CloseAt = close[(i + rot) % 3] };
+            if (City.ExitClose != null && City.ExitClose[i] > 0) ex.CloseAt = City.ExitClose[i] * 60;   // 맵 파일에서 마감 시각을 정한 탈출구
             ex.Beam = M.Box(this, ex.Pos + Vector3.Up * 76, new Vector3(.5f, 140, .5f), new Color(.3f, 1, .5f), true);   // 캡슐 위로 솟는 신호 빛(캡슐을 가리지 않게 위에서 시작)
             M.Box(this, ex.Pos + Vector3.Up * .03f, new Vector3(14, .04f, 14), new Color(.2f, .6f, .3f, .35f), true);
             BuildCapsule(ex);
@@ -42,7 +44,7 @@ public partial class Raid : Node3D
         int id = 0;
         foreach (var e in City.Enemies) { if (e.P.DistanceTo(spawn) < 60 && e.Type != 5) continue; SpawnEnemy(id++, e.Type, e.P); }
         int cid = 0;
-        foreach (var s in City.Loot) { var c = MakeCont(cid, 0, s.P, s.Tier, GenLoot(new Random(Seed * 7919 + cid), s.Tier, City.Zone(s.P))); cid++; }
+        foreach (var s in City.Loot) { var c = MakeCont(cid, 0, s.P, s.Tier, GenLoot(new Random(Seed * 7919 + cid), s.Tier, City.Theme(s.P))); cid++; }
 
         var ids = Main.Net.Players.Keys.OrderBy(x => x).ToList();
         int my = Main.Net.MyId; int idx = Math.Max(0, ids.IndexOf(my));
@@ -185,7 +187,13 @@ public partial class Raid : Node3D
     }
     Vector3 FarSpot(Vector3 p, float up)
     {   // 추적대: 150~250m 밖에서 온다
-        float a = GD.Randf() * Mathf.Tau, r = 90 + GD.Randf() * 60; var c = new Vector3(Mathf.Clamp(p.X + Mathf.Cos(a) * r, -470, 470), 0, Mathf.Clamp(p.Z + Mathf.Sin(a) * r, -470, 470));
+        float lim = City.Half - 30;
+        if (City.Reinforce.Count > 0)
+        {   // 맵 파일에 증원 지점이 있으면 표적에서 40m 넘게 떨어진 지점 중 가까운 셋에서 고른다
+            var far = City.Reinforce.Where(q => q.DistanceTo(p) > 40).OrderBy(q => q.DistanceTo(p)).Take(3).ToList();
+            if (far.Count > 0) { var q = far[(int)(GD.Randi() % far.Count)]; float ja = GD.Randf() * Mathf.Tau, jr = GD.Randf() * 6; return q + new Vector3(Mathf.Cos(ja) * jr, 1 + up, Mathf.Sin(ja) * jr); }
+        }
+        float a = GD.Randf() * Mathf.Tau, r = 90 + GD.Randf() * 60; var c = new Vector3(Mathf.Clamp(p.X + Mathf.Cos(a) * r, -lim, lim), 0, Mathf.Clamp(p.Z + Mathf.Sin(a) * r, -lim, lim));
         var (end, _, _, hit) = Scan(c + Vector3.Up * 160, c + Vector3.Down * 30, T.LWorld); return (hit ? end : c) + Vector3.Up * (1 + up);
     }
     void HostHunt()
@@ -353,7 +361,7 @@ public partial class Raid : Node3D
     {   // 방어전 3파: 인원수만큼 늘어난다. 지하 탈출구는 수로 높이에서 나온다
         float k = 1 + .5f * (ActiveCount - 1); int N(float n) => Mathf.RoundToInt(n * k); var p = ex.Pos; float fly = p.Y < -3 ? 5 : 16;
         if (HunterCount >= HunterCap) { Main.Net.SendMsg($"방어전 {ex.Wave + 1}/3파", true); return; }
-        bool roof = City.Zone(p) == 2;   // 지붕 패드: 리퍼는 같은 지붕 위에 내린다(이웃 지붕에 떨어지면 못 건너온다)
+        bool roof = City.Classic(p, 2);   // 지붕 패드: 리퍼는 같은 지붕 위에 내린다(이웃 지붕에 떨어지면 못 건너온다)
         int[] wasp = { 2, 2, 2 }, leap = { 1, 2, 2 }, rock = { 0, 0, 1 }, troop = { 2, 2, 3 }; int w = ex.Wave;
         for (int i = 0; i < N(troop[w]); i++) HostSpawn(6, roof ? OpenSpot(p, 9, 13, 0) : OpenSpot(p, 24, 40, 0), true);
         for (int i = 0; i < N(wasp[w]); i++) HostSpawn(0, OpenSpot(p, 30, 50, fly), true);

@@ -450,7 +450,7 @@ public partial class EProj : Node3D
             float len = GlobalPosition.DistanceTo(end); Face(Dir); mesh.Position = new Vector3(0, 0, -len / 2);
             bool fire = t >= fireAt; float tw = fire ? w : (Kind == 6 ? .25f : .03f) * (t >= aimEnd ? 2.5f : 1); mesh.Scale = new Vector3(tw, tw, len);
             Aimed = !fire && TargetPeer == Main.Net.MyId;
-            if (fire && !hitDone) { hitDone = true; if (can && SegDist(GlobalPosition, end, pc) < (Kind == 6 ? 2.4f : 1.5f)) me.TakeDamage(dmg * (Kind == 2 && City.Zone(pc) == 3 && pc.Y > -2 ? 1.5f : 1), false, Kind == 6 ? 900 : 320, GlobalPosition); }
+            if (fire && !hitDone) { hitDone = true; if (can && SegDist(GlobalPosition, end, pc) < (Kind == 6 ? 2.4f : 1.5f)) me.TakeDamage(dmg * (Kind == 2 && City.Classic(pc, 3) && pc.Y > -2 ? 1.5f : 1), false, Kind == 6 ? 900 : 320, GlobalPosition); }
             if (t > fireAt + (Kind == 6 ? .35f : .15f)) QueueFree(); return;
         }
         if (Kind == 1 || Kind == 5)

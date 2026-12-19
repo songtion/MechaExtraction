@@ -366,6 +366,15 @@ public partial class Hub : Node
         var go = new Button { Text = over ? $"과적: 부품 무게 {lo.Weight:0} > 적재 {lo.Load:0}. 다리를 바꾸거나 가벼운 부품으로" : net.IsHost ? (net.Online ? $"출격 ({net.Players.Count}명)" : "출격 (솔로)") : "호스트의 출격을 기다리는 중...", Disabled = !net.IsHost || over };
         go.AnchorLeft = .62f; go.AnchorRight = 1; go.AnchorTop = 1; go.AnchorBottom = 1; go.OffsetLeft = 0; go.OffsetRight = -20; go.OffsetTop = -88; go.OffsetBottom = -20; go.AddThemeFontSizeOverride("font_size", 26);
         go.AddThemeFontSizeOverride("font_size", over ? 16 : 26); go.Pressed += () => net.HostStartRaid(); ui.AddChild(go);
+        // 맵 고르기: 기본 도시 또는 맵툴로 만든 맵(maps 폴더)
+        var maps = Main.MapFiles();
+        if (maps.Count > 0)
+        {
+            var pick = new OptionButton { Disabled = !net.IsHost, TooltipText = "출격할 맵. maps 폴더의 맵 파일이 여기에 나온다" }; pick.AddItem("맵: 기본 도시 (자동 생성)");
+            foreach (var m in maps) { pick.AddItem("맵: " + m.GetFile().GetBaseName().Replace('_', ' ')); if (m == Main.MapPath) pick.Selected = pick.ItemCount - 1; }
+            pick.AnchorLeft = .62f; pick.AnchorRight = 1; pick.AnchorTop = 1; pick.AnchorBottom = 1; pick.OffsetLeft = 0; pick.OffsetRight = -20; pick.OffsetTop = -128; pick.OffsetBottom = -94; pick.AddThemeFontSizeOverride("font_size", 16);
+            pick.ItemSelected += i => Main.MapPath = i == 0 ? "" : maps[(int)i - 1]; ui.AddChild(pick);
+        }
         ui.AddChild(tip); tip.SetAnchorsPreset(Control.LayoutPreset.FullRect);
     }
 }

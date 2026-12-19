@@ -19,7 +19,8 @@ public partial class Main : Node
 		var args = OS.GetCmdlineUserArgs();
 		foreach (var a in args) if (a.StartsWith("--equip="))   // 시험용: --equip=자리:부품,자리:부품
 			foreach (var kv in a.Substring(8).Split(',')) { var v = kv.Split(':'); S.Equip[int.Parse(v[0])] = new Stack { Item = 100 + int.Parse(v[1]) }; }
-		if (args.Contains("--autoraid")) Net.HostStartRaid();
+		foreach (var a in args) if (a.StartsWith("--map=")) MapPath = a.Substring(6);   // 시험용: --map=res://maps/맵.tscn
+		if (args.Contains("--autoraid") || QuickStart) { QuickStart = false; Net.HostStartRaid(); }
 		foreach (var a in args) if (a.StartsWith("--bot=")) { In.Bot = true; bot = a.Substring(6).Split(';'); }
 	}
 
@@ -101,6 +102,14 @@ public partial class Main : Node
 		Hub.Refresh();
 	}
 
+	// 맵툴: 출격할 맵(빈 문자열 = 코드로 만드는 기본 도시). 맵 씬을 에디터에서 F6으로 실행하면 QuickStart로 곧장 그 맵에 출격한다
+	public static string MapPath = ""; public static bool QuickStart;
+	public static List<string> MapFiles()
+	{
+		var l = new List<string>(); var d = DirAccess.Open("res://maps"); if (d == null) return l;
+		foreach (var f in d.GetFiles()) { var n = f.Replace(".remap", ""); if (n.EndsWith(".tscn") && !l.Contains("res://maps/" + n)) l.Add("res://maps/" + n); }
+		l.Sort(); return l;
+	}
 	public void StartRaid(int seed)
 	{
 		if (Hub != null) { Hub.QueueFree(); Hub = null; }
